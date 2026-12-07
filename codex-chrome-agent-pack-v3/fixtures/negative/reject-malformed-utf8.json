@@ -1,0 +1,1 @@
+{"protocolVersion":"0.1","requestId":"bad-utf8","method":"task.create","params":{"goal":"ÿ"}}

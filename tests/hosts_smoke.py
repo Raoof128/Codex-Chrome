@@ -1,0 +1,334 @@
+"""Exercise the real registered Companion from both installed macOS Codex hosts."""
+
+import asyncio
+from contextlib import closing
+import json
+import os
+from pathlib import Path
+import shutil
+import sqlite3
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+# Allow direct execution from the workspace root as documented.
+sys.path.insert(0, str(ROOT))
+
+from packages.companion.mcp_catalog import METHODS  # noqa: E402
+from packages.companion.registration import project_config  # noqa: E402
+from packages.companion.security import setup  # noqa: E402
+from packages.protocol import validate_exchange  # noqa: E402
+
+SERVER = "chrome_companion"
+DESKTOP = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex"
+BROWSER = "codex_browser"
+
+
+async def exercise_browser(rpc, context: dict) -> tuple[list[str], int]:
+    expected = {
+        "browser_open_main",
+        "browser_open",
+        "browser_read",
+        "browser_follow",
+        "browser_click",
+        "browser_search",
+        "browser_back",
+        "browser_close",
+    }
+    status = await rpc(
+        "mcpServerStatus/list",
+        {
+            **context,
+            "serverName": BROWSER,
+            "detail": "toolsAndAuthOnly",
+        },
+    )
+    tools = [row["tools"] for row in status["data"] if row["name"] == BROWSER]
+    if len(tools) != 1 or {tool["name"] for tool in tools[0].values()} != expected:
+        raise ValueError("Automatic browser tools missing from the host")
+    trace = []
+
+    async def call(name, args=None, *, error=False):
+        result = await rpc(
+            "mcpServer/tool/call",
+            {
+                **context,
+                "server": BROWSER,
+                "tool": name,
+                "arguments": args or {},
+            },
+        )
+        if bool(result.get("isError")) != error:
+            raise ValueError(f"Unexpected automatic browser result for {name}")
+        trace.append(name)
+        if not error:
+            value = json.loads(result["content"][0]["text"])
+            if value != result.get("structuredContent"):
+                raise ValueError("Host returned inconsistent browser results")
+            return value
+
+    def target(page, group, label):
+        return next(row["ref"] for row in page[group] if row["label"] == label)
+
+    # Invalid input is rejected at the schema boundary before the main browser can open.
+    await call("browser_open_main", {"url": 42}, error=True)
+    await call("browser_read", error=True)
+    start = await call("browser_open")
+    if start["url"] != "https://companion.test/":
+        raise ValueError("Unexpected browser start page")
+    read = await call("browser_read")
+    guide = await call(
+        "browser_follow", {"ref": target(read, "links", "Reading guide")}
+    )
+    if guide["url"] == start["url"] or "reading guide" not in guide["title"].lower():
+        raise ValueError("Automatic browser failed to follow the guide")
+    back = await call("browser_back")
+    expanded = await call(
+        "browser_click", {"ref": target(back, "controls", "Browser controls")}
+    )
+    if expanded["text"] == back["text"]:
+        raise ValueError("Click did not change the visible page text")
+    results = await call(
+        "browser_search",
+        {
+            "ref": target(expanded, "searches", "Search the library"),
+            "query": "privacy",
+        },
+    )
+    target(results, "links", "Privacy notes")
+    await call("browser_close")
+    await call("browser_read", error=True)
+    return trace, len(tools[0])
+
+
+async def exercise(
+    executable: str, work: Path, state: Path, peer_task: str | None
+) -> tuple[dict, str]:
+    work.mkdir(mode=0o700)
+    config = work / "config"
+    config.mkdir(mode=0o700)
+    (config / "config.toml").write_text(
+        'cli_auth_credentials_store="file"\nmcp_oauth_credentials_store="file"\n'
+        "[analytics]\nenabled=false\n" + project_config(ROOT, state),
+        encoding="utf-8",
+    )
+    env = {
+        "HOME": str(work),
+        "CODEX_HOME": str(config),
+        "TMPDIR": str(work),
+        "PATH": os.defpath,
+    }
+    version = (
+        subprocess.check_output(
+            [executable, "--version"],
+            env=env,
+            cwd=work,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+        )
+        .decode()
+        .strip()
+    )
+    proc = await asyncio.create_subprocess_exec(
+        executable,
+        "app-server",
+        "--stdio",
+        env=env,
+        cwd=work,
+        limit=2 * 1024 * 1024,
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.DEVNULL,
+    )
+    serial = 0
+
+    async def rpc(method: str, params: dict, notify=False):
+        nonlocal serial
+        msg = {"method": method, "params": params}
+        if not notify:
+            serial += 1
+            msg["id"] = serial
+        proc.stdin.write(json.dumps(msg).encode() + b"\n")
+        await proc.stdin.drain()
+        if notify:
+            return
+        while line := await proc.stdout.readline():
+            response = json.loads(line)
+            if "method" in response and "id" in response:
+                raise ValueError("Unexpected interactive request")
+            if response.get("id") == serial:
+                if "error" in response:
+                    raise ValueError(
+                        f"Host refused {method} ({response['error'].get('code')})"
+                    )
+                return response["result"]
+        raise ValueError(f"Host disconnected during {method}")
+
+    try:
+        await rpc(
+            "initialize",
+            {"clientInfo": {"name": "companion_registered_smoke", "version": "1.0"}},
+        )
+        await rpc("initialized", {}, True)
+        thread = await rpc(
+            "thread/start",
+            {
+                "ephemeral": True,
+                "cwd": str(work),
+                "sandbox": "read-only",
+                "approvalPolicy": "on-request",
+            },
+        )
+        context = {"threadId": thread["thread"]["id"]}
+        status = await rpc(
+            "mcpServerStatus/list",
+            {**context, "serverName": SERVER, "detail": "toolsAndAuthOnly"},
+        )
+        rows = [row for row in status["data"] if row["name"] == SERVER]
+        if len(rows) != 1 or set(t["name"] for t in rows[0]["tools"].values()) != set(
+            METHODS
+        ):
+            raise ValueError(
+                "Registered host catalog differs from the nine executor tools"
+            )
+        trace = []
+
+        async def call(tool: str, request_id: str, params: dict, *, expect_error=False):
+            args = {"requestId": request_id, "params": params}
+            raw = await rpc(
+                "mcpServer/tool/call",
+                {**context, "server": SERVER, "tool": tool, "arguments": args},
+            )
+            if bool(raw.get("isError")) != expect_error:
+                raise ValueError(f"Unexpected tool result for {tool}")
+            candidate = json.loads(raw["content"][0]["text"])
+            request = {"protocolVersion": "0.1", "method": METHODS[tool], **args}
+            verified = validate_exchange(
+                json.dumps(request).encode(), json.dumps(candidate).encode()
+            )
+            if raw.get("structuredContent") != verified:
+                raise ValueError("Host text and structured content disagree")
+            trace.append(tool)
+            return verified
+
+        create = await call(
+            "task_create", "create-1", {"goal": "Read a fixture task in this client"}
+        )
+        task = create["result"]["taskId"]
+        repeat = await call(
+            "task_create", "create-1", {"goal": "Read a fixture task in this client"}
+        )
+        if repeat != create:
+            raise ValueError("Exact replay changed the created task")
+        await call("task_continuation", "read-1", {"taskId": task})
+        await call(
+            "diagnostics",
+            "health-1",
+            {"taskId": task, "scope": "connection", "maxItems": 2},
+        )
+        if peer_task:
+            refused = await call(
+                "task_continuation", "cross-1", {"taskId": peer_task}, expect_error=True
+            )
+            if refused["error"]["code"] != "CALLER_SCOPE_MISMATCH":
+                raise ValueError("Foreign task was not scope-denied")
+        browser_calls, browser_count = await exercise_browser(rpc, context)
+        return {
+            "version": version,
+            "catalogSize": len(METHODS),
+            "toolsCalled": trace,
+            "exactReplayMatched": True,
+            "foreignTaskDenied": True if peer_task else None,
+            "automaticBrowserCalls": browser_calls,
+            "automaticBrowserCatalogSize": browser_count,
+        }, task
+    finally:
+        proc.stdin.close()
+        try:
+            await asyncio.wait_for(proc.wait(), 5)
+        except TimeoutError:
+            proc.kill()
+            await proc.wait()
+
+
+async def run() -> dict:
+    cli = shutil.which("codex")
+    if not cli:
+        raise ValueError("Codex CLI not on PATH")
+    with tempfile.TemporaryDirectory(prefix="cc-hosts-", dir="/tmp") as temp:
+        root = Path(temp)
+        state = root / "state"
+        setup(state)
+        proc = await asyncio.create_subprocess_exec(
+            str(ROOT / "companion"),
+            "--state-dir",
+            str(state),
+            "broker",
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            cwd=ROOT,
+        )
+        try:
+            for _ in range(150):
+                if (state / "executor.sock").is_socket():
+                    break
+                if proc.returncode is not None:
+                    raise ValueError("Test broker failed to start")
+                await asyncio.sleep(0.05)
+            else:
+                raise ValueError("Test broker startup timed out")
+            report = {}
+            peer_task = None
+            for owner, exe in (("terminal", cli), ("desktop", DESKTOP)):
+                result, task = await asyncio.wait_for(
+                    exercise(exe, root / owner, state, peer_task), 90
+                )
+                with closing(
+                    sqlite3.connect(
+                        (state / "journal.sqlite3").as_uri() + "?mode=ro", uri=True
+                    )
+                ) as db:
+                    actual = db.execute(
+                        "SELECT owner FROM tasks WHERE id=?", (task,)
+                    ).fetchone()
+                if actual != (owner,):
+                    raise ValueError(
+                        "Kernel-selected credential did not match independently recorded owner"
+                    )
+                report[owner] = {**result, "journalOwner": actual[0]}
+                peer_task = task
+            return {
+                "hosts": report,
+                "modelTurns": 0,
+                "automaticBrowserCalls": sum(
+                    len(host["automaticBrowserCalls"]) for host in report.values()
+                ),
+                "desktopGui": "not_exercised",
+            }
+        finally:
+            if proc.returncode is None:
+                proc.terminate()
+            try:
+                await asyncio.wait_for(proc.wait(), 7)
+            except TimeoutError:
+                proc.kill()
+                await proc.wait()
+
+
+if __name__ == "__main__":
+    try:
+        print(json.dumps(asyncio.run(run()), indent=2))
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        subprocess.SubprocessError,
+        sqlite3.Error,
+    ) as exc:
+        print(
+            f"Host smoke failed: {exc if isinstance(exc, ValueError) else type(exc).__name__}",
+            file=sys.stderr,
+        )
+        raise SystemExit(1)

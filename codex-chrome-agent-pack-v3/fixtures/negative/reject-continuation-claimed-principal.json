@@ -1,0 +1,9 @@
+{
+  "protocolVersion": "0.1",
+  "requestId": "request-continuation",
+  "method": "task.continuation",
+  "params": {
+    "taskId": "task-demo",
+    "principalId": "claimed-principal"
+  }
+}

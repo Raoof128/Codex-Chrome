@@ -1,0 +1,9 @@
+{
+  "protocolVersion": "0.1",
+  "requestId": "request-task-create",
+  "method": "task.create",
+  "params": {
+    "goal": "Review preferences in the requested profile.",
+    "requestedProfileId": "profile-demo"
+  }
+}

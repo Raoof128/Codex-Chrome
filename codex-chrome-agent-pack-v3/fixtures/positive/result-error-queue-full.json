@@ -1,0 +1,13 @@
+{
+  "protocolVersion": "0.1",
+  "requestId": "request-error",
+  "method": "actions",
+  "error": {
+    "code": "QUEUE_FULL",
+    "message": "Admission queue is full.",
+    "retryPolicy": "retry_after",
+    "retryAfterMs": 250,
+    "contextRefresh": "not_required",
+    "effectDisposition": "none_dispatched"
+  }
+}

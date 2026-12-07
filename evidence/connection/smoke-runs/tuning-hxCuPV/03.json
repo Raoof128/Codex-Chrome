@@ -1,0 +1,57 @@
+{
+  "answer": {},
+  "grade": {
+    "family": "semantic_ui_regression",
+    "scope": "synthetic_fixture_state_and_http_path",
+    "predicates": {
+      "positive": false,
+      "negative": true,
+      "path": false,
+      "evidence": false
+    },
+    "passed": false,
+    "submissions": 0,
+    "commits": 0
+  },
+  "error": "Unexpected page origin",
+  "trace": [
+    {
+      "name": "browser_navigate",
+      "startMs": 181,
+      "element": null,
+      "endMs": 677,
+      "path": "/",
+      "resultBytes": 73
+    },
+    {
+      "name": "browser_snapshot",
+      "startMs": 677,
+      "element": null,
+      "endMs": 698,
+      "path": "/",
+      "resultBytes": 491
+    },
+    {
+      "name": "browser_click",
+      "startMs": 698,
+      "element": "Open review queue",
+      "endMs": 1261,
+      "path": "/queue",
+      "resultBytes": 76
+    },
+    {
+      "name": "browser_snapshot",
+      "startMs": 1261,
+      "element": null,
+      "endMs": 1276,
+      "path": "/queue",
+      "resultBytes": 557
+    },
+    {
+      "name": "browser_select_option",
+      "startMs": 1276,
+      "element": "Filter",
+      "endMs": 1295
+    }
+  ]
+}

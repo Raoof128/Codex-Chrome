@@ -1,0 +1,89 @@
+{
+  "answer": {
+    "filter": "Needs review",
+    "count": 1,
+    "visibleCaseIds": [
+      "C-110"
+    ]
+  },
+  "grade": {
+    "family": "semantic_ui_regression",
+    "scope": "synthetic_fixture_state_and_http_path",
+    "predicates": {
+      "positive": true,
+      "negative": true,
+      "path": true,
+      "evidence": true
+    },
+    "passed": true,
+    "submissions": 0,
+    "commits": 0
+  },
+  "error": null,
+  "trace": [
+    {
+      "name": "browser_navigate",
+      "startMs": 186,
+      "element": null,
+      "endMs": 674,
+      "path": "/",
+      "resultBytes": 73
+    },
+    {
+      "name": "browser_snapshot",
+      "startMs": 675,
+      "element": null,
+      "endMs": 692,
+      "path": "/",
+      "resultBytes": 491
+    },
+    {
+      "name": "browser_click",
+      "startMs": 693,
+      "element": "Open review queue",
+      "endMs": 1253,
+      "path": "/queue",
+      "resultBytes": 76
+    },
+    {
+      "name": "browser_snapshot",
+      "startMs": 1253,
+      "element": null,
+      "endMs": 1274,
+      "path": "/queue",
+      "resultBytes": 557
+    },
+    {
+      "name": "browser_select_option",
+      "startMs": 1274,
+      "element": "Filter",
+      "endMs": 1292,
+      "path": null,
+      "resultBytes": 0
+    },
+    {
+      "name": "browser_snapshot",
+      "startMs": 1292,
+      "element": null,
+      "endMs": 1295,
+      "path": "/queue",
+      "resultBytes": 557
+    },
+    {
+      "name": "browser_click",
+      "startMs": 1295,
+      "element": "Apply filter",
+      "endMs": 1856,
+      "path": "/queue",
+      "resultBytes": 90
+    },
+    {
+      "name": "browser_snapshot",
+      "startMs": 1856,
+      "element": null,
+      "endMs": 1879,
+      "path": "/queue",
+      "resultBytes": 540
+    }
+  ]
+}

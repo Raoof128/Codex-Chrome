@@ -1,0 +1,30 @@
+{
+  "protocolVersion": "0.1",
+  "requestId": "request-response",
+  "method": "operation.status",
+  "result": {
+    "taskId": "task-demo",
+    "operationId": "op-demo",
+    "lifecycle": "cancelled",
+    "proposalRevision": 1,
+    "steps": [
+      {
+        "stepId": "step-fill",
+        "execution": "acknowledged",
+        "effect": "observed",
+        "evidence": "verified",
+        "evidenceRefs": [
+          "evidence-demo"
+        ]
+      },
+      {
+        "stepId": "step-click",
+        "execution": "not_dispatched",
+        "effect": "none_dispatched",
+        "evidence": "not_started",
+        "evidenceRefs": []
+      }
+    ],
+    "evidenceRefs": []
+  }
+}

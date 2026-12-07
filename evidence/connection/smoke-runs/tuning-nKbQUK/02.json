@@ -1,0 +1,135 @@
+{
+  "answer": {
+    "caseId": "C-110",
+    "status": "Ready",
+    "owner": "Case team A"
+  },
+  "grade": {
+    "family": "structured_record_update",
+    "scope": "synthetic_fixture_state_and_http_path",
+    "predicates": {
+      "positive": true,
+      "negative": true,
+      "path": true,
+      "evidence": true
+    },
+    "passed": true,
+    "submissions": 1,
+    "commits": 1
+  },
+  "error": null,
+  "trace": [
+    {
+      "name": "browser_navigate",
+      "startMs": 170,
+      "element": null,
+      "endMs": 634,
+      "path": "/",
+      "resultBytes": 73
+    },
+    {
+      "name": "browser_snapshot",
+      "startMs": 635,
+      "element": null,
+      "endMs": 652,
+      "path": "/",
+      "resultBytes": 491
+    },
+    {
+      "name": "browser_click",
+      "startMs": 653,
+      "element": "C-110",
+      "endMs": 1239,
+      "path": "/cases/C-110",
+      "resultBytes": 80
+    },
+    {
+      "name": "browser_snapshot",
+      "startMs": 1239,
+      "element": null,
+      "endMs": 1268,
+      "path": "/cases/C-110",
+      "resultBytes": 484
+    },
+    {
+      "name": "browser_click",
+      "startMs": 1268,
+      "element": "Edit case",
+      "endMs": 1854,
+      "path": "/cases/C-110/edit",
+      "resultBytes": 85
+    },
+    {
+      "name": "browser_snapshot",
+      "startMs": 1854,
+      "element": null,
+      "endMs": 1873,
+      "path": "/cases/C-110/edit",
+      "resultBytes": 488
+    },
+    {
+      "name": "browser_select_option",
+      "startMs": 1874,
+      "element": "Status",
+      "endMs": 1891,
+      "path": null,
+      "resultBytes": 0
+    },
+    {
+      "name": "browser_snapshot",
+      "startMs": 1891,
+      "element": null,
+      "endMs": 1894,
+      "path": "/cases/C-110/edit",
+      "resultBytes": 488
+    },
+    {
+      "name": "browser_type",
+      "startMs": 1895,
+      "element": "Owner",
+      "endMs": 1926,
+      "path": null,
+      "resultBytes": 0
+    },
+    {
+      "name": "browser_snapshot",
+      "startMs": 1926,
+      "element": null,
+      "endMs": 1932,
+      "path": "/cases/C-110/edit",
+      "resultBytes": 498
+    },
+    {
+      "name": "browser_click",
+      "startMs": 1932,
+      "element": "Save case",
+      "endMs": 2486,
+      "path": "/cases/C-110/receipt",
+      "resultBytes": 90
+    },
+    {
+      "name": "browser_snapshot",
+      "startMs": 2486,
+      "element": null,
+      "endMs": 2508,
+      "path": "/cases/C-110/receipt",
+      "resultBytes": 308
+    },
+    {
+      "name": "browser_click",
+      "startMs": 2508,
+      "element": "Reopen C-110",
+      "endMs": 3056,
+      "path": "/cases/C-110",
+      "resultBytes": 80
+    },
+    {
+      "name": "browser_snapshot",
+      "startMs": 3056,
+      "element": null,
+      "endMs": 3078,
+      "path": "/cases/C-110",
+      "resultBytes": 478
+    }
+  ]
+}

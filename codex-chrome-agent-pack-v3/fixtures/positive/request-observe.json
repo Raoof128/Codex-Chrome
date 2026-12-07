@@ -1,0 +1,12 @@
+{
+  "protocolVersion": "0.1",
+  "requestId": "request-observe",
+  "method": "observe",
+  "params": {
+    "taskId": "task-demo",
+    "tabId": "tab-demo",
+    "scope": "page",
+    "maxBytes": 32768,
+    "maxNodes": 256
+  }
+}

@@ -1,0 +1,1 @@
+{"status":"passed","family":"dashboard_lookup","tools":9,"mcpCalls":20,"approvedOperations":1,"verifiedSteps":1,"fixtureOrigin":"http://127.0.0.1:52293","independentlyGradedPredicates":{"positive":true,"negative":true,"path":true,"evidence":true},"syntheticCommits":0,"transferredOwners":1,"syntheticSubmissions":0,"duplicateEffects":0,"authenticators":2}

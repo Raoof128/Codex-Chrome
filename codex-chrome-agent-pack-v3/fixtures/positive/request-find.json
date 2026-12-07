@@ -1,0 +1,14 @@
+{
+  "protocolVersion": "0.1",
+  "requestId": "request-find",
+  "method": "find",
+  "params": {
+    "taskId": "task-demo",
+    "tabId": "tab-demo",
+    "observationId": "obs-demo",
+    "query": {
+      "role": "button",
+      "name": "Save"
+    }
+  }
+}

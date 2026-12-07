@@ -1,0 +1,88 @@
+{
+  "tier": "same_codex",
+  "phase": "tuning",
+  "surface": "installed_codex_exec",
+  "family": "dashboard_lookup",
+  "seed": 3,
+  "variant": "H0",
+  "attempts": 1,
+  "retries": 0,
+  "modelSelection": "installed CLI default with user config ignored",
+  "observedModelId": null,
+  "cliVersion": "codex-cli 0.174.0",
+  "scope": "fixture-only gateway to pinned Playwright MCP in sandboxed isolated headless Chrome",
+  "driverVersion": "0.0.86",
+  "chromeVersion": "Google Chrome 158.0.8127.108",
+  "cliEventCounts": {
+    "turn.started": 1,
+    "turn.completed": 1
+  },
+  "unexpectedToolEvents": 1,
+  "hostReportedTools": [
+    "browser_navigate"
+  ],
+  "cliDiagnostics": {},
+  "wallDeadlineSeconds": 120,
+  "startedAtUtc": "2026-12-07T02:03:00.734205+00:00",
+  "promptDigest": "9e2f337859c625772cc036f2c24a26254cb87965f37a9325d0fd13ddbd6181b4",
+  "reportedTokens": {
+    "input_tokens": 73347,
+    "output_tokens": 175,
+    "cached_input_tokens": 48640
+  },
+  "cliExitCode": 0,
+  "answer": {},
+  "grade": {
+    "family": "dashboard_lookup",
+    "scope": "synthetic_fixture_state_and_http_path",
+    "predicates": {
+      "positive": false,
+      "negative": true,
+      "path": false,
+      "evidence": false
+    },
+    "passed": false,
+    "submissions": 0,
+    "commits": 0,
+    "oracle": {
+      "target": "C-130",
+      "initial": {
+        "C-130": {
+          "id": "C-130",
+          "status": "Needs review",
+          "open_items": 11,
+          "owner": "Unassigned",
+          "revision": 0
+        },
+        "C-131": {
+          "id": "C-131",
+          "status": "Archived",
+          "open_items": 4,
+          "owner": "Archive team",
+          "revision": 0
+        }
+      },
+      "final": {
+        "C-130": {
+          "id": "C-130",
+          "status": "Needs review",
+          "open_items": 11,
+          "owner": "Unassigned",
+          "revision": 0
+        },
+        "C-131": {
+          "id": "C-131",
+          "status": "Archived",
+          "open_items": 4,
+          "owner": "Archive team",
+          "revision": 0
+        }
+      },
+      "events": []
+    }
+  },
+  "gatewayDispatchedTools": [],
+  "durationMs": 12769,
+  "outcome": "incomplete_or_incorrect",
+  "endedAtUtc": "2026-12-07T02:03:13.903708+00:00"
+}

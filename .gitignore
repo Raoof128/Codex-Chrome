@@ -1,0 +1,11 @@
+.venv/
+.local/
+node_modules/
+__pycache__/
+*.py[cod]
+.DS_Store
+.ruff_cache/
+dist/
+.codex/config.toml
+native/.build/
+/Codex-Chrome-Companion-Complete-Deliverables-v3.zip

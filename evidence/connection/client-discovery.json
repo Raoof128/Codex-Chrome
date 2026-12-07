@@ -1,0 +1,35 @@
+{
+  "scope": "Isolated config and catalog discovery on the two local host executables",
+  "observedAtUtc": "2026-12-07T01:46:32.265977+00:00",
+  "mcpVersion": "0.0.86",
+  "desktopVersion": "26.1201.41126",
+  "desktopBuild": "33981",
+  "hosts": {
+    "cli": {
+      "clientVersion": "codex-cli 0.174.0",
+      "isolatedConfigRegistered": true,
+      "catalog": {
+        "serverCapabilitiesReturned": true,
+        "expectedToolListed": "browser_snapshot",
+        "advertisedToolCount": 1,
+        "catalogNamesSha256": "d830717a1f5349854b858b3f979270e267557dcfcad347be2ce9ce231c8337c8"
+      },
+      "status": "passed"
+    },
+    "desktopBundledHost": {
+      "clientVersion": "codex-cli 0.174.0-alpha.17",
+      "isolatedConfigRegistered": true,
+      "catalog": {
+        "serverCapabilitiesReturned": true,
+        "expectedToolListed": "browser_snapshot",
+        "advertisedToolCount": 1,
+        "catalogNamesSha256": "d830717a1f5349854b858b3f979270e267557dcfcad347be2ce9ce231c8337c8"
+      },
+      "status": "passed"
+    }
+  },
+  "browserToolsCalled": 0,
+  "modelTurnsStarted": 0,
+  "desktopGui": "not_exercised",
+  "existingChromePairing": "unverified"
+}

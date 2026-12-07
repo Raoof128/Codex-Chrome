@@ -1,0 +1,21 @@
+{
+  "protocolVersion": "0.1",
+  "requestId": "request-response",
+  "method": "operation.status",
+  "result": {
+    "taskId": "task-demo",
+    "operationId": "op-demo",
+    "lifecycle": "running",
+    "proposalRevision": 1,
+    "steps": [
+      {
+        "stepId": "step-fill",
+        "execution": "in_flight",
+        "effect": "possible",
+        "evidence": "pending",
+        "evidenceRefs": []
+      }
+    ],
+    "evidenceRefs": []
+  }
+}

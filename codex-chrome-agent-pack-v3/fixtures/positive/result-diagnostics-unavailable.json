@@ -1,0 +1,15 @@
+{
+  "protocolVersion": "0.1",
+  "requestId": "request-response",
+  "method": "diagnostics",
+  "result": {
+    "taskId": "task-demo",
+    "checks": [
+      {
+        "name": "driver_connection",
+        "status": "unavailable",
+        "message": "No driver has been started in this planning example."
+      }
+    ]
+  }
+}

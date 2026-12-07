@@ -1,0 +1,199 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spec.codex-chrome.invalid/contracts/0.1/observation.schema.json",
+  "title": "Bounded semantic observation",
+  "type": "object",
+  "properties": {
+    "protocolVersion": {
+      "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/protocolVersion"
+    },
+    "taskId": {
+      "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+    },
+    "tabId": {
+      "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+    },
+    "observationId": {
+      "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+    },
+    "observationEpoch": {
+      "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/epoch"
+    },
+    "capturedAt": {
+      "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/timestamp"
+    },
+    "origin": {
+      "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/origin"
+    },
+    "connectionEpoch": {
+      "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/epoch"
+    },
+    "ownershipEpoch": {
+      "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/epoch"
+    },
+    "completeness": {
+      "type": "string",
+      "enum": [
+        "complete_for_requested_scope",
+        "partial"
+      ]
+    },
+    "omittedRegions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "byte_limit",
+              "node_limit",
+              "not_requested",
+              "unavailable"
+            ]
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "regionRef": {
+            "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+          }
+        },
+        "required": [
+          "reason",
+          "description"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 0,
+      "maxItems": 32
+    },
+    "nodes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "targetRef": {
+            "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "control",
+              "text",
+              "status"
+            ]
+          },
+          "role": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "name": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 1024
+          },
+          "text": {
+            "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/fieldText"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/fieldText"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "type": "object",
+            "properties": {
+              "checked": {
+                "type": "boolean"
+              },
+              "disabled": {
+                "type": "boolean"
+              },
+              "visible": {
+                "type": "boolean"
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          },
+          "provenance": {
+            "type": "object",
+            "properties": {
+              "observationId": {
+                "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+              },
+              "observationEpoch": {
+                "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/epoch"
+              },
+              "frameScope": {
+                "const": "top_level"
+              }
+            },
+            "required": [
+              "observationId",
+              "observationEpoch",
+              "frameScope"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "targetRef",
+          "kind",
+          "role",
+          "name",
+          "provenance"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 0,
+      "maxItems": 256
+    }
+  },
+  "required": [
+    "protocolVersion",
+    "taskId",
+    "tabId",
+    "observationId",
+    "observationEpoch",
+    "capturedAt",
+    "origin",
+    "connectionEpoch",
+    "ownershipEpoch",
+    "completeness",
+    "omittedRegions",
+    "nodes"
+  ],
+  "additionalProperties": false,
+  "description": "observationEpoch is a broker observation counter, not a document version, event subscription or freshness guarantee. Target refs inherit task/tab/origin/connection/ownership scope from this envelope. An omitted regionRef may be supplied to observe.params.regionRef for the same task, tab and observation scope; it is a read pointer, not an executable target reference.",
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "completeness": {
+            "const": "partial"
+          }
+        },
+        "required": [
+          "completeness"
+        ]
+      },
+      "then": {
+        "properties": {
+          "omittedRegions": {
+            "minItems": 1
+          }
+        }
+      }
+    }
+  ]
+}

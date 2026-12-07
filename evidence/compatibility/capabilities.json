@@ -1,0 +1,185 @@
+{
+  "protocolVersion": "0.1",
+  "manifestId": "mac-fixture-assessment-01",
+  "generatedAt": "2026-12-07T01:52:57+00:00",
+  "assessmentKind": "runtime",
+  "environment": {
+    "platform": "macos",
+    "runtimeVersion": "v24.21.0",
+    "chromeVersion": "158.0.8127.108",
+    "driverName": "playwright-mcp",
+    "driverVersion": "0.0.86",
+    "extensionVersion": "0.6.0",
+    "frontendVersions": {
+      "codexCli": "codex-cli 0.174.0",
+      "codexApp": "26.1201.41126 (33981)"
+    }
+  },
+  "capabilities": [
+    {
+      "name": "semantic_observation",
+      "status": "unverified",
+      "scope": {
+        "profileId": null,
+        "origins": [],
+        "operationDefinitionIds": []
+      },
+      "evidenceRefs": [
+        "h0-smoke-f52iqs"
+      ],
+      "versionFingerprint": null,
+      "notes": "Isolated driver smoke replay exercised a subset of browser operations. The companion executor and selected-profile binding remain unqualified."
+    },
+    {
+      "name": "typed_dom_actions",
+      "status": "unverified",
+      "scope": {
+        "profileId": null,
+        "origins": [],
+        "operationDefinitionIds": []
+      },
+      "evidenceRefs": [
+        "h0-smoke-f52iqs"
+      ],
+      "versionFingerprint": null,
+      "notes": "Isolated driver smoke replay exercised a subset of browser operations. The companion executor and selected-profile binding remain unqualified."
+    },
+    {
+      "name": "stable_tab_binding",
+      "status": "temporarily_unavailable",
+      "scope": {
+        "profileId": null,
+        "origins": [],
+        "operationDefinitionIds": []
+      },
+      "evidenceRefs": [
+        "selected-tab-04",
+        "index-reuse"
+      ],
+      "versionFingerprint": null,
+      "notes": "Selected-tab inventory failed in the test profile. All existing-profile dispatch is held."
+    },
+    {
+      "name": "inflight_cancellation",
+      "status": "unverified",
+      "scope": {
+        "profileId": null,
+        "origins": [],
+        "operationDefinitionIds": []
+      },
+      "evidenceRefs": [],
+      "versionFingerprint": null,
+      "notes": "Product capability unverified on the existing-profile route."
+    },
+    {
+      "name": "safe_connection_retirement",
+      "status": "unverified",
+      "scope": {
+        "profileId": null,
+        "origins": [],
+        "operationDefinitionIds": []
+      },
+      "evidenceRefs": [],
+      "versionFingerprint": null,
+      "notes": "Product capability unverified on the existing-profile route."
+    },
+    {
+      "name": "existing_profile_attachment",
+      "status": "unverified",
+      "scope": {
+        "profileId": null,
+        "origins": [],
+        "operationDefinitionIds": []
+      },
+      "evidenceRefs": [
+        "selected-tab-03"
+      ],
+      "versionFingerprint": null,
+      "notes": "A fixture-profile handshake returned a tab inventory, but did not satisfy the user-selected scope."
+    },
+    {
+      "name": "cross_client_continuation",
+      "status": "unverified",
+      "scope": {
+        "profileId": null,
+        "origins": [],
+        "operationDefinitionIds": []
+      },
+      "evidenceRefs": [],
+      "versionFingerprint": null,
+      "notes": "Product capability unverified on the existing-profile route."
+    },
+    {
+      "name": "image_capture",
+      "status": "unsupported",
+      "scope": {
+        "profileId": null,
+        "origins": [],
+        "operationDefinitionIds": []
+      },
+      "evidenceRefs": [],
+      "versionFingerprint": null,
+      "notes": "Outside the companion protocol 0.1 executor interface."
+    },
+    {
+      "name": "file_upload",
+      "status": "unsupported",
+      "scope": {
+        "profileId": null,
+        "origins": [],
+        "operationDefinitionIds": []
+      },
+      "evidenceRefs": [],
+      "versionFingerprint": null,
+      "notes": "Outside the companion protocol 0.1 executor interface."
+    },
+    {
+      "name": "file_download",
+      "status": "unsupported",
+      "scope": {
+        "profileId": null,
+        "origins": [],
+        "operationDefinitionIds": []
+      },
+      "evidenceRefs": [],
+      "versionFingerprint": null,
+      "notes": "Outside the companion protocol 0.1 executor interface."
+    },
+    {
+      "name": "coordinate_input",
+      "status": "unsupported",
+      "scope": {
+        "profileId": null,
+        "origins": [],
+        "operationDefinitionIds": []
+      },
+      "evidenceRefs": [],
+      "versionFingerprint": null,
+      "notes": "Outside the companion protocol 0.1 executor interface."
+    },
+    {
+      "name": "advanced_frames",
+      "status": "unsupported",
+      "scope": {
+        "profileId": null,
+        "origins": [],
+        "operationDefinitionIds": []
+      },
+      "evidenceRefs": [],
+      "versionFingerprint": null,
+      "notes": "Outside the companion protocol 0.1 executor interface."
+    },
+    {
+      "name": "backend_artifact_limits",
+      "status": "unverified",
+      "scope": {
+        "profileId": null,
+        "origins": [],
+        "operationDefinitionIds": []
+      },
+      "evidenceRefs": [],
+      "versionFingerprint": null,
+      "notes": "Product capability unverified on the existing-profile route."
+    }
+  ]
+}

@@ -1,0 +1,189 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spec.codex-chrome.invalid/contracts/0.1/predicate.schema.json",
+  "title": "Typed bounded verification predicates",
+  "description": "No code, selectors or arbitrary recursion. The all predicate contains 1–8 leaf predicates only.",
+  "$defs": {
+    "leaf": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "field_equals"
+            },
+            "targetRef": {
+              "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+            },
+            "equals": {
+              "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/fieldText"
+            }
+          },
+          "required": [
+            "type",
+            "targetRef",
+            "equals"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "text_present"
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 16384
+            },
+            "targetRef": {
+              "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+            }
+          },
+          "required": [
+            "type",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "checked_equals"
+            },
+            "targetRef": {
+              "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+            },
+            "equals": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "targetRef",
+            "equals"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "url_equals"
+            },
+            "url": {
+              "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/httpUrl"
+            }
+          },
+          "required": [
+            "type",
+            "url"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "field_equals"
+        },
+        "targetRef": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+        },
+        "equals": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/fieldText"
+        }
+      },
+      "required": [
+        "type",
+        "targetRef",
+        "equals"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "text_present"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384
+        },
+        "targetRef": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+        }
+      },
+      "required": [
+        "type",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "checked_equals"
+        },
+        "targetRef": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+        },
+        "equals": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "type",
+        "targetRef",
+        "equals"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "url_equals"
+        },
+        "url": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/httpUrl"
+        }
+      },
+      "required": [
+        "type",
+        "url"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "all"
+        },
+        "conditions": {
+          "type": "array",
+          "items": {
+            "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/predicate.schema.json#/$defs/leaf"
+          },
+          "minItems": 1,
+          "maxItems": 8
+        }
+      },
+      "required": [
+        "type",
+        "conditions"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}

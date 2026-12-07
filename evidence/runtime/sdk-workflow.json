@@ -1,0 +1,1 @@
+{"status":"passed","family":"structured_record_update","tools":9,"mcpCalls":53,"approvedOperations":5,"verifiedSteps":6,"fixtureOrigin":"http://127.0.0.1:52291","independentlyGradedPredicates":{"positive":true,"negative":true,"path":true,"evidence":true},"syntheticCommits":1,"transferredOwners":1,"syntheticSubmissions":1,"duplicateEffects":0,"authenticators":2}

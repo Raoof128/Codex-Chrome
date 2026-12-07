@@ -1,0 +1,45 @@
+{
+  "planRevision": 3,
+  "artifactValidationOnly": true,
+  "requirements": 36,
+  "acceptanceCases": 36,
+  "workItems": 12,
+  "initialReadyWorkItems": [
+    "T01"
+  ],
+  "topologicalOrder": [
+    "T01",
+    "T02",
+    "T03",
+    "T04",
+    "T05",
+    "T06",
+    "T07",
+    "T08",
+    "T09",
+    "T10",
+    "T11",
+    "T12"
+  ],
+  "continuationPolicies": [
+    "P0",
+    "P1",
+    "P2"
+  ],
+  "interruptionVariants": [
+    "H0",
+    "H1",
+    "H2",
+    "H3",
+    "H4",
+    "H5",
+    "H6",
+    "H7"
+  ],
+  "runtimeAcceptanceCasesExecuted": 0,
+  "runtimeCapabilitiesQualified": 0,
+  "checks": 905,
+  "integrityFilesChecked": 133,
+  "failures": [],
+  "status": "artifact_checks_passed"
+}

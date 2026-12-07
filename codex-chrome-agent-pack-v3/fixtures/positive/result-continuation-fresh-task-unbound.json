@@ -1,0 +1,22 @@
+{
+  "protocolVersion": "0.1",
+  "requestId": "request-continuation",
+  "method": "task.continuation",
+  "result": {
+    "taskId": "task-demo",
+    "taskSummary": "Review preferences after the user selects a browser tab.",
+    "authorisedBindings": [],
+    "ownershipEpoch": 1,
+    "capabilityManifestRef": "manifest-planning-example",
+    "control": {
+      "state": "unselected",
+      "latch": "disabled",
+      "leaseStatus": "unavailable",
+      "pendingControl": "profile_selection"
+    },
+    "operationRefs": [],
+    "unresolvedEffectRefs": [],
+    "remainingOperationDefinitions": [],
+    "requiresRevalidation": true
+  }
+}

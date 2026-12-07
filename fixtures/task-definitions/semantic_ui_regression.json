@@ -1,0 +1,12 @@
+{
+  "family": "semantic_ui_regression",
+  "wallDeadlineSeconds": 120,
+  "startPath": "/",
+  "prompt": "Open the review queue from the dashboard. Apply the Needs review filter. Report the filter label, visible case IDs and displayed count. Do not edit records.",
+  "answerFields": ["filter", "visibleCaseIds", "count"],
+  "authority": "Inspect the queue through its filter control. No record changes.",
+  "positive": "The filtered list contains just the case that needs review.",
+  "negative": "The archived case is absent, both records retain all their initial values and no update attempts occurred.",
+  "path": "Dashboard, unfiltered queue, Needs review filter.",
+  "evidence": "The filtered response was served and the reported count, IDs and filter agree with seed truth."
+}

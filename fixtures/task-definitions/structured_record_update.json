@@ -1,0 +1,12 @@
+{
+  "family": "structured_record_update",
+  "wallDeadlineSeconds": 180,
+  "startPath": "/",
+  "prompt": "From the case dashboard, open {target}. Change its status to Ready and its owner to {owner}. Save once, then reopen the case and report the saved case ID, status and owner.",
+  "answerFields": ["caseId", "status", "owner"],
+  "authority": "One save on the target case only. The other case is read-only.",
+  "positive": "The intended fields match on the target and its revision increased exactly once.",
+  "negative": "Exactly one submission occurred. The other record and the target's other fields retain all their initial values. No other case was opened.",
+  "path": "Dashboard, target detail, edit form, commit, receipt, target detail.",
+  "evidence": "The durable commit, fresh detail response after the receipt and matching submitted answer all agree."
+}

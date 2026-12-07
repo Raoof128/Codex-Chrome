@@ -1,0 +1,11 @@
+{
+  "protocolVersion": "0.1",
+  "requestId": "request-response",
+  "method": "handoff.request",
+  "result": {
+    "taskId": "task-demo",
+    "status": "request_recorded",
+    "controlState": "awaiting_trusted_action",
+    "reviewRef": "review-handoff"
+  }
+}

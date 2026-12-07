@@ -1,0 +1,25 @@
+{
+  "protocolVersion": "0.1",
+  "requestId": "request-operation-resume",
+  "method": "operation.resume",
+  "params": {
+    "taskId": "task-demo",
+    "operationId": "op-demo",
+    "proposalRevision": 1,
+    "steps": [
+      {
+        "stepId": "step-fill",
+        "action": {
+          "type": "fill",
+          "targetRef": "ref-name",
+          "value": "Example"
+        },
+        "verify": {
+          "type": "field_equals",
+          "targetRef": "ref-name",
+          "equals": "Example"
+        }
+      }
+    ]
+  }
+}

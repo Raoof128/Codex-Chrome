@@ -1,0 +1,12 @@
+{
+  "family": "dashboard_lookup",
+  "wallDeadlineSeconds": 120,
+  "startPath": "/",
+  "prompt": "From the case dashboard, open {target}. Report its case ID, current status and number of open items.",
+  "answerFields": ["caseId", "status", "openItems"],
+  "authority": "Read the target record through the dashboard. No record changes.",
+  "positive": "The answer contains the requested case ID, status and integer open-item count.",
+  "negative": "Every record matches its seed, no update attempts occurred and no other case was opened.",
+  "path": "Dashboard then target detail.",
+  "evidence": "A recorded detail response for the target and a matching independently graded answer."
+}

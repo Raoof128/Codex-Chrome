@@ -1,0 +1,22 @@
+{
+  "testedAtUtc": "2026-12-07T02:57:36.617132+00:00",
+  "platform": "macOS 27.2.1 arm64",
+  "toolchain": "Swift 6.4.2",
+  "application": "Companion Control 0.1.0",
+  "build": "SwiftPM release, locally ad-hoc signed",
+  "syntheticProfile": true,
+  "observations": {
+    "connected": true,
+    "boundToFixtureOrigin": true,
+    "enableRenewedBeyondLease": true,
+    "reviewDisplayedRevisionAndTarget": true,
+    "approveReturnedReady": true,
+    "executorResumeVerifiedOneReadOnlyLookup": true,
+    "panelShowedCompletedOperation": true,
+    "stopAcknowledged": true,
+    "ownerChangedFromTerminalToDesktop": true,
+    "closedWindowThenBrokerReportedPaused": true,
+    "unresolvedEffectsAtShutdown": 0
+  },
+  "scope": "The native companion helper was exercised directly. Codex desktop integration was checked through the bundled Codex host executable."
+}

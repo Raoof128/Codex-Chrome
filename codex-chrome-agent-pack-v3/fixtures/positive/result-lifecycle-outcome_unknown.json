@@ -1,0 +1,22 @@
+{
+  "protocolVersion": "0.1",
+  "requestId": "request-response",
+  "method": "operation.status",
+  "result": {
+    "taskId": "task-demo",
+    "operationId": "op-demo",
+    "lifecycle": "outcome_unknown",
+    "proposalRevision": 1,
+    "steps": [
+      {
+        "stepId": "step-fill",
+        "execution": "indeterminate",
+        "effect": "possible",
+        "evidence": "unavailable",
+        "evidenceRefs": []
+      }
+    ],
+    "evidenceRefs": [],
+    "reasonCode": "OUTCOME_UNKNOWN"
+  }
+}

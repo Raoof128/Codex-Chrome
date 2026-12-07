@@ -1,0 +1,19 @@
+{
+  "type": "codex_exec_scripted_dispatch",
+  "modelCalls": 0,
+  "localResponses": 2,
+  "cliItemKinds": [
+    "error",
+    "agent_message"
+  ],
+  "gatewayCalls": [],
+  "hostErrorLabel": "unclassified_failure",
+  "outputLabels": [
+    "unclassified_failure"
+  ],
+  "scriptedDiagnosticTokens": [
+    "unsupported",
+    "mcp"
+  ],
+  "dispatchOutcome": "unclassified_failure"
+}

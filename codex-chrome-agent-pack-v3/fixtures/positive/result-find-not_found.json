@@ -1,0 +1,12 @@
+{
+  "protocolVersion": "0.1",
+  "requestId": "request-response",
+  "method": "find",
+  "result": {
+    "taskId": "task-demo",
+    "tabId": "tab-demo",
+    "observationId": "obs-demo",
+    "matchStatus": "not_found",
+    "targetRefs": []
+  }
+}

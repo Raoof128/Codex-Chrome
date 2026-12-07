@@ -1,0 +1,472 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spec.codex-chrome.invalid/contracts/0.1/request.schema.json",
+  "title": "Executor request envelopes",
+  "description": "Authentication and logical principal continuity are established out of band. Executor payloads cannot assert principalId, role, approval or risk classifications.",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "protocolVersion": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/protocolVersion"
+        },
+        "requestId": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+        },
+        "method": {
+          "const": "task.create"
+        },
+        "params": {
+          "type": "object",
+          "properties": {
+            "goal": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            },
+            "requestedProfileId": {
+              "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+            }
+          },
+          "required": [
+            "goal"
+          ],
+          "additionalProperties": false,
+          "description": "Creates task metadata only. It does not attach, navigate, grant authority or produce browser effects. Profile is an untrusted requested reference."
+        }
+      },
+      "required": [
+        "protocolVersion",
+        "requestId",
+        "method",
+        "params"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "protocolVersion": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/protocolVersion"
+        },
+        "requestId": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+        },
+        "method": {
+          "const": "task.continuation"
+        },
+        "params": {
+          "type": "object",
+          "properties": {
+            "taskId": {
+              "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+            }
+          },
+          "required": [
+            "taskId"
+          ],
+          "additionalProperties": false,
+          "description": "Read authorised task metadata only. Does not attach, select, grant, transfer or resume browser control."
+        }
+      },
+      "required": [
+        "protocolVersion",
+        "requestId",
+        "method",
+        "params"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "protocolVersion": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/protocolVersion"
+        },
+        "requestId": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+        },
+        "method": {
+          "const": "observe"
+        },
+        "params": {
+          "type": "object",
+          "properties": {
+            "taskId": {
+              "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+            },
+            "tabId": {
+              "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+            },
+            "scope": {
+              "type": "string",
+              "enum": [
+                "page",
+                "relevant"
+              ]
+            },
+            "regionRef": {
+              "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+            },
+            "maxBytes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 32768
+            },
+            "maxNodes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 256
+            }
+          },
+          "required": [
+            "taskId",
+            "tabId",
+            "scope",
+            "maxBytes",
+            "maxNodes"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "protocolVersion",
+        "requestId",
+        "method",
+        "params"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "protocolVersion": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/protocolVersion"
+        },
+        "requestId": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+        },
+        "method": {
+          "const": "find"
+        },
+        "params": {
+          "type": "object",
+          "properties": {
+            "taskId": {
+              "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+            },
+            "tabId": {
+              "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+            },
+            "observationId": {
+              "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+            },
+            "query": {
+              "type": "object",
+              "properties": {
+                "role": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1024
+                },
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                }
+              },
+              "required": [],
+              "additionalProperties": false,
+              "minProperties": 1
+            }
+          },
+          "required": [
+            "taskId",
+            "tabId",
+            "observationId",
+            "query"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "protocolVersion",
+        "requestId",
+        "method",
+        "params"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "protocolVersion": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/protocolVersion"
+        },
+        "requestId": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+        },
+        "method": {
+          "const": "actions"
+        },
+        "params": {
+          "type": "object",
+          "properties": {
+            "taskId": {
+              "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+            },
+            "tabId": {
+              "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+            },
+            "grantRef": {
+              "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/nullableIdentifier"
+            },
+            "operationDefinitionId": {
+              "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+            },
+            "operationDefinitionVersion": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "expected": {
+              "type": "object",
+              "properties": {
+                "origin": {
+                  "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/origin"
+                },
+                "connectionEpoch": {
+                  "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/epoch"
+                },
+                "ownershipEpoch": {
+                  "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/epoch"
+                },
+                "observationId": {
+                  "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+                }
+              },
+              "required": [
+                "origin",
+                "connectionEpoch",
+                "ownershipEpoch",
+                "observationId"
+              ],
+              "additionalProperties": false
+            },
+            "steps": {
+              "type": "array",
+              "items": {
+                "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/action.schema.json#/$defs/step"
+              },
+              "minItems": 1,
+              "maxItems": 8
+            },
+            "deadlineMs": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 30000
+            },
+            "onFailure": {
+              "const": "stop"
+            }
+          },
+          "required": [
+            "taskId",
+            "tabId",
+            "operationDefinitionId",
+            "operationDefinitionVersion",
+            "expected",
+            "steps",
+            "deadlineMs",
+            "onFailure"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "protocolVersion",
+        "requestId",
+        "method",
+        "params"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "protocolVersion": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/protocolVersion"
+        },
+        "requestId": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+        },
+        "method": {
+          "const": "operation.status"
+        },
+        "params": {
+          "type": "object",
+          "properties": {
+            "taskId": {
+              "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+            },
+            "operationId": {
+              "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+            }
+          },
+          "required": [
+            "taskId",
+            "operationId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "protocolVersion",
+        "requestId",
+        "method",
+        "params"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "protocolVersion": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/protocolVersion"
+        },
+        "requestId": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+        },
+        "method": {
+          "const": "operation.resume"
+        },
+        "params": {
+          "type": "object",
+          "properties": {
+            "taskId": {
+              "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+            },
+            "operationId": {
+              "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+            },
+            "proposalRevision": {
+              "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/epoch"
+            }
+          },
+          "required": [
+            "taskId",
+            "operationId",
+            "proposalRevision"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "protocolVersion",
+        "requestId",
+        "method",
+        "params"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "protocolVersion": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/protocolVersion"
+        },
+        "requestId": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+        },
+        "method": {
+          "const": "handoff.request"
+        },
+        "params": {
+          "type": "object",
+          "properties": {
+            "taskId": {
+              "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+            },
+            "intent": {
+              "type": "string",
+              "enum": [
+                "pause",
+                "resume"
+              ]
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 1024
+            }
+          },
+          "required": [
+            "taskId",
+            "intent"
+          ],
+          "additionalProperties": false,
+          "description": "Requests a handoff; cannot approve a grant or clear the trusted execution latch."
+        }
+      },
+      "required": [
+        "protocolVersion",
+        "requestId",
+        "method",
+        "params"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "protocolVersion": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/protocolVersion"
+        },
+        "requestId": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+        },
+        "method": {
+          "const": "diagnostics"
+        },
+        "params": {
+          "type": "object",
+          "properties": {
+            "taskId": {
+              "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+            },
+            "scope": {
+              "type": "string",
+              "enum": [
+                "connection",
+                "task"
+              ]
+            },
+            "maxItems": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 32
+            }
+          },
+          "required": [
+            "taskId",
+            "scope",
+            "maxItems"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "protocolVersion",
+        "requestId",
+        "method",
+        "params"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}

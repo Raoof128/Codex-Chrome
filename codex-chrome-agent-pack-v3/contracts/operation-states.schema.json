@@ -1,0 +1,196 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spec.codex-chrome.invalid/contracts/0.1/operation-states.schema.json",
+  "title": "Planned lifecycle graph and guard obligations",
+  "type": "object",
+  "properties": {
+    "protocolVersion": {
+      "const": "0.1"
+    },
+    "status": {
+      "const": "planning_only"
+    },
+    "initialStates": {
+      "type": "array",
+      "items": {
+        "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/lifecycle"
+      },
+      "minItems": 1,
+      "maxItems": 14,
+      "uniqueItems": true
+    },
+    "states": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/lifecycle"
+          },
+          "terminal": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "terminal"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 14,
+      "maxItems": 14
+    },
+    "guardDefinitions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          }
+        },
+        "required": [
+          "id",
+          "description"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1,
+      "maxItems": 64
+    },
+    "transitions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/lifecycle"
+          },
+          "to": {
+            "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/lifecycle"
+          },
+          "event": {
+            "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+          },
+          "guards": {
+            "type": "array",
+            "items": {
+              "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+            },
+            "minItems": 0,
+            "maxItems": 32,
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "event",
+          "guards"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1,
+      "maxItems": 128
+    },
+    "aggregateRules": {
+      "type": "object",
+      "properties": {
+        "unresolvedEffectValue": {
+          "const": "possible"
+        },
+        "forbidPossibleEffectIn": {
+          "type": "array",
+          "items": {
+            "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/lifecycle"
+          },
+          "minItems": 0,
+          "maxItems": 14,
+          "uniqueItems": true
+        },
+        "requirePossibleEffectIn": {
+          "type": "array",
+          "items": {
+            "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/lifecycle"
+          },
+          "minItems": 0,
+          "maxItems": 14,
+          "uniqueItems": true
+        },
+        "allowPossibleEffectIn": {
+          "type": "array",
+          "items": {
+            "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/lifecycle"
+          },
+          "minItems": 0,
+          "maxItems": 14,
+          "uniqueItems": true
+        },
+        "requireVerifiedStepsIn": {
+          "type": "array",
+          "items": {
+            "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/lifecycle"
+          },
+          "minItems": 0,
+          "maxItems": 14,
+          "uniqueItems": true
+        },
+        "requireResolutionIn": {
+          "type": "array",
+          "items": {
+            "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/lifecycle"
+          },
+          "minItems": 0,
+          "maxItems": 14,
+          "uniqueItems": true
+        },
+        "userResolutionKind": {
+          "const": "trusted_user"
+        },
+        "userResolutionDecisions": {
+          "const": [
+            "stop_task",
+            "allow_new_plan"
+          ]
+        }
+      },
+      "required": [
+        "unresolvedEffectValue",
+        "forbidPossibleEffectIn",
+        "requirePossibleEffectIn",
+        "allowPossibleEffectIn",
+        "requireVerifiedStepsIn",
+        "requireResolutionIn",
+        "userResolutionKind",
+        "userResolutionDecisions"
+      ],
+      "additionalProperties": false
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1024
+      },
+      "minItems": 1,
+      "maxItems": 16
+    }
+  },
+  "required": [
+    "protocolVersion",
+    "status",
+    "initialStates",
+    "states",
+    "guardDefinitions",
+    "transitions",
+    "aggregateRules",
+    "notes"
+  ],
+  "additionalProperties": false
+}

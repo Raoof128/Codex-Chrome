@@ -1,0 +1,10 @@
+{
+  "protocolVersion": "0.1",
+  "requestId": "request-diagnostics",
+  "method": "diagnostics",
+  "params": {
+    "taskId": "task-demo",
+    "scope": "connection",
+    "maxItems": 8
+  }
+}

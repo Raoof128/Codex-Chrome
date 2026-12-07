@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+base=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+cd -- "$base"
+if [ ! -x .venv/bin/python ]; then
+    echo 'Install the pinned dependencies as described in README.md.' >&2
+    exit 1
+fi
+exec .venv/bin/python -B -E -s -m packages.companion.cli "$@"

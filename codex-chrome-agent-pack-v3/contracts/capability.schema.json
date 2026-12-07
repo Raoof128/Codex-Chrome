@@ -1,0 +1,269 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spec.codex-chrome.invalid/contracts/0.1/capability.schema.json",
+  "title": "Capability qualification manifest",
+  "type": "object",
+  "properties": {
+    "protocolVersion": {
+      "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/protocolVersion"
+    },
+    "manifestId": {
+      "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+    },
+    "generatedAt": {
+      "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/timestamp"
+    },
+    "assessmentKind": {
+      "type": "string",
+      "enum": [
+        "planning",
+        "runtime"
+      ]
+    },
+    "environment": {
+      "type": "object",
+      "properties": {
+        "platform": {
+          "type": "string",
+          "enum": [
+            "macos",
+            "unverified"
+          ]
+        },
+        "runtimeVersion": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "chromeVersion": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "driverName": {
+          "const": "playwright-mcp"
+        },
+        "driverVersion": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "extensionVersion": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "frontendVersions": {
+          "type": "object",
+          "properties": {
+            "codexCli": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "codexApp": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "codexCli",
+            "codexApp"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "platform",
+        "runtimeVersion",
+        "chromeVersion",
+        "driverName",
+        "driverVersion",
+        "extensionVersion",
+        "frontendVersions"
+      ],
+      "additionalProperties": false
+    },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/capability.schema.json#/$defs/record"
+      },
+      "minItems": 1,
+      "maxItems": 32
+    }
+  },
+  "required": [
+    "protocolVersion",
+    "manifestId",
+    "generatedAt",
+    "assessmentKind",
+    "environment",
+    "capabilities"
+  ],
+  "additionalProperties": false,
+  "description": "A qualified record structurally requires evidence references and a version fingerprint. This schema cannot establish that evidence is truthful or sufficient.",
+  "$defs": {
+    "record": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "enum": [
+            "semantic_observation",
+            "typed_dom_actions",
+            "stable_tab_binding",
+            "inflight_cancellation",
+            "safe_connection_retirement",
+            "existing_profile_attachment",
+            "cross_client_continuation",
+            "image_capture",
+            "file_upload",
+            "file_download",
+            "coordinate_input",
+            "advanced_frames",
+            "backend_artifact_limits"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "qualified",
+            "unverified",
+            "unsupported",
+            "temporarily_unavailable"
+          ]
+        },
+        "scope": {
+          "type": "object",
+          "properties": {
+            "profileId": {
+              "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/nullableIdentifier"
+            },
+            "origins": {
+              "type": "array",
+              "items": {
+                "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/origin"
+              },
+              "minItems": 0,
+              "maxItems": 32,
+              "uniqueItems": true
+            },
+            "operationDefinitionIds": {
+              "type": "array",
+              "items": {
+                "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+              },
+              "minItems": 0,
+              "maxItems": 32,
+              "uniqueItems": true
+            }
+          },
+          "required": [
+            "profileId",
+            "origins",
+            "operationDefinitionIds"
+          ],
+          "additionalProperties": false
+        },
+        "evidenceRefs": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/evidenceRefs"
+        },
+        "versionFingerprint": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1024
+        }
+      },
+      "required": [
+        "name",
+        "status",
+        "scope",
+        "evidenceRefs",
+        "versionFingerprint"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "qualified"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "evidenceRefs": {
+                "minItems": 1
+              },
+              "versionFingerprint": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

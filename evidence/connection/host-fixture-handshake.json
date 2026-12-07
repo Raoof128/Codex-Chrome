@@ -1,0 +1,77 @@
+{
+  "observedAtUtc": "2026-12-07T02:02:42.330060+00:00",
+  "scope": "Codex host / isolated headless Chrome / dashboard_lookup",
+  "handshakeInstrumentation": true,
+  "mcpVersion": "0.0.86",
+  "modelTurns": 0,
+  "desktopGui": "not_exercised",
+  "existingProfile": "not_exercised",
+  "hosts": {
+    "cli": {
+      "status": "passed",
+      "family": "dashboard_lookup",
+      "seed": 1,
+      "toolCalls": [
+        "browser_navigate",
+        "browser_snapshot",
+        "browser_click",
+        "browser_snapshot"
+      ],
+      "version": "codex-cli 0.174.0",
+      "threadCatalogMatched": true,
+      "mcpHandshakes": [
+        {
+          "proposed": "2025-06-18",
+          "selected": "2025-06-18",
+          "clientAcknowledged": true
+        }
+      ],
+      "grade": {
+        "family": "dashboard_lookup",
+        "scope": "synthetic_fixture_state_and_http_path",
+        "predicates": {
+          "positive": true,
+          "negative": true,
+          "path": true,
+          "evidence": true
+        },
+        "passed": true,
+        "submissions": 0,
+        "commits": 0
+      }
+    },
+    "desktopBundledHost": {
+      "status": "passed",
+      "family": "dashboard_lookup",
+      "seed": 2,
+      "toolCalls": [
+        "browser_navigate",
+        "browser_snapshot",
+        "browser_click",
+        "browser_snapshot"
+      ],
+      "version": "codex-cli 0.174.0-alpha.17",
+      "threadCatalogMatched": true,
+      "mcpHandshakes": [
+        {
+          "proposed": "2025-06-18",
+          "selected": "2025-06-18",
+          "clientAcknowledged": true
+        }
+      ],
+      "grade": {
+        "family": "dashboard_lookup",
+        "scope": "synthetic_fixture_state_and_http_path",
+        "predicates": {
+          "positive": true,
+          "negative": true,
+          "path": true,
+          "evidence": true
+        },
+        "passed": true,
+        "submissions": 0,
+        "commits": 0
+      }
+    }
+  }
+}

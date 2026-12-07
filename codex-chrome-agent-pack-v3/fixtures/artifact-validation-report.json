@@ -1,0 +1,15 @@
+{
+  "protocolVersion": "0.1",
+  "artifactValidationOnly": true,
+  "schemaCount": 11,
+  "positiveFixtures": 43,
+  "negativeFixtures": 55,
+  "fixtureFailures": [],
+  "correlationFixtures": 1,
+  "stateCount": 14,
+  "transitionCount": 22,
+  "plannedRuntimeScenarios": 19,
+  "runtimeScenariosExecuted": 0,
+  "runtimeCapabilitiesQualified": 0,
+  "status": "artifact_checks_passed"
+}

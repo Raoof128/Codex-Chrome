@@ -1,0 +1,44 @@
+{
+  "verifiedOn": "2026-12-07",
+  "platform": "macOS arm64",
+  "chrome": "158.0.8127.108",
+  "playwrightCore": "1.66.0-alpha-2026-11-18",
+  "mcpSdk": "1.32.2",
+  "projectRegistration": {
+    "name": "codex_browser",
+    "tools": 7,
+    "perToolApproval": "approve"
+  },
+  "installedHosts": {
+    "cli": "0.174.0",
+    "desktopBundledHost": "0.174.0-alpha.17",
+    "allSevenToolsExercisedPerHost": true,
+    "offlineCallsPerHostIncludingExpectedClosedStateErrors": 9
+  },
+  "publicSiteWorkflows": {
+    "iana": "Followed IANA-managed Reserved Domains from Example Domains, verified destination URL and title, navigated back and closed.",
+    "python": "Submitted the Python.org GET search for asyncio, opened the Python 3.8.16 release result, verified its URL, title and content, and closed."
+  },
+  "modelDrivenCli": {
+    "command": "make browser-model-smoke",
+    "promptNamedMcpServer": false,
+    "completedTurnsInAcceptanceRun": 1,
+    "toolsInOrder": ["browser_open", "browser_follow", "browser_read", "browser_back", "browser_close"],
+    "target": "https://www.iana.org/domains/reserved",
+    "answerMatchedBrowserTitle": true,
+    "windowClosed": true
+  },
+  "ordinaryProjectCli": {
+    "launcher": "codex exec from this checkout with normal user configuration",
+    "promptNamedMcpServer": false,
+    "toolsInOrder": ["browser_open", "browser_click", "browser_close"],
+    "disclosedSentenceMatched": true,
+    "failedBrowserCalls": 0,
+    "otherErrorEventsInHostStream": 1,
+    "exitCode": 0
+  },
+  "developmentNotes": [
+    "Replaced a DOM traversal callback incompatible with Chrome's page-JavaScript-off mode and reran the visible-window checks.",
+    "Retired an initial test expecting a Learn more link on example.com after its current HTML contained no link."
+  ]
+}

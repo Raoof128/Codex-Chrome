@@ -1,0 +1,12 @@
+{
+  "protocolVersion": "0.1",
+  "requestId": "request-barrier",
+  "method": "actions",
+  "error": {
+    "code": "UNCERTAIN_EFFECT_BLOCK",
+    "message": "Request not admitted because a conflicting earlier operation has an unresolved effect.",
+    "retryPolicy": "reconcile_before_mutation",
+    "contextRefresh": "required",
+    "effectDisposition": "possible"
+  }
+}

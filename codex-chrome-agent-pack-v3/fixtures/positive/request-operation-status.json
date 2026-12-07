@@ -1,0 +1,9 @@
+{
+  "protocolVersion": "0.1",
+  "requestId": "request-operation-status",
+  "method": "operation.status",
+  "params": {
+    "taskId": "task-demo",
+    "operationId": "op-demo"
+  }
+}

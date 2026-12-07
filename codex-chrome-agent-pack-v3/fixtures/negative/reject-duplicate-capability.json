@@ -1,0 +1,188 @@
+{
+  "protocolVersion": "0.1",
+  "manifestId": "manifest-planning-example",
+  "generatedAt": "2026-12-07T09:00:00+11:00",
+  "assessmentKind": "planning",
+  "environment": {
+    "platform": "macos",
+    "runtimeVersion": null,
+    "chromeVersion": null,
+    "driverName": "playwright-mcp",
+    "driverVersion": null,
+    "extensionVersion": null,
+    "frontendVersions": {
+      "codexCli": null,
+      "codexApp": null
+    }
+  },
+  "capabilities": [
+    {
+      "name": "semantic_observation",
+      "status": "unverified",
+      "scope": {
+        "profileId": null,
+        "origins": [],
+        "operationDefinitionIds": []
+      },
+      "evidenceRefs": [],
+      "versionFingerprint": null,
+      "notes": "Planning record only; no runtime qualification performed."
+    },
+    {
+      "name": "typed_dom_actions",
+      "status": "unverified",
+      "scope": {
+        "profileId": null,
+        "origins": [],
+        "operationDefinitionIds": []
+      },
+      "evidenceRefs": [],
+      "versionFingerprint": null,
+      "notes": "Planning record only; no runtime qualification performed."
+    },
+    {
+      "name": "stable_tab_binding",
+      "status": "unverified",
+      "scope": {
+        "profileId": null,
+        "origins": [],
+        "operationDefinitionIds": []
+      },
+      "evidenceRefs": [],
+      "versionFingerprint": null,
+      "notes": "Planning record only; no runtime qualification performed."
+    },
+    {
+      "name": "inflight_cancellation",
+      "status": "unverified",
+      "scope": {
+        "profileId": null,
+        "origins": [],
+        "operationDefinitionIds": []
+      },
+      "evidenceRefs": [],
+      "versionFingerprint": null,
+      "notes": "Planning record only; no runtime qualification performed."
+    },
+    {
+      "name": "safe_connection_retirement",
+      "status": "unverified",
+      "scope": {
+        "profileId": null,
+        "origins": [],
+        "operationDefinitionIds": []
+      },
+      "evidenceRefs": [],
+      "versionFingerprint": null,
+      "notes": "Planning record only; no runtime qualification performed."
+    },
+    {
+      "name": "existing_profile_attachment",
+      "status": "unverified",
+      "scope": {
+        "profileId": null,
+        "origins": [],
+        "operationDefinitionIds": []
+      },
+      "evidenceRefs": [],
+      "versionFingerprint": null,
+      "notes": "Planning record only; no runtime qualification performed."
+    },
+    {
+      "name": "cross_client_continuation",
+      "status": "unverified",
+      "scope": {
+        "profileId": null,
+        "origins": [],
+        "operationDefinitionIds": []
+      },
+      "evidenceRefs": [],
+      "versionFingerprint": null,
+      "notes": "Planning record only; no runtime qualification performed."
+    },
+    {
+      "name": "image_capture",
+      "status": "unverified",
+      "scope": {
+        "profileId": null,
+        "origins": [],
+        "operationDefinitionIds": []
+      },
+      "evidenceRefs": [],
+      "versionFingerprint": null,
+      "notes": "Planning record only; no runtime qualification performed."
+    },
+    {
+      "name": "file_upload",
+      "status": "unverified",
+      "scope": {
+        "profileId": null,
+        "origins": [],
+        "operationDefinitionIds": []
+      },
+      "evidenceRefs": [],
+      "versionFingerprint": null,
+      "notes": "Planning record only; no runtime qualification performed."
+    },
+    {
+      "name": "file_download",
+      "status": "unverified",
+      "scope": {
+        "profileId": null,
+        "origins": [],
+        "operationDefinitionIds": []
+      },
+      "evidenceRefs": [],
+      "versionFingerprint": null,
+      "notes": "Planning record only; no runtime qualification performed."
+    },
+    {
+      "name": "coordinate_input",
+      "status": "unverified",
+      "scope": {
+        "profileId": null,
+        "origins": [],
+        "operationDefinitionIds": []
+      },
+      "evidenceRefs": [],
+      "versionFingerprint": null,
+      "notes": "Planning record only; no runtime qualification performed."
+    },
+    {
+      "name": "advanced_frames",
+      "status": "unverified",
+      "scope": {
+        "profileId": null,
+        "origins": [],
+        "operationDefinitionIds": []
+      },
+      "evidenceRefs": [],
+      "versionFingerprint": null,
+      "notes": "Planning record only; no runtime qualification performed."
+    },
+    {
+      "name": "backend_artifact_limits",
+      "status": "unverified",
+      "scope": {
+        "profileId": null,
+        "origins": [],
+        "operationDefinitionIds": []
+      },
+      "evidenceRefs": [],
+      "versionFingerprint": null,
+      "notes": "Planning record only; no runtime qualification performed."
+    },
+    {
+      "name": "semantic_observation",
+      "status": "unverified",
+      "scope": {
+        "profileId": null,
+        "origins": [],
+        "operationDefinitionIds": []
+      },
+      "evidenceRefs": [],
+      "versionFingerprint": null,
+      "notes": "Planning record only; no runtime qualification performed."
+    }
+  ]
+}

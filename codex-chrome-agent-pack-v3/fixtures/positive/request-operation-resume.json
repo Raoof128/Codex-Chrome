@@ -1,0 +1,10 @@
+{
+  "protocolVersion": "0.1",
+  "requestId": "request-operation-resume",
+  "method": "operation.resume",
+  "params": {
+    "taskId": "task-demo",
+    "operationId": "op-demo",
+    "proposalRevision": 1
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "protocolVersion": "0.1",
+  "requestId": "request-broker-unavailable",
+  "method": "actions",
+  "error": {
+    "code": "BROKER_UNAVAILABLE",
+    "message": "The lifetime lock holder is unresponsive. This request was not admitted and no replacement driver was started.",
+    "retryPolicy": "never",
+    "contextRefresh": "required",
+    "effectDisposition": "none_dispatched"
+  }
+}

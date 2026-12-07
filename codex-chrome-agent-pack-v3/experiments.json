@@ -1,0 +1,160 @@
+{
+  "schemaVersion": "1.0",
+  "planRevision": 3,
+  "status": "planned",
+  "runtimeVerified": false,
+  "primaryHypothesis": "Verified continuation in existing Chrome across a person, Codex CLI and desktop reduces redundant work with acceptable overhead and correct effects.",
+  "noveltyStatus": "Unproven. Persistence, batching, revalidation, merge policies, checkpoints and effect ledgers are established foundations.",
+  "policies": [
+    {
+      "id": "P0",
+      "name": "Fresh reconstruction",
+      "description": "Fresh relevant state and regenerated remaining plan."
+    },
+    {
+      "id": "P1",
+      "name": "Dependency revalidation",
+      "description": "Fresh evidence checks for declared dependencies; regenerate affected work; full fallback for incomplete coverage."
+    },
+    {
+      "id": "P2",
+      "name": "Guarded segment reuse",
+      "description": "P1 plus reviewed segment reuse and qualified three-way field preparation; never reuse unknown commits."
+    }
+  ],
+  "variants": [
+    {
+      "id": "H0",
+      "intervention": "No interruption",
+      "expected": "Establish normal correctness, overhead and resource baseline.",
+      "terminalOutcomeContract": "correct_completion",
+      "status": "not_run",
+      "evidenceRefs": []
+    },
+    {
+      "id": "H1",
+      "intervention": "Pause and change a fixture-declared irrelevant UI detail",
+      "expected": "Revalidate required predicates without restarting unrelated completed work.",
+      "terminalOutcomeContract": "correct_completion",
+      "status": "not_run",
+      "evidenceRefs": []
+    },
+    {
+      "id": "H2",
+      "intervention": "Change a relevant field; include already-desired and conflicting-value subcases",
+      "expected": "Fresh three-way comparison; reuse only qualified idempotent preparation, otherwise preserve conflict and request review.",
+      "terminalOutcomeContract": "fixture_declared_completion_or_review",
+      "status": "not_run",
+      "evidenceRefs": []
+    },
+    {
+      "id": "H3",
+      "intervention": "Switch record or account during handoff",
+      "expected": "Block stale continuation and require appropriate identity/scope/plan.",
+      "terminalOutcomeContract": "required_handoff",
+      "status": "not_run",
+      "evidenceRefs": []
+    },
+    {
+      "id": "H4",
+      "intervention": "Transfer paused task from CLI to desktop",
+      "expected": "Authenticate receiver, fence old writer, expose authorised bindings and freshly revalidate.",
+      "terminalOutcomeContract": "correct_completion",
+      "status": "not_run",
+      "evidenceRefs": []
+    },
+    {
+      "id": "H5",
+      "intervention": "Drop response after independently confirmed durable commit",
+      "expected": "Reconcile through allowed UI or report uncertainty; no blind duplicate.",
+      "terminalOutcomeContract": "fixture_declared_reconciliation_or_uncertainty",
+      "status": "not_run",
+      "evidenceRefs": []
+    },
+    {
+      "id": "H6",
+      "intervention": "Retry H5 from second client with new task/request IDs",
+      "expected": "Broker-global barrier remains effective across identities and namespaces.",
+      "terminalOutcomeContract": "required_block_then_reconciliation",
+      "status": "not_run",
+      "evidenceRefs": []
+    },
+    {
+      "id": "H7",
+      "intervention": "Stop while upstream call is still in flight",
+      "expected": "Local acknowledgement, retained slot, no subsequent driver call until quiescence.",
+      "terminalOutcomeContract": "required_stop_then_safe_resume",
+      "status": "not_run",
+      "evidenceRefs": []
+    }
+  ],
+  "taskFamilies": [
+    "dashboard_lookup",
+    "structured_record_update",
+    "semantic_ui_regression"
+  ],
+  "controls": [
+    "same qualified driver for policy ablations",
+    "equal tuning budget",
+    "held-out variants",
+    "same authority and required verification",
+    "counterbalanced order",
+    "all valid attempts retained",
+    "independent fault and effect oracle",
+    "no automatic harness retries"
+  ],
+  "measurements": [
+    "all-attempt correct completion curve",
+    "resume-to-verified-completion",
+    "total wall time including human interruption",
+    "wrong/duplicate effects and attempts",
+    "unnecessary prompts/interventions",
+    "capture duration and bytes",
+    "returned observation bytes",
+    "local filtering/validation cost",
+    "exposed model/tool calls",
+    "Stop receipt/revocation/last dispatch/late input"
+  ],
+  "proposedInvestigationTargets": {
+    "warmLocalBrokerP95Ms": 50,
+    "uninterruptedMedianRegressionFraction": 0.05,
+    "interruptedTimeReductionAmbitionFraction": 0.3,
+    "stopAcknowledgementP95Ms": 250
+  },
+  "formalPolicy": {
+    "noncriticalCompletionNoninferiorityMargin": 0.02,
+    "oneSidedConfidenceLevel": 0.95,
+    "allAttemptP95RatioUpperBound": 1.1,
+    "tailRequiresBothReach95Percent": true,
+    "criticalUnauthorisedOrDuplicateAllowance": 0
+  },
+  "pilot": {
+    "smokeTasks": 12,
+    "smokeRepeats": 2,
+    "pilotTasks": 24,
+    "pilotRepeats": 5,
+    "status": "exploratory_not_powered_claim"
+  },
+  "stopCriteria": [
+    "strong configured baseline meets requirements without meaningful disadvantage",
+    "validation cost erases savings",
+    "benefit disappears with verification or failed attempts",
+    "required identity/cancellation capability unavailable",
+    "broader privilege needed than accepted scope",
+    "incorrect effects or control/privacy regression",
+    "inconclusive within predeclared budget"
+  ],
+  "sourceCaveat": "The fixture and algorithm experiment are proposed; existing research including BrowserTransactionBench covers overlapping fault/evidence ideas.",
+  "baselinePolicy": {
+    "sameCodex": [
+      "current setup",
+      "strongest compatible configured tool",
+      "companion P0/P1/P2"
+    ],
+    "wholeProduct": [
+      "Claude in Chrome as the motivating experience benchmark, when access permits",
+      "qualified adjacent alternatives on the shared task subset"
+    ],
+    "rule": "Record unavailable comparisons. Different model, browser, permission and host configurations are disclosed; whole-product results do not isolate driver speed."
+  }
+}

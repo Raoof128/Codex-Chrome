@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spec.codex-chrome.invalid/contracts/0.1/limits.schema.json",
+  "title": "Proposed protocol 0.1 policy limits",
+  "type": "object",
+  "properties": {
+    "protocolVersion": {
+      "const": "0.1"
+    },
+    "status": {
+      "const": "proposed"
+    },
+    "ingress": {
+      "type": "object",
+      "properties": {
+        "maxRequestBytes": {
+          "const": 65536
+        },
+        "maxJsonDepth": {
+          "const": 16
+        },
+        "maxFieldTextUtf8Bytes": {
+          "const": 16384
+        },
+        "maxSteps": {
+          "const": 8
+        },
+        "maxQueuedPerLogicalClient": {
+          "const": 8
+        }
+      },
+      "required": [
+        "maxRequestBytes",
+        "maxJsonDepth",
+        "maxFieldTextUtf8Bytes",
+        "maxSteps",
+        "maxQueuedPerLogicalClient"
+      ],
+      "additionalProperties": false
+    },
+    "retainedAndReturned": {
+      "type": "object",
+      "properties": {
+        "maxObservationUtf8Bytes": {
+          "const": 32768
+        },
+        "maxObservationNodes": {
+          "const": 256
+        },
+        "terminalReceiptRetentionDays": {
+          "const": 7
+        },
+        "protectionStateAtCap": {
+          "const": "reject_new_mutations_and_namespaces_never_evict_barriers"
+        }
+      },
+      "required": [
+        "maxObservationUtf8Bytes",
+        "maxObservationNodes",
+        "terminalReceiptRetentionDays",
+        "protectionStateAtCap"
+      ],
+      "additionalProperties": false
+    },
+    "controllerBudgets": {
+      "type": "object",
+      "properties": {
+        "maxBatchWaitMs": {
+          "const": 30000
+        },
+        "ordinaryUpstreamWaitMs": {
+          "const": 10000
+        },
+        "controlHeartbeatMs": {
+          "const": 1000
+        },
+        "controlLeaseMs": {
+          "const": 5000
+        }
+      },
+      "required": [
+        "maxBatchWaitMs",
+        "ordinaryUpstreamWaitMs",
+        "controlHeartbeatMs",
+        "controlLeaseMs"
+      ],
+      "additionalProperties": false
+    },
+    "backendEnforcement": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "const": "unverified"
+        },
+        "artifactWriteLimit": {
+          "const": "unverified"
+        },
+        "imageCapture": {
+          "const": "not_in_protocol_0.1"
+        }
+      },
+      "required": [
+        "status",
+        "artifactWriteLimit",
+        "imageCapture"
+      ],
+      "additionalProperties": false
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1024
+      },
+      "minItems": 1,
+      "maxItems": 16
+    }
+  },
+  "required": [
+    "protocolVersion",
+    "status",
+    "ingress",
+    "retainedAndReturned",
+    "controllerBudgets",
+    "backendEnforcement",
+    "notes"
+  ],
+  "additionalProperties": false
+}

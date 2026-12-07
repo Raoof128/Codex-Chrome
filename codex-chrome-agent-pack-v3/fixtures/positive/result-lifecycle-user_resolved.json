@@ -1,0 +1,29 @@
+{
+  "protocolVersion": "0.1",
+  "requestId": "request-response",
+  "method": "operation.status",
+  "result": {
+    "taskId": "task-demo",
+    "operationId": "op-demo",
+    "lifecycle": "user_resolved",
+    "proposalRevision": 1,
+    "steps": [
+      {
+        "stepId": "step-fill",
+        "execution": "indeterminate",
+        "effect": "possible",
+        "evidence": "unavailable",
+        "evidenceRefs": []
+      }
+    ],
+    "evidenceRefs": [],
+    "resolution": {
+      "kind": "trusted_user",
+      "decision": "stop_task",
+      "reason": "Synthetic trusted-control record acknowledges uncertainty and stops the task; it does not establish success.",
+      "evidenceRefs": [
+        "trusted-record-demo"
+      ]
+    }
+  }
+}

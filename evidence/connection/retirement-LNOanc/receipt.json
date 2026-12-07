@@ -1,0 +1,90 @@
+{
+  "scope": "sandboxed owned headless Chrome; read-only HTTP fixture",
+  "startedAt": "2026-12-07T02:06:23.170Z",
+  "holdDeadlineMs": 1500,
+  "retirementDeadlineMs": 7500,
+  "status": "passed",
+  "events": [
+    {
+      "type": "dispatch",
+      "generation": "old",
+      "ms": 207,
+      "name": "browser_navigate"
+    },
+    {
+      "type": "dispatch",
+      "generation": "old",
+      "ms": 661,
+      "name": "browser_navigate"
+    },
+    {
+      "type": "fixture_received_pending_read",
+      "ms": 666
+    },
+    {
+      "type": "dispatch_refused_locally",
+      "ms": 666,
+      "phase": "in_flight",
+      "oldGenerationToolCalls": 2
+    },
+    {
+      "type": "cancel_sent",
+      "generation": "old",
+      "ms": 2163
+    },
+    {
+      "type": "client_deadline_reported",
+      "ms": 2163
+    },
+    {
+      "type": "dispatch_refused_locally",
+      "ms": 2163,
+      "phase": "quarantined",
+      "oldGenerationToolCalls": 2
+    },
+    {
+      "type": "dispatch_refused_locally",
+      "ms": 2203,
+      "phase": "retiring",
+      "oldGenerationToolCalls": 2
+    },
+    {
+      "type": "fixture_read_connection_closed",
+      "ms": 2223
+    },
+    {
+      "type": "dispatch_refused_locally",
+      "ms": 2512,
+      "phase": "retired",
+      "oldGenerationToolCalls": 2
+    },
+    {
+      "type": "confirmed_local_exit",
+      "ms": 2512,
+      "consecutiveEmptySamples": 2
+    },
+    {
+      "type": "dispatch",
+      "generation": "replacement",
+      "ms": 2680,
+      "name": "browser_navigate"
+    },
+    {
+      "type": "replacement_fixture_read_verified",
+      "ms": 3124
+    }
+  ],
+  "versions": {
+    "node": "v24.21.0",
+    "chrome": "Google Chrome 158.0.8127.108",
+    "macOS": "27.2.1",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@playwright/mcp": "0.0.86",
+    "playwright-core": "1.66.0-alpha-2026-11-18"
+  },
+  "observedDeadlineMs": 1502,
+  "observedOldProcesses": 8,
+  "holdRequests": 1,
+  "holdResponses": 0,
+  "endedAt": "2026-12-07T02:06:26.622Z"
+}

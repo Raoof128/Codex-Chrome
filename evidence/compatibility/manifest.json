@@ -1,0 +1,132 @@
+{
+  "schemaVersion": "1.0",
+  "planRevision": 3,
+  "status": "partial_observation_gate_failed",
+  "target": {
+    "os": "macOS 27.2.1 (26B131)",
+    "architecture": "arm64",
+    "chromeBuild": "158.0.8127.108",
+    "chromeChannel": "Google Chrome (com.google.Chrome)",
+    "extensionVersion": "0.6.0",
+    "codexCliVersion": "codex-cli 0.174.0",
+    "codexDesktopVersion": "26.1201.41126 (33981)"
+  },
+  "dependencies": {
+    "brokerBuild": null,
+    "runtimeVersion": "v24.21.0",
+    "upstreamMcpVersion": "0.0.86",
+    "browserLibraryVersion": "1.66.0-alpha-2026-11-18",
+    "schemaFingerprint": "sha256:95e926c5456de1f051988f3fdc7ca404746663b1857a70e496a7366bbc890bcd"
+  },
+  "connection": {
+    "route": "Playwright MCP stdio --extension in an isolated existing Chrome test profile",
+    "profileBindingEvidence": [
+      "evidence/connection/selected-tab-03.json"
+    ],
+    "tabBindingEvidence": [
+      "evidence/connection/selected-tab-02.json",
+      "evidence/connection/selected-tab-03.json",
+      "evidence/connection/selected-tab-04.json",
+      "evidence/connection/index-reuse.json"
+    ],
+    "quiescenceEvidence": [],
+    "selectedTabBinding": "failed_fixture_check",
+    "isolatedHostProtocolEvidence": "evidence/connection/host-fixture-handshake.json",
+    "isolatedReadRetirementEvidence": "evidence/connection/retirement-t0npI2/receipt.json"
+  },
+  "artifactLimits": {
+    "maxInboundBytes": 65536,
+    "retainedBytesCap": null,
+    "upstreamWriteLimit": null,
+    "upstreamWriteEnforcement": "unverified",
+    "inboundLimitAppliesTo": "Companion protocol request parser only"
+  },
+  "runs": [
+    {
+      "id": "pack-validators",
+      "result": "passed",
+      "evidence": "evidence/contracts/pack-integrity.json"
+    },
+    {
+      "id": "host-discovery",
+      "result": "passed_for_host_executables",
+      "evidence": "evidence/connection/client-discovery.json"
+    },
+    {
+      "id": "H0-headless-replay",
+      "result": "24/24",
+      "evidence": "evidence/connection/smoke-runs/run-F52IQS/summary.json"
+    },
+    {
+      "id": "extension-selected-tab",
+      "result": "0/4",
+      "evidence": "evidence/connection/decision.md"
+    },
+    {
+      "id": "ordinal-reassignment",
+      "result": "observed",
+      "evidence": "evidence/connection/index-reuse.json"
+    },
+    {
+      "id": "host-fixture-direct",
+      "result": "passed_both_host_executables",
+      "evidence": "evidence/connection/host-fixture-direct.json"
+    },
+    {
+      "id": "host-fixture-handshake",
+      "result": "both_negotiated_2025-06-18",
+      "evidence": "evidence/connection/host-fixture-handshake.json"
+    },
+    {
+      "id": "isolated-read-retirement",
+      "result": "passed_for_owned_disposable_chrome",
+      "evidence": "evidence/connection/retirement-t0npI2/receipt.json"
+    },
+    {
+      "id": "document-identity-control",
+      "result": "passed_for_fixture_marker",
+      "evidence": "evidence/connection/document-identity.json"
+    },
+    {
+      "id": "fixture-restore",
+      "result": "passed_without_browser_connection",
+      "evidence": "evidence/connection/fixture-restore.json"
+    },
+    {
+      "id": "H0-headless-replay-repeat",
+      "result": "24/24",
+      "evidence": "evidence/connection/smoke-runs/run-T1xVnI/summary.json"
+    },
+    {
+      "id": "normal-model-cli-tuning",
+      "result": "failed_before_browser_dispatch",
+      "evidence": "evidence/baseline/model-trial-g_tgbtmq/receipt.json"
+    },
+    {
+      "id": "cli-dispatch-diagnostic",
+      "result": "approval_required_before_dispatch",
+      "evidence": "evidence/baseline/model-trial-diagnostic-wcwd059u/receipt.json"
+    }
+  ],
+  "evidenceRefs": [
+    "evidence/connection/artifacts.md",
+    "evidence/connection/client-discovery.json",
+    "evidence/connection/smoke-runs/run-F52IQS/environment.json",
+    "evidence/connection/selected-tab-04.json"
+  ],
+  "note": "Observed on the target Mac. Extension version is for the dedicated fixture profile. Chrome channel uses the installed app bundle ID. The schema fingerprint hashes each sorted contract filename, a NUL separator and its 32-byte SHA-256 digest. Process or file inventory is not evidence of safe dispatch.",
+  "observedAt": "2026-12-07T01:52:57+00:00",
+  "identities": {
+    "taskId": "Work in an authorized task namespace",
+    "principalId": "Logical actor authenticated by the future broker",
+    "connectionId": "One transport connection; reconnect creates another",
+    "proofOfAuthority": "No public identifier supplies authority"
+  },
+  "capabilityEvidenceIndex": {
+    "h0-smoke-f52iqs": "evidence/connection/smoke-runs/run-F52IQS/summary.json",
+    "selected-tab-04": "evidence/connection/selected-tab-04.json",
+    "index-reuse": "evidence/connection/index-reuse.json",
+    "selected-tab-03": "evidence/connection/selected-tab-03.json"
+  },
+  "lastFollowUpAt": "2026-12-07T02:08:50+00:00"
+}

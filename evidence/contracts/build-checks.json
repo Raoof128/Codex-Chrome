@@ -1,0 +1,98 @@
+{
+  "observedAtUtc": "2026-12-07T02:08:52+00:00",
+  "command": "make check",
+  "exitCode": 0,
+  "python": "Python 3.13.15",
+  "node": "v24.21.0",
+  "packageIntegrity": {
+    "planRevision": 3,
+    "artifactValidationOnly": true,
+    "requirements": 36,
+    "acceptanceCases": 36,
+    "workItems": 12,
+    "initialReadyWorkItems": [
+      "T01"
+    ],
+    "topologicalOrder": [
+      "T01",
+      "T02",
+      "T03",
+      "T04",
+      "T05",
+      "T06",
+      "T07",
+      "T08",
+      "T09",
+      "T10",
+      "T11",
+      "T12"
+    ],
+    "continuationPolicies": [
+      "P0",
+      "P1",
+      "P2"
+    ],
+    "interruptionVariants": [
+      "H0",
+      "H1",
+      "H2",
+      "H3",
+      "H4",
+      "H5",
+      "H6",
+      "H7"
+    ],
+    "runtimeAcceptanceCasesExecuted": 0,
+    "runtimeCapabilitiesQualified": 0,
+    "checks": 905,
+    "integrityFilesChecked": 133,
+    "failures": [],
+    "status": "artifact_checks_passed"
+  },
+  "suppliedContractFixtures": {
+    "protocolVersion": "0.1",
+    "artifactValidationOnly": true,
+    "schemaCount": 11,
+    "positiveFixtures": 43,
+    "negativeFixtures": 55,
+    "fixtureFailures": [],
+    "correlationFixtures": 1,
+    "stateCount": 14,
+    "transitionCount": 22,
+    "plannedRuntimeScenarios": 19,
+    "runtimeScenariosExecuted": 0,
+    "runtimeCapabilitiesQualified": 0,
+    "status": "artifact_checks_passed"
+  },
+  "suites": {
+    "protocol": {
+      "passed": 126,
+      "failures": 0,
+      "errors": 0,
+      "skips": 0
+    },
+    "syntheticFixture": {
+      "passed": 11,
+      "failures": 0,
+      "errors": 0,
+      "skips": 0
+    },
+    "connection": {
+      "passed": 14,
+      "failures": 0,
+      "errors": 0,
+      "skips": 0,
+      "includes": {
+        "listingAndSnapshot": 10,
+        "fixtureLiveness": 1,
+        "retirement": 3
+      }
+    }
+  },
+  "checked": [
+    "generated wire types current",
+    "target capability manifest validates",
+    "JavaScript entry points parse"
+  ],
+  "runtimeQualification": "see evidence/connection/decision.md and evidence/connection/follow-up.md"
+}

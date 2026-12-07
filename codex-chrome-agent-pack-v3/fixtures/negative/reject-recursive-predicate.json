@@ -1,0 +1,43 @@
+{
+  "protocolVersion": "0.1",
+  "requestId": "request-actions",
+  "method": "actions",
+  "params": {
+    "taskId": "task-demo",
+    "tabId": "tab-demo",
+    "operationDefinitionId": "demo-form-edit",
+    "operationDefinitionVersion": "1.0.0",
+    "expected": {
+      "origin": "https://example.test",
+      "connectionEpoch": 1,
+      "ownershipEpoch": 1,
+      "observationId": "obs-demo"
+    },
+    "steps": [
+      {
+        "stepId": "step-fill",
+        "action": {
+          "type": "fill",
+          "targetRef": "ref-name",
+          "value": "Example"
+        },
+        "verify": {
+          "type": "all",
+          "conditions": [
+            {
+              "type": "all",
+              "conditions": [
+                {
+                  "type": "text_present",
+                  "text": "Saved"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "deadlineMs": 30000,
+    "onFailure": "stop"
+  }
+}

@@ -1,0 +1,890 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "planningBacklog",
+  "planRevision": 3,
+  "preparedDate": "2026-12-07",
+  "timezone": "Australia/Sydney",
+  "evidenceStatus": "planned",
+  "packRoot": ".",
+  "pathStatus": "All ownedPaths and output repository areas are proposed until the implementation scaffold exists.",
+  "normativeSources": {
+    "policy": "SPEC.md",
+    "wireShapes": "contracts/*.schema.json",
+    "lifecycle": "contracts/operation-states.json",
+    "acceptance": "acceptance.json"
+  },
+  "conflictPolicy": "A conflict among normative artifacts is a blocking specification defect. Do not choose a permissive copy or silently change the contract.",
+  "identifierPolicy": {
+    "principalId": "Authenticated logical principal established outside model-supplied request fields.",
+    "taskId": "Work namespace belonging to an authenticated principal; not a credential.",
+    "connectionId": "An individual transport connection; reconnecting may change it without changing the authenticated logical principal."
+  },
+  "phaseDefinitions": {
+    "G0": "Baseline definition",
+    "G1": "Connection proof",
+    "G2": "Broker and contracts",
+    "G3": "Controlled fixture execution",
+    "G4": "Trusted controls and privacy",
+    "G5": "Recovery qualification",
+    "G6": "Continuation-policy experiments",
+    "G7": "Private beta and bounded comparative claims"
+  },
+  "executionPolicy": [
+    "All work items start not_started.",
+    "Execution commands are intentionally omitted until a real implementation scaffold defines them.",
+    "No real-profile mutation is permitted before both G4 work packages qualify; G3 uses structurally confined synthetic fixtures.",
+    "Runtime acceptance passes require evidence on the declared compatibility manifest.",
+    "A linked acceptance ID identifies required evidence contributions; completing a planning artifact alone does not close its runtime checks.",
+    "T01 is the initial ready planning item. Missing on-device access is recorded as a blocked runtime check, not fabricated compatibility.",
+    "One coordinator owns normative contract changes and browser ownership; parallel agents must not operate the same live connection."
+  ],
+  "workItems": [
+    {
+      "id": "T01",
+      "title": "Define the baseline experiments and compatibility evidence",
+      "phase": "G0",
+      "status": "not_started",
+      "dependsOn": [],
+      "requirementIds": [
+        "R20",
+        "R21",
+        "R22",
+        "R23",
+        "R34",
+        "R36"
+      ],
+      "acceptanceIds": [
+        "AC20",
+        "AC21",
+        "AC22",
+        "AC23",
+        "AC34",
+        "AC36"
+      ],
+      "inputs": [
+        "SPEC.md",
+        "acceptance.json",
+        "contracts/*.schema.json",
+        "contracts/operation-states.json",
+        "Industry gap report and primary-source evidence supplied with the pack"
+      ],
+      "ownedPaths": [
+        "fixtures/task-definitions/",
+        "evidence/compatibility/",
+        "evidence/baseline/",
+        "fixtures/smoke-app/",
+        "fixtures/resetters/",
+        "fixtures/graders/"
+      ],
+      "outputs": [
+        "Three synthetic launch-task definitions for dashboard lookup, structured form editing and UI inspection",
+        "Compatibility manifest with actual observed values and explicit unverified fields",
+        "Reset, positive, negative, path and evidence predicate definitions",
+        "Baseline run-ledger template with deadlines, assistance and exclusion rules",
+        "Recorded capability questions and baseline candidate decision",
+        "Minimal runnable synthetic smoke app and resetters/independent graders, sufficient for T02 connection and baseline probes"
+      ],
+      "definitionOfDone": [
+        "Every launch-task definition has a reproducible synthetic starting state and a minimal runnable reset/grader; no personal account data is required.",
+        "The manifest distinguishes taskId, principalId and transport connectionId; no opaque identifier is treated as authority.",
+        "Versions not observed on the actual target installation remain null/unverified rather than inferred from documentation.",
+        "The comparison design separates deterministic replay, the same-Codex harness and whole-product comparisons.",
+        "All factual competitor claims link to supplied primary evidence; absent documentation is not described as proven absence.",
+        "Local fixture and artifact checks are recorded separately; they cannot mark actual Chrome/client compatibility or product runtime acceptance passed."
+      ],
+      "stopConditions": [
+        "A requirement, wire shape, lifecycle or acceptance rule conflicts with another normative artifact.",
+        "The task requires access to a Mac, installed client or account that is not available; record the precise blocked check and continue only independent synthetic planning.",
+        "A launch workflow requires a real-profile mutation or production data before the G4 controls/privacy gate."
+      ],
+      "blockingCapabilities": [
+        "Actual target-machine/client access is required to populate runtime version observations and later connection qualification; it is not required to prepare synthetic task definitions."
+      ]
+    },
+    {
+      "id": "T02",
+      "title": "Qualify the pinned connection and the strongest compatible baseline",
+      "phase": "G1",
+      "status": "not_started",
+      "dependsOn": [
+        "T01"
+      ],
+      "requirementIds": [
+        "R02",
+        "R08",
+        "R10",
+        "R21",
+        "R28",
+        "R30"
+      ],
+      "acceptanceIds": [
+        "AC02",
+        "AC08",
+        "AC10",
+        "AC21",
+        "AC28",
+        "AC30"
+      ],
+      "inputs": [
+        "SPEC.md",
+        "acceptance.json",
+        "contracts/*.schema.json",
+        "T01 compatibility manifest and launch-task definitions"
+      ],
+      "ownedPaths": [
+        "spikes/connection/",
+        "evidence/connection/",
+        "evidence/baseline/"
+      ],
+      "outputs": [
+        "Exact dependency/browser/extension/client compatibility fingerprint",
+        "Connection, selected-tab binding and disconnect/reconnect evidence from both Codex surfaces",
+        "Qualified capability inventory including unavailable and unsupported states",
+        "Artifact-channel and connection-default inventory",
+        "Baseline observations and a proceed/change-driver/configuration-only decision"
+      ],
+      "definitionOfDone": [
+        "Both Codex surfaces are exercised on their actual installed versions when available; otherwise qualification is explicitly blocked.",
+        "All effectful probes run only in an isolated controlled fixture environment; selected personal-profile probes are limited to authorised inspection.",
+        "Tab identity evidence is distinguished from list position, snapshot numbering and broker-generated epochs.",
+        "Connection and teardown preserve unrelated tabs and do not invoke a browser-wide close operation.",
+        "The inventory records protocol-result, retained-artifact and upstream-write limits separately.",
+        "Any claimed supported capability has exact-version evidence; unverified capabilities cannot enable mutations.",
+        "A brief decision records whether the supported connection is sufficient for the initial slice without arbitrary execution or raw-CDP escape hatches."
+      ],
+      "stopConditions": [
+        "Reliable selected-tab binding cannot be established for an intended mutation workflow.",
+        "The bridge requires private internals, unsafe tool passthrough or an undeclared broad permission to satisfy a mandatory capability.",
+        "A prior writer cannot be shown to be quiescent.",
+        "Required artifact handling or non-interference cannot be established.",
+        "The current baseline already meets the defined goals and there is no evidenced reason to continue a custom runtime."
+      ],
+      "blockingCapabilities": [
+        "Supported existing-browser connection on the chosen version combination",
+        "Reliable selected-profile/tab binding for the declared scope",
+        "Exact Codex CLI and desktop discovery/launch behaviour",
+        "A declared upstream artifact and close/cancellation contract"
+      ]
+    },
+    {
+      "id": "T03",
+      "title": "Implement structural and semantic contract validation",
+      "phase": "G2",
+      "status": "not_started",
+      "dependsOn": [
+        "T01"
+      ],
+      "requirementIds": [
+        "R03",
+        "R25",
+        "R26",
+        "R27",
+        "R28",
+        "R31",
+        "R32",
+        "R36"
+      ],
+      "acceptanceIds": [
+        "AC03",
+        "AC25",
+        "AC26",
+        "AC27",
+        "AC28",
+        "AC31",
+        "AC32",
+        "AC36"
+      ],
+      "inputs": [
+        "SPEC.md",
+        "contracts/*.schema.json",
+        "contracts/operation-states.json",
+        "acceptance.json",
+        "Synthetic contract fixtures supplied with the pack"
+      ],
+      "ownedPaths": [
+        "packages/protocol/",
+        "tests/contracts/"
+      ],
+      "outputs": [
+        "Protocol types and validators derived from the normative contract",
+        "Structural and semantic positive/negative validation results",
+        "Canonical request-digest and identifier rules implemented in one shared package",
+        "Documented validation coverage and remaining runtime checks"
+      ],
+      "definitionOfDone": [
+        "Unknown fields, unsupported versions and invalid action/predicate/result variants fail explicitly.",
+        "UTF-8 frame/field byte limits, maximum nesting and duplicate step IDs receive semantic checks rather than being assumed from string-length keywords.",
+        "Canonicalisation and digest behaviour are deterministic across supported frontends and reject unsupported numeric/string inputs rather than normalising ambiguously.",
+        "Capability vocabulary and identifier meanings match the normative artifacts exactly.",
+        "The admission pipeline distinguishes authenticated duplicate lookup from live checks before new dispatch.",
+        "Schema fixtures and state-transition fixtures are validated, while authentication, authority and browser enforcement remain separately labelled runtime obligations.",
+        "Any normative conflict blocks implementation until resolved; the agent does not choose a more permissive interpretation."
+      ],
+      "stopConditions": [
+        "Canonicalisation, identifier scope, lifecycle values or required fields are still ambiguous.",
+        "Generated types and the declared schema disagree.",
+        "A fixture appears to require trusting model-supplied principal identity or a capability marked unverified.",
+        "Passing static validation is being used as a substitute for runtime enforcement evidence."
+      ],
+      "blockingCapabilities": [
+        "A resolved and versioned normative contract; no browser connection is required for synthetic contract validation"
+      ]
+    },
+    {
+      "id": "T04",
+      "title": "Build the single-owner broker and authenticated logical sessions",
+      "phase": "G2",
+      "status": "not_started",
+      "dependsOn": [
+        "T02",
+        "T03"
+      ],
+      "requirementIds": [
+        "R01",
+        "R04",
+        "R09",
+        "R10",
+        "R29",
+        "R32"
+      ],
+      "acceptanceIds": [
+        "AC01",
+        "AC04",
+        "AC09",
+        "AC10",
+        "AC29",
+        "AC32"
+      ],
+      "inputs": [
+        "SPEC.md",
+        "contracts/*.schema.json",
+        "contracts/operation-states.json",
+        "acceptance.json",
+        "T02 qualified connection manifest",
+        "T03 protocol package"
+      ],
+      "ownedPaths": [
+        "packages/broker/lifecycle/",
+        "packages/broker/ipc/",
+        "packages/broker/sessions/",
+        "packages/mcp-adapter/",
+        "packages/cli/",
+        "tests/broker/"
+      ],
+      "outputs": [
+        "Broker startup, discovery, lifetime ownership and teardown implementation",
+        "Per-client MCP adapters and a thin CLI joining the same broker",
+        "Authenticated principal/session continuity and scoped continuation handling",
+        "Concurrent-start, unresponsive-owner and reconnect evidence"
+      ],
+      "definitionOfDone": [
+        "Concurrent CLI/app startup creates one broker generation and one owner of the qualified upstream connection.",
+        "The exclusive ownership lock remains held for the broker lifetime; an unresponsive lock-holding broker causes unavailable status, not a second owner.",
+        "principalId identifies an authenticated logical principal; connectionId identifies a transport connection; taskId identifies work within an authorised namespace.",
+        "Short-lived CLI invocations and reconnecting adapters prove continuity without passing credentials through model-visible tool arguments or observations.",
+        "Executor callers cannot acquire helper-control authority by supplying a role field.",
+        "Restart invalidates volatile leases/references and preserves durable unresolved-operation state.",
+        "Task termination and broker teardown preserve unrelated browser data and user tabs."
+      ],
+      "stopConditions": [
+        "The installer/credential layer cannot establish the intended role and principal binding.",
+        "A same-session reconnect requires accepting only a claimed taskId or principalId as proof.",
+        "An existing broker or driver still holds ownership and cannot be safely retired.",
+        "Cleanup would terminate unrelated processes or modify user browser state."
+      ],
+      "blockingCapabilities": [
+        "Qualified upstream connection from T02",
+        "A supported local IPC/credential mechanism within the declared threat model",
+        "Reliable lifetime ownership and process-generation detection"
+      ]
+    },
+    {
+      "id": "T05",
+      "title": "Implement operation lifecycle, replay protection and uncertainty barriers",
+      "phase": "G2",
+      "status": "not_started",
+      "dependsOn": [
+        "T03",
+        "T04"
+      ],
+      "requirementIds": [
+        "R11",
+        "R12",
+        "R27",
+        "R31",
+        "R32"
+      ],
+      "acceptanceIds": [
+        "AC11",
+        "AC12",
+        "AC27",
+        "AC31",
+        "AC32"
+      ],
+      "inputs": [
+        "SPEC.md",
+        "contracts/operation-states.json",
+        "contracts/*.schema.json",
+        "acceptance.json",
+        "T03 contract validators",
+        "T04 authenticated broker sessions"
+      ],
+      "ownedPaths": [
+        "packages/operations/",
+        "packages/journal/",
+        "tests/operations/",
+        "tests/journal/"
+      ],
+      "outputs": [
+        "Durable operation/step journal and transition enforcement",
+        "Namespaced request deduplication and minimal redacted status receipts",
+        "Broker-global unresolved-effect barriers",
+        "Retention, namespace-retirement and storage-cap behaviour",
+        "Synthetic crash/replay/state-transition evidence"
+      ],
+      "definitionOfDone": [
+        "Authenticated same-ID/same-body repeats return the stored operation without re-dispatch; changed bodies return a stable conflict.",
+        "New dispatch checks current authority/context after duplicate lookup and again immediately before each upstream operation.",
+        "Execution, effect and evidence remain distinct; aggregate lifecycle cannot hide a possible external effect.",
+        "Dispatch intent is recorded before effectful upstream dispatch; ambiguous crash boundaries become outcome_unknown.",
+        "A new task, client, request ID or namespace cannot bypass an unresolved-effect barrier.",
+        "Retired namespaces cannot be reopened; storage pressure blocks mutation admission rather than evicting active replay protection or uncertainty barriers.",
+        "Authenticated owner status access is explicitly separated from permission to execute new actions."
+      ],
+      "stopConditions": [
+        "A state transition could erase uncertainty or authorise replay without the required evidence.",
+        "A proposed journal field would persist raw credentials or unnecessary page content.",
+        "Retention or rollback would remove a live barrier or make an expired request namespace reusable.",
+        "The proposed implementation implies atomicity or exactly-once execution across the website boundary."
+      ],
+      "blockingCapabilities": [
+        "Durable local journal semantics and a qualified canonical request-digest implementation"
+      ]
+    },
+    {
+      "id": "T06",
+      "title": "Build the typed execution slice on controlled fixtures",
+      "phase": "G3",
+      "status": "not_started",
+      "dependsOn": [
+        "T02",
+        "T03",
+        "T04",
+        "T05"
+      ],
+      "requirementIds": [
+        "R03",
+        "R05",
+        "R06",
+        "R07",
+        "R08",
+        "R09",
+        "R14",
+        "R15",
+        "R16",
+        "R20",
+        "R21"
+      ],
+      "acceptanceIds": [
+        "AC03",
+        "AC05",
+        "AC06",
+        "AC07",
+        "AC08",
+        "AC09",
+        "AC14",
+        "AC15",
+        "AC16",
+        "AC20",
+        "AC21"
+      ],
+      "inputs": [
+        "SPEC.md",
+        "contracts/*.schema.json",
+        "contracts/operation-states.json",
+        "acceptance.json",
+        "T01 launch-task definitions",
+        "T02 capability inventory",
+        "T03\u2013T05 implementation outputs"
+      ],
+      "ownedPaths": [
+        "packages/driver-playwright-mcp/",
+        "packages/policy/",
+        "packages/execution/",
+        "fixtures/apps/",
+        "fixtures/graders/",
+        "tests/execution/"
+      ],
+      "outputs": [
+        "Finite upstream method/argument mapping",
+        "Observation, target, action, wait and verification implementation for the declared slice",
+        "Fixture-only pre-scoped grant authority",
+        "Resettable synthetic sites and independent graders",
+        "Positive, negative, required-path and stale-context evidence"
+      ],
+      "definitionOfDone": [
+        "The adapter exposes only reviewed typed operations and cannot forward arbitrary tools, scripts, CDP, configuration or cookie/storage exports.",
+        "One upstream call remains in flight per connection; selection, validation, action and verification are scheduler-controlled.",
+        "A timed-out call retains its slot; subsequent calls, including automated reconciliation reads, wait for safe quiescence.",
+        "Target/document evidence states its provenance and strength; fresh broker epochs do not falsely prove browser identity.",
+        "Reviewed launch definitions fix minimum verification predicates, permitted destinations and known effects; model checks cannot weaken them.",
+        "Fixture-only authority is structurally confined to synthetic controlled profiles/origins and cannot be enabled against the personal profile by a tool argument.",
+        "All three launch workflows have resettable fixtures and independent positive/negative/path/evidence graders.",
+        "Unsupported capabilities produce accurate explicit results and are not counted as successful functional tasks."
+      ],
+      "stopConditions": [
+        "A mandatory target or frame identity cannot be represented through the qualified adapter.",
+        "An effectful step would leave the synthetic approved scope before G4.",
+        "An input label is being used as proof of its business meaning or account identity.",
+        "A timeout is being treated as proof that an input or website effect was aborted.",
+        "A grader can be bypassed or used by the agent to skip the required UI path."
+      ],
+      "blockingCapabilities": [
+        "Qualified target binding and semantic observation for the launch fixtures",
+        "Typed upstream operations sufficient for the bounded launch workflows",
+        "A safe driver connection before any follow-up observation or dispatch"
+      ]
+    },
+    {
+      "id": "T07",
+      "title": "Implement trusted grants, Stop and explicit takeover",
+      "phase": "G4",
+      "status": "not_started",
+      "dependsOn": [
+        "T06"
+      ],
+      "requirementIds": [
+        "R04",
+        "R05",
+        "R06",
+        "R13",
+        "R14",
+        "R19",
+        "R24"
+      ],
+      "acceptanceIds": [
+        "AC04",
+        "AC05",
+        "AC06",
+        "AC13",
+        "AC14",
+        "AC19",
+        "AC24"
+      ],
+      "inputs": [
+        "SPEC.md",
+        "contracts/*.schema.json",
+        "contracts/operation-states.json",
+        "acceptance.json",
+        "T04 role/session implementation",
+        "T05 operation state model",
+        "T06 grant engine and execution slice"
+      ],
+      "ownedPaths": [
+        "apps/controls-macos/",
+        "packages/broker/control/",
+        "tests/controls/",
+        "evidence/controls/"
+      ],
+      "outputs": [
+        "Minimal native scope-review/status/Stop/takeover helper",
+        "Request-bound approval and explicit operation-resume integration",
+        "Trusted execution latch and bounded helper-control lease",
+        "Keyboard/accessibility and hostile-content rendering evidence",
+        "Stop timing and post-Stop upstream/browser behaviour records"
+      ],
+      "definitionOfDone": [
+        "Ordinary MCP and CLI callers can request authority but cannot approve, widen grants or clear a trusted Stop.",
+        "Reusable grants and exact commit grants bind their declared semantic scope; changed destinations or commit parameters require matching authority.",
+        "Approval does not execute a proposal; resume references its frozen operation/revision and rechecks fresh context.",
+        "Helper reconnection or heartbeats cannot re-enable a disabled execution latch.",
+        "Stop is processed independently of the browser work queue and its acknowledgement is distinguished from actual driver quiescence.",
+        "Untrusted page text is rendered inertly and separated from trusted origin/action summaries.",
+        "Keyboard access, focus, visible scope and the distinction between stopping/stopped/outcome uncertain are tested.",
+        "No personal-profile mutation is enabled until T08 privacy qualification also passes."
+      ],
+      "stopConditions": [
+        "Control credentials or approval evidence can be supplied or forged through the model-facing protocol.",
+        "A UI approval cannot be bound to the actual frozen proposal.",
+        "The helper can be mistaken for evidence that a human acted despite the declared same-user/other-tool limitation.",
+        "Stop responsiveness depends on a hung upstream response.",
+        "The task would enable personal-profile mutations before both G4 work packages qualify."
+      ],
+      "blockingCapabilities": [
+        "Qualified native control-role authentication",
+        "Independent responsive control path",
+        "A demonstrable execution-latch and helper-liveness mechanism"
+      ]
+    },
+    {
+      "id": "T08",
+      "title": "Qualify artifact handling and output privacy",
+      "phase": "G4",
+      "status": "not_started",
+      "dependsOn": [
+        "T06"
+      ],
+      "requirementIds": [
+        "R15",
+        "R17",
+        "R18",
+        "R19",
+        "R30"
+      ],
+      "acceptanceIds": [
+        "AC15",
+        "AC17",
+        "AC18",
+        "AC19",
+        "AC30"
+      ],
+      "inputs": [
+        "SPEC.md",
+        "contracts/*.schema.json",
+        "acceptance.json",
+        "T02 artifact-channel inventory",
+        "T06 adapter/output paths",
+        "Synthetic secret-canary fixtures"
+      ],
+      "ownedPaths": [
+        "packages/artifacts/",
+        "packages/privacy/",
+        "tests/privacy/",
+        "tests/artifacts/",
+        "evidence/privacy/"
+      ],
+      "outputs": [
+        "Declared artifact/output contract with separate limit classes",
+        "Private storage, retention and cleanup implementation",
+        "Filtered observation/diagnostic channels and canary results",
+        "Explicit upload/download support decision",
+        "Redirect/destination enforcement qualification report"
+      ],
+      "definitionOfDone": [
+        "Protocol ingress limits, retained-artifact caps and actual upstream-write bounds are recorded separately with enforceable versus monitored status.",
+        "Optional unbounded trace/video paths remain disabled; a required hard limit is not claimed from post-write cleanup alone.",
+        "Synthetic canaries cover tool output, images, URLs, errors, logs, stdout/stderr, traces, temporary storage and crash paths.",
+        "Companion-requested destinations are checked; redirect detection is never reported as network prevention.",
+        "Uploads either use approved bytes through a qualified path or remain unsupported; first-slice unsupported cases are tested without adding unsafe escape hatches.",
+        "Local deletion/retention claims do not imply deletion of observations already transmitted to Codex.",
+        "All declared G4 privacy acceptance evidence is recorded before personal-profile mutation is considered."
+      ],
+      "stopConditions": [
+        "The upstream tool writes sensitive artifacts outside the declared controlled paths.",
+        "A required hard storage/output bound cannot be enforced for the selected capability.",
+        "Known secret canaries appear in an undeclared output channel.",
+        "A path check is being substituted for approved-byte upload binding.",
+        "A workflow requires network-destination enforcement that the adapter cannot demonstrate."
+      ],
+      "blockingCapabilities": [
+        "Auditable upstream output channels and private storage controls",
+        "A demonstrated enforcement mechanism for any claimed hard upstream-write bound",
+        "Approved-byte upload capability only if file support is included"
+      ]
+    },
+    {
+      "id": "T09",
+      "title": "Exercise recovery, adversarial cases and update freeze",
+      "phase": "G5",
+      "status": "not_started",
+      "dependsOn": [
+        "T05",
+        "T06",
+        "T07",
+        "T08"
+      ],
+      "requirementIds": [
+        "R08",
+        "R09",
+        "R10",
+        "R11",
+        "R12",
+        "R13",
+        "R14",
+        "R17",
+        "R27",
+        "R29",
+        "R30",
+        "R31",
+        "R32",
+        "R33"
+      ],
+      "acceptanceIds": [
+        "AC08",
+        "AC09",
+        "AC10",
+        "AC11",
+        "AC12",
+        "AC13",
+        "AC14",
+        "AC17",
+        "AC27",
+        "AC29",
+        "AC30",
+        "AC31",
+        "AC32",
+        "AC33"
+      ],
+      "inputs": [
+        "SPEC.md",
+        "contracts/operation-states.json",
+        "acceptance.json",
+        "T05\u2013T08 implementation and evidence",
+        "Fault-injection definitions from the launch fixtures"
+      ],
+      "ownedPaths": [
+        "tests/faults/",
+        "tests/adversarial/",
+        "packages/maintenance/",
+        "evidence/recovery/"
+      ],
+      "outputs": [
+        "Deterministic crash, timeout, stale-state, takeover and replay results",
+        "Cross-client/new-task uncertainty-barrier evidence",
+        "Update, rollback, namespace-retirement and storage-pressure evidence",
+        "Triaged defect register and release-blocking decisions"
+      ],
+      "definitionOfDone": [
+        "Faults are injected before/after dispatch intent, upstream input and receipt persistence with no automatic harness retry hiding the first result.",
+        "Lost acknowledgements never produce blind duplicate dispatch.",
+        "New clients/tasks/IDs and receipt pruning cannot bypass uncertainty barriers.",
+        "Driver timeouts do not release the in-flight slot or permit overlapping new writers.",
+        "Update mode freezes admission and prevents queued mutation dispatch; undispatched work receives truthful effect status.",
+        "Migration and rollback preserve unresolved barriers and refuse incompatible journal versions.",
+        "Sleep/wake, helper loss and trusted Stop cannot be cleared by ordinary resume calls.",
+        "No observed critical violation remains unresolved; other failures are recorded and triaged rather than excluded."
+      ],
+      "stopConditions": [
+        "An observed unauthorised effect, duplicate submission or competing writer occurs.",
+        "Any transition labels an unknown effect as verified without qualifying evidence.",
+        "A fault test cannot isolate its injection point or reset state reproducibly.",
+        "A proposed recovery requires deleting browser state or bypassing the authority boundary."
+      ],
+      "blockingCapabilities": [
+        "A repeatable synthetic environment with independent effect evidence",
+        "Qualified control and privacy behaviour from both G4 tasks",
+        "Safe update/rollback primitives for the chosen journal/runtime"
+      ]
+    },
+    {
+      "id": "T10",
+      "title": "Evaluate bounded continuation policies with controlled ablations",
+      "phase": "G6",
+      "status": "not_started",
+      "dependsOn": [
+        "T09"
+      ],
+      "requirementIds": [
+        "R20",
+        "R21",
+        "R22",
+        "R23",
+        "R34",
+        "R35"
+      ],
+      "acceptanceIds": [
+        "AC20",
+        "AC21",
+        "AC22",
+        "AC23",
+        "AC34",
+        "AC35"
+      ],
+      "inputs": [
+        "SPEC.md",
+        "acceptance.json",
+        "T01 baseline and task definitions",
+        "T02 strongest compatible baseline evidence",
+        "T09 qualified execution/recovery slice",
+        "Prior-art comparison and continuation-policy hypotheses"
+      ],
+      "ownedPaths": [
+        "experiments/continuation/",
+        "experiments/ablations/",
+        "evidence/experiments/",
+        "experiments/continuation/policies/",
+        "experiments/continuation/contracts/"
+      ],
+      "outputs": [
+        "Frozen continuation-policy experiment manifest",
+        "Per-feature and combined ablation results",
+        "All-attempt completion, intervention, traffic and latency reports",
+        "Explicit continue/configure-only/upstream-fix/defer decision",
+        "Bounded executable P0/P1/P2 experimental policy prototypes",
+        "Frozen dependency/verification contract format and cost-model inputs before held-out trials"
+      ],
+      "definitionOfDone": [
+        "The baseline receives the same declared tuning budget and equivalent task/authority conditions.",
+        "Continuation candidates remain bounded typed plans with per-step checks; they do not introduce arbitrary code or unqualified cached target reuse.",
+        "Experiments isolate policy, batching, observation scope and connection reuse before interpreting combined results.",
+        "Failing attempts remain in denominators; unsupported coverage is separated from functional success.",
+        "Verification and recovery costs remain inside task timing; tracing overhead is reported or controlled symmetrically.",
+        "Held-out tasks are not used for tuning; uncertainty and unavailable metrics are explicit.",
+        "The report states closest documented prior art and describes only the measured incremental contribution.",
+        "A favourable demo is not promoted to a novelty or quantitative speed claim.",
+        "Experimental policies use identical mandatory verification, full relevant observation fallback and explicit three-way field conflict handling; implementation is frozen before held-out scoring."
+      ],
+      "stopConditions": [
+        "The candidate obtains an advantage by weaker authority checks, omitted verification or different task information.",
+        "A continuation policy reuses stale references or permits an unresolved effect to repeat.",
+        "The experiment cannot attribute changes to its declared intervention.",
+        "Evidence is inconclusive; report that outcome instead of adding runs until a favourable result appears.",
+        "The decision favours configuration-only or an upstream fix; do not continue product expansion automatically."
+      ],
+      "blockingCapabilities": [
+        "Qualified bounded execution and recovery from T09",
+        "Observable and comparable outcomes for the chosen baseline/candidate",
+        "Enough evidence for the precise claim; lack of statistical power blocks a claim, not an honest report"
+      ]
+    },
+    {
+      "id": "T11",
+      "title": "Package and qualify a narrow private beta",
+      "phase": "G7",
+      "status": "not_started",
+      "dependsOn": [
+        "T09",
+        "T10"
+      ],
+      "requirementIds": [
+        "R01",
+        "R02",
+        "R10",
+        "R13",
+        "R14",
+        "R17",
+        "R19",
+        "R21",
+        "R24",
+        "R33"
+      ],
+      "acceptanceIds": [
+        "AC01",
+        "AC02",
+        "AC10",
+        "AC13",
+        "AC14",
+        "AC17",
+        "AC19",
+        "AC21",
+        "AC24",
+        "AC33"
+      ],
+      "inputs": [
+        "SPEC.md",
+        "acceptance.json",
+        "T09 triaged recovery evidence",
+        "T10 continue/defer decision",
+        "Qualified version/support matrix",
+        "Trusted-controls and privacy evidence from T07/T08"
+      ],
+      "ownedPaths": [
+        "packaging/",
+        "apps/doctor/",
+        "tests/lifecycle/",
+        "evidence/beta/"
+      ],
+      "outputs": [
+        "Private installer/uninstaller and bounded diagnostics",
+        "Install/update/rollback/uninstall evidence on the declared Mac configuration",
+        "Frozen beta support matrix and user instructions",
+        "Paired user-trial observations for the three launch workflows",
+        "Beta readiness decision with disclosed limitations"
+      ],
+      "definitionOfDone": [
+        "The continuation decision supports a narrow beta; a statistical speed win is not required to claim a useful control/reliability improvement.",
+        "Clean installation works from both terminal and desktop launch environments without interactive-shell assumptions.",
+        "Configuration edits preserve unrelated entries and never expose pairing/control credentials.",
+        "Uninstall and rollback preserve user tabs, profile data and unresolved-effect safety.",
+        "Raouf can identify current scope, regain control and understand uncertain outcomes during paired workflow trials.",
+        "Personal-profile work is limited to explicitly selected qualified workflows after both G4 gates and G5 pass.",
+        "Required workflows and critical conformance checks pass; all other observed failures and unsupported cases are disclosed.",
+        "Public distribution, extra platforms and a custom extension remain outside the beta unless separately authorised and qualified."
+      ],
+      "stopConditions": [
+        "T10 recommends deferring the companion rather than continuing it.",
+        "An unresolved critical permission, duplicate-effect or lifecycle defect remains.",
+        "Installation requires broad configuration replacement or removes unrelated browser data.",
+        "A supported beta workflow depends on an unverified capability.",
+        "Observed user-control behaviour contradicts the documented Stop/handoff contract."
+      ],
+      "blockingCapabilities": [
+        "A supported private installation/distribution path for both Codex surfaces",
+        "Actual access to the declared target installation for lifecycle tests",
+        "A qualified narrow support matrix and explicit workflow authority"
+      ]
+    },
+    {
+      "id": "T12",
+      "title": "Produce the evidence package and bounded comparative conclusions",
+      "phase": "G7",
+      "status": "not_started",
+      "dependsOn": [
+        "T10",
+        "T11"
+      ],
+      "requirementIds": [
+        "R20",
+        "R21",
+        "R22",
+        "R23",
+        "R24",
+        "R25",
+        "R34",
+        "R35",
+        "R36"
+      ],
+      "acceptanceIds": [
+        "AC20",
+        "AC21",
+        "AC22",
+        "AC23",
+        "AC24",
+        "AC25",
+        "AC34",
+        "AC35",
+        "AC36"
+      ],
+      "inputs": [
+        "SPEC.md",
+        "acceptance.json",
+        "contracts/*.schema.json",
+        "contracts/operation-states.json",
+        "T10 full run ledger and uncertainty analysis",
+        "T11 beta/lifecycle/user-trial evidence"
+      ],
+      "ownedPaths": [
+        "reports/",
+        "evidence/release/",
+        "docs/handoff/"
+      ],
+      "outputs": [
+        "Reproducible evidence bundle with compatibility fingerprints and failure ledger",
+        "Precise comparative report with observed/estimated/unavailable labels",
+        "Updated acceptance register retaining open runtime gates",
+        "Validated implementation handoff and next-scope decision"
+      ],
+      "definitionOfDone": [
+        "Every claimed acceptance pass links to actual evidence for the declared version/scope; planning or schema validation is never relabelled runtime verification.",
+        "Every supported capability and performance statement matches the release matrix and experiment design.",
+        "Formal non-inferiority/tail claims use the predeclared criteria and appropriate uncertainty; unavailable or inconclusive results remain so.",
+        "Whole-product comparisons disclose differing models/orchestration and use only mutually observable metrics.",
+        "Prior-art and novelty language is restricted to the searched evidence and demonstrated incremental contribution; no industry-first or patentability claim is made.",
+        "The pack has valid schemas/fixtures, unique requirement IDs, complete acceptance links and an acyclic backlog.",
+        "Evidence exports omit secrets and undeclared personal browsing content.",
+        "The report can legitimately conclude no measurable speed improvement; delivery does not depend on a favourable claim.",
+        "The task produces local reviewable deliverables; it does not authorise public release, external uploads or messages to third parties."
+      ],
+      "stopConditions": [
+        "Evidence provenance, version identity or an exclusion is uncertain.",
+        "A headline exceeds the measured scope or uses successful-only timing as all-attempt performance.",
+        "The handoff contains contradictory normative contracts or invalid references.",
+        "Release evidence includes private data or credentials outside the declared export scope."
+      ],
+      "blockingCapabilities": [
+        "Sufficient comparable evidence for any numerical claim",
+        "A coherent validated handoff pack and complete claim-to-evidence traceability"
+      ]
+    }
+  ]
+}

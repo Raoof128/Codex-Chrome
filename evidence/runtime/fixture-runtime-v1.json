@@ -1,0 +1,233 @@
+{
+  "protocolVersion": "0.1",
+  "manifestId": "fixture-runtime-v1",
+  "generatedAt": "2026-12-07T02:47:50.155240+00:00",
+  "assessmentKind": "runtime",
+  "environment": {
+    "platform": "macos",
+    "runtimeVersion": "v24.21.0",
+    "chromeVersion": "158.0.8127.108",
+    "driverName": "playwright-mcp",
+    "driverVersion": "0.0.86",
+    "extensionVersion": null,
+    "frontendVersions": {
+      "codexCli": "codex-cli 0.174.0",
+      "codexApp": "26.1201.41126 (33981)"
+    }
+  },
+  "capabilities": [
+    {
+      "name": "semantic_observation",
+      "status": "qualified",
+      "scope": {
+        "profileId": "fixture-profile",
+        "origins": [
+          "http://127.0.0.1:52291",
+          "http://127.0.0.1:52293",
+          "http://127.0.0.1:52292"
+        ],
+        "operationDefinitionIds": [
+          "fixture-browse",
+          "fixture-prepare",
+          "fixture-commit"
+        ]
+      },
+      "evidenceRefs": [
+        "sdk-workflow",
+        "sdk-lookup",
+        "sdk-queue"
+      ],
+      "versionFingerprint": "sha256:0d00898d42cf3ca1211b25442db171aa9e99dd32cacc1cf512341b19e23f71be",
+      "notes": "Only the relevant semantic projection in a broker-owned synthetic profile."
+    },
+    {
+      "name": "typed_dom_actions",
+      "status": "qualified",
+      "scope": {
+        "profileId": "fixture-profile",
+        "origins": [
+          "http://127.0.0.1:52291",
+          "http://127.0.0.1:52293",
+          "http://127.0.0.1:52292"
+        ],
+        "operationDefinitionIds": [
+          "fixture-browse",
+          "fixture-prepare",
+          "fixture-commit"
+        ]
+      },
+      "evidenceRefs": [
+        "sdk-workflow",
+        "sdk-queue"
+      ],
+      "versionFingerprint": "sha256:0d00898d42cf3ca1211b25442db171aa9e99dd32cacc1cf512341b19e23f71be",
+      "notes": "Reviewed fixture browse, fill, select and commit recipes on the declared synthetic sites."
+    },
+    {
+      "name": "stable_tab_binding",
+      "status": "qualified",
+      "scope": {
+        "profileId": "fixture-profile",
+        "origins": [
+          "http://127.0.0.1:52291",
+          "http://127.0.0.1:52293",
+          "http://127.0.0.1:52292"
+        ],
+        "operationDefinitionIds": [
+          "fixture-browse",
+          "fixture-prepare",
+          "fixture-commit"
+        ]
+      },
+      "evidenceRefs": [
+        "sdk-workflow",
+        "browser-tests"
+      ],
+      "versionFingerprint": "sha256:0d00898d42cf3ca1211b25442db171aa9e99dd32cacc1cf512341b19e23f71be",
+      "notes": "One broker-created tab in the disposable profile. The document marker and current origin must agree before action."
+    },
+    {
+      "name": "inflight_cancellation",
+      "status": "unverified",
+      "scope": {
+        "profileId": null,
+        "origins": [],
+        "operationDefinitionIds": []
+      },
+      "evidenceRefs": [],
+      "versionFingerprint": null,
+      "notes": "Stop fences future dispatch. Aborting input already sent to a browser is unqualified."
+    },
+    {
+      "name": "safe_connection_retirement",
+      "status": "qualified",
+      "scope": {
+        "profileId": "fixture-profile",
+        "origins": [
+          "http://127.0.0.1:52291",
+          "http://127.0.0.1:52293",
+          "http://127.0.0.1:52292"
+        ],
+        "operationDefinitionIds": [
+          "fixture-browse",
+          "fixture-prepare",
+          "fixture-commit"
+        ]
+      },
+      "evidenceRefs": [
+        "retirement-tests"
+      ],
+      "versionFingerprint": "sha256:0d00898d42cf3ca1211b25442db171aa9e99dd32cacc1cf512341b19e23f71be",
+      "notes": "Observed normal teardown and broker death for the owned disposable driver. Unresolved website effects remain fenced."
+    },
+    {
+      "name": "existing_profile_attachment",
+      "status": "temporarily_unavailable",
+      "scope": {
+        "profileId": null,
+        "origins": [],
+        "operationDefinitionIds": []
+      },
+      "evidenceRefs": [
+        "selected-tab-04"
+      ],
+      "versionFingerprint": null,
+      "notes": "Operator-selected tab check failed on the separate extension route. Disabled in the shipped runtime."
+    },
+    {
+      "name": "cross_client_continuation",
+      "status": "qualified",
+      "scope": {
+        "profileId": "fixture-profile",
+        "origins": [
+          "http://127.0.0.1:52291",
+          "http://127.0.0.1:52293",
+          "http://127.0.0.1:52292"
+        ],
+        "operationDefinitionIds": [
+          "fixture-browse",
+          "fixture-prepare",
+          "fixture-commit"
+        ]
+      },
+      "evidenceRefs": [
+        "sdk-workflow",
+        "codex-hosts"
+      ],
+      "versionFingerprint": "sha256:0d00898d42cf3ca1211b25442db171aa9e99dd32cacc1cf512341b19e23f71be",
+      "notes": "Two enrolled SDK clients exercised real transfer. Both installed host executables separately proved authenticated task identity."
+    },
+    {
+      "name": "image_capture",
+      "status": "unsupported",
+      "scope": {
+        "profileId": null,
+        "origins": [],
+        "operationDefinitionIds": []
+      },
+      "evidenceRefs": [],
+      "versionFingerprint": null,
+      "notes": "Outside the finite fixture protocol."
+    },
+    {
+      "name": "file_upload",
+      "status": "unsupported",
+      "scope": {
+        "profileId": null,
+        "origins": [],
+        "operationDefinitionIds": []
+      },
+      "evidenceRefs": [],
+      "versionFingerprint": null,
+      "notes": "Outside the finite fixture protocol."
+    },
+    {
+      "name": "file_download",
+      "status": "unsupported",
+      "scope": {
+        "profileId": null,
+        "origins": [],
+        "operationDefinitionIds": []
+      },
+      "evidenceRefs": [],
+      "versionFingerprint": null,
+      "notes": "Outside the finite fixture protocol."
+    },
+    {
+      "name": "coordinate_input",
+      "status": "unsupported",
+      "scope": {
+        "profileId": null,
+        "origins": [],
+        "operationDefinitionIds": []
+      },
+      "evidenceRefs": [],
+      "versionFingerprint": null,
+      "notes": "Outside the finite fixture protocol."
+    },
+    {
+      "name": "advanced_frames",
+      "status": "unsupported",
+      "scope": {
+        "profileId": null,
+        "origins": [],
+        "operationDefinitionIds": []
+      },
+      "evidenceRefs": [],
+      "versionFingerprint": null,
+      "notes": "Outside the finite fixture protocol."
+    },
+    {
+      "name": "backend_artifact_limits",
+      "status": "unverified",
+      "scope": {
+        "profileId": null,
+        "origins": [],
+        "operationDefinitionIds": []
+      },
+      "evidenceRefs": [],
+      "versionFingerprint": null,
+      "notes": "Local IPC and returned observations are bounded. A hard quota on upstream bytes written is unqualified."
+    }
+  ]
+}

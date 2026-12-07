@@ -1,0 +1,22 @@
+{
+  "createdAtUtc": "2026-12-07T01:47:52.335Z",
+  "tier": "replay",
+  "mode": "smoke",
+  "platform": "darwin",
+  "architecture": "arm64",
+  "node": "v24.21.0",
+  "chrome": "Google Chrome 158.0.8127.108",
+  "python": "Python 3.15.2",
+  "macOS": "27.2.1",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@playwright/mcp": "0.0.86",
+    "playwright-core": "1.66.0-alpha-2026-11-18"
+  },
+  "recipeDigest": "562639a8199578ed6e3261a91d68d63015ec76b9bcdda7af8365f06889d890c0",
+  "context": "Disposable isolated sandboxed headless Chrome on synthetic IPv4 loopback fixtures",
+  "driverMode": "local launch",
+  "timing": "cold client connect through teardown and independent grade",
+  "eligibility": "deterministic fixture replay only",
+  "retries": 0
+}

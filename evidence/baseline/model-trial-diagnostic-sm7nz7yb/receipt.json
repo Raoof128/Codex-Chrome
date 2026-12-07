@@ -1,0 +1,13 @@
+{
+  "type": "CLI_host_direct_tool_call",
+  "modelCalls": 0,
+  "catalogMatched": true,
+  "verifiedDetail": true,
+  "hostDefaultModel": "gpt-6.2-sol",
+  "gatewayCalls": [
+    "browser_navigate",
+    "browser_snapshot",
+    "browser_click",
+    "browser_snapshot"
+  ]
+}

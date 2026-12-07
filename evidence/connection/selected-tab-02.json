@@ -1,0 +1,25 @@
+{
+  "test": "read_user_selected_fixture",
+  "startedAt": "2026-12-07T01:45:45.517Z",
+  "extensionVersion": "0.6.0",
+  "stage": "human_tab_selection",
+  "status": "failed",
+  "server": {
+    "name": "Playwright",
+    "version": "1.66.0-alpha-2026-11-18"
+  },
+  "catalogSha256": "35b12cdb7af10d3a34df08e895f23323c1b6726e20c06f70af96837d0ef14f2f",
+  "tabParameters": [
+    "action",
+    "index",
+    "url",
+    "isolatedContext"
+  ],
+  "toolsOffered": 25,
+  "fixtureDashboardListed": false,
+  "unselectedQueueListed": true,
+  "selectedTabCount": 2,
+  "onlyRequestedTab": false,
+  "transportClosed": true,
+  "endedAt": "2026-12-07T01:45:51.124Z"
+}

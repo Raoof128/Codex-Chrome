@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spec.codex-chrome.invalid/contracts/0.1/runtime-scenarios.schema.json",
+  "title": "Planned runtime scenarios",
+  "type": "object",
+  "properties": {
+    "protocolVersion": {
+      "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/protocolVersion"
+    },
+    "status": {
+      "const": "planned_not_executed"
+    },
+    "scenarios": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "verificationStatus": {
+            "const": "not_run"
+          },
+          "preconditions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            },
+            "minItems": 1,
+            "maxItems": 16
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            },
+            "minItems": 1,
+            "maxItems": 16
+          },
+          "expectedLifecycle": {
+            "anyOf": [
+              {
+                "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/lifecycle"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expectedInvariants": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            },
+            "minItems": 1,
+            "maxItems": 16
+          },
+          "requiredGuards": {
+            "type": "array",
+            "items": {
+              "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+            },
+            "minItems": 0,
+            "maxItems": 32,
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "verificationStatus",
+          "preconditions",
+          "events",
+          "expectedLifecycle",
+          "expectedInvariants",
+          "requiredGuards"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1,
+      "maxItems": 64
+    }
+  },
+  "required": [
+    "protocolVersion",
+    "status",
+    "scenarios"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,46 @@
+{
+  "protocolVersion": "0.1",
+  "requestId": "request-continuation",
+  "method": "task.continuation",
+  "result": {
+    "taskId": "task-demo",
+    "taskSummary": "Review preferences after the user selects a browser tab.",
+    "authorisedBindings": [
+      {
+        "profileId": "profile-demo",
+        "tabId": "tab-demo",
+        "connectionEpoch": 1,
+        "lastObservedOrigin": "https://example.test",
+        "lastObservedAt": "2026-12-07T09:00:00+11:00"
+      }
+    ],
+    "ownershipEpoch": 1,
+    "capabilityManifestRef": "manifest-planning-example",
+    "control": {
+      "state": "paused",
+      "latch": "disabled",
+      "leaseStatus": "unavailable",
+      "pendingControl": "resume"
+    },
+    "operationRefs": [
+      {
+        "operationId": "op-demo",
+        "lifecycle": "outcome_unknown"
+      }
+    ],
+    "unresolvedEffectRefs": [
+      {
+        "operationId": "op-demo",
+        "stepId": "step-click",
+        "effectRef": "effect-demo"
+      }
+    ],
+    "remainingOperationDefinitions": [
+      {
+        "operationDefinitionId": "demo-form-edit",
+        "operationDefinitionVersion": "1.0.0"
+      }
+    ],
+    "requiresRevalidation": false
+  }
+}

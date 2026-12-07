@@ -1,0 +1,37 @@
+{
+  "protocolVersion": "0.1",
+  "taskId": "task-demo",
+  "tabId": "tab-demo",
+  "observationId": "obs-demo",
+  "observationEpoch": 1,
+  "capturedAt": "2026-12-07T09:00:00+11:00",
+  "origin": "https://example.test",
+  "connectionEpoch": 1,
+  "ownershipEpoch": 1,
+  "completeness": "partial",
+  "omittedRegions": [
+    {
+      "reason": "node_limit",
+      "description": "Further results omitted.",
+      "regionRef": "region-next"
+    }
+  ],
+  "nodes": [
+    {
+      "targetRef": "ref-name",
+      "kind": "control",
+      "role": "textbox",
+      "name": "Name",
+      "value": "Example",
+      "state": {
+        "visible": true,
+        "disabled": false
+      },
+      "provenance": {
+        "observationId": "obs-demo",
+        "observationEpoch": 1,
+        "frameScope": "top_level"
+      }
+    }
+  ]
+}

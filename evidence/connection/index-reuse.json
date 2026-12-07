@@ -1,0 +1,15 @@
+{
+  "test": "ordinal_reassignment",
+  "status": "observed",
+  "surface": "isolated_chrome",
+  "before": [
+    "- 0: [](about:blank)",
+    "- 1: (current) [](about:blank)"
+  ],
+  "after": [
+    "- 0: (current) [](about:blank)"
+  ],
+  "originalTabAtZeroClosed": true,
+  "survivingTabMovedFromOneToZero": true,
+  "observation": "The original ordinal, URL and title are reused by another tab."
+}

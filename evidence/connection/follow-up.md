@@ -1,0 +1,26 @@
+# Follow-up on the selected-tab test
+
+The existing-profile gate remains closed. The operator selected the dashboard in the earlier test and the driver listed the queue. The detailed receipts for the grouped and ungrouped trials agree on that discrepancy. No later test has demonstrated a correctly confined attachment to the existing profile. [Supervised pairing decision](decision.md)
+
+## Results on the target Mac
+
+| Question | Result | Evidence |
+| --- | --- | --- |
+| Does the selection checker accept the correct real driver output? | Yes. On a disposable profile it accepted one dashboard and its accessibility snapshot, and rejected a two-dashboard listing. The two documents had identical URLs and titles. After the first tab closed, the survivor inherited its index. Only the independent per-render fixture marker distinguished it from the original document. | [Document identity control](document-identity.json) |
+| Can the checker accidentally accept contradictory metadata? | The earlier parser could accept a conflicting URL alongside the expected URL or overlook a conflicting title. The fix checks the whole listing, consistent page metadata and actual accessibility roles. A synthetic client confirms that a failed listing leads to zero snapshot calls. This strengthens refusal and does not explain the earlier multi-tab response. | [Parser regression tests](../../tests/connection/listing.test.mjs) |
+| Can both actual Codex hosts use the driver for a task? | Both the installed terminal host and desktop-bundled host completed a dashboard lookup, including opening the case and reading its fields. Each passed the independent grader with zero submissions. A second instrumented run measured MCP revision 2025-06-18 in both directions. The graphical desktop surface and handoff were outside these tests. | [Direct and instrumented results](host-fixture.md) |
+| Can an isolated run retire a driver after a read timeout? | Yes in the tested local-launch case. Four attempts on the old generation were refused. Its pending fixture socket closed and the observer confirmed the sampled owned processes had exited before replacement. Existing-profile retirement and uncertain website writes remain unverified. | [Retirement receipt](retirement-t0npI2/receipt.json) |
+| Can the original test fixture resume without reinstalling the extension? | Yes. The launcher restored the original loopback port and synthetic database, verified a fresh process label, rejected a competing launcher and stopped cleanly. No browser connection was opened and the event ledger was preserved. | [Restore receipt](fixture-restore.json) |
+| Did the three launch workflows still pass? | All 24 H0 replays passed on fresh data. Eight intended saves, no duplicate or wrong effects, and zero skips or retries. | [Independent run ledger](smoke-runs/run-T1xVnI/attempts.jsonl) |
+
+A separate model-driven tuning attempt used the installed `codex exec` login and an ephemeral read-only job. The CLI completed the turn, but no browser call reached the fixture and the independent grader rejected the answer. A model-free check of the same noninteractive dispatch path reported an MCP approval requirement. This is a second limitation alongside tab selection. The runner did not change stored trust or approve its own request. [Model trial and diagnostics](../../spikes/connection/model_trial.md)
+
+The local fixture now serves concurrent browser connections. A speculative connection no longer holds up another tab, and server shutdown joins request handlers before grading. The pairing preflight checks a public fixture instance label over loopback before starting the driver. This prevents a stale or reused port from triggering a consent prompt for the wrong local service. The label records fixture liveness only. [Python HTTP server documentation](https://docs.python.org/3.13/library/http.server.html#http.server.ThreadingHTTPServer)
+
+The 2026 release check still returned Playwright MCP 0.0.86 and the store listed extension 0.6.0. Microsoft's main-branch documentation describes automatic named-group recovery for a later extension and with additional token configuration. That combination was outside this test. The current build has no automatic existing-profile recovery or personal-profile dispatch. [MCP release](https://github.com/microsoft/playwright-mcp/releases/tag/v0.0.86) · [Chrome Web Store listing](https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm) · [Microsoft extension guide](https://github.com/microsoft/playwright/blob/main/packages/extension/README.md)
+
+## Repeatable commands
+
+`make check` runs the shipped pack integrity checks and the current protocol, fixture and connection regressions. `make fixture-probes` exercises the disposable identity, retirement, host lookup and protocol negotiation cases. `make smoke` replays all 24 workflows. All three commands have been executed on this Mac.
+
+For an existing synthetic test directory, `python3 spikes/connection/open_test_profile.py --resume RUN` restores just its fixture web service. From another terminal, `node spikes/connection/selected_tab.mjs RUN preflight` checks that exact service without opening a browser connection. Replace `RUN` with the generated directory name. Interactive pairing remains a separate, deliberately supervised test.

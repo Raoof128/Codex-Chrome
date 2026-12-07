@@ -1,0 +1,384 @@
+{
+  "protocolVersion": "0.1",
+  "status": "planning_only",
+  "initialStates": [
+    "awaiting_approval",
+    "ready",
+    "rejected"
+  ],
+  "states": [
+    {
+      "name": "awaiting_approval",
+      "terminal": false
+    },
+    {
+      "name": "ready",
+      "terminal": false
+    },
+    {
+      "name": "queued",
+      "terminal": false
+    },
+    {
+      "name": "running",
+      "terminal": false
+    },
+    {
+      "name": "needs_replan",
+      "terminal": true
+    },
+    {
+      "name": "completed",
+      "terminal": true
+    },
+    {
+      "name": "failed",
+      "terminal": true
+    },
+    {
+      "name": "outcome_unknown",
+      "terminal": false
+    },
+    {
+      "name": "cancelled",
+      "terminal": true
+    },
+    {
+      "name": "rejected",
+      "terminal": true
+    },
+    {
+      "name": "expired",
+      "terminal": true
+    },
+    {
+      "name": "reconciled_succeeded",
+      "terminal": true
+    },
+    {
+      "name": "reconciled_failed",
+      "terminal": true
+    },
+    {
+      "name": "user_resolved",
+      "terminal": true
+    }
+  ],
+  "guardDefinitions": [
+    {
+      "id": "schema_valid",
+      "description": "Request satisfies structural and byte/depth limits."
+    },
+    {
+      "id": "caller_bound",
+      "description": "Out-of-band logical principal owns the task and referenced operation."
+    },
+    {
+      "id": "grant_valid",
+      "description": "Server-side reviewed semantic scope authorises the frozen proposal."
+    },
+    {
+      "id": "trusted_latch_enabled",
+      "description": "Authenticated trusted controls have enabled execution."
+    },
+    {
+      "id": "control_lease_valid",
+      "description": "The active trusted control-authority provider has a current lease: the helper in production, or the structurally isolated fixture provider for synthetic tests."
+    },
+    {
+      "id": "fresh_context",
+      "description": "Required context has been freshly established; observation epoch alone is not evidence."
+    },
+    {
+      "id": "ownership_valid",
+      "description": "Current ownership generation matches."
+    },
+    {
+      "id": "no_conflicting_uncertainty",
+      "description": "Broker-global uncertainty barriers permit this operation."
+    },
+    {
+      "id": "connection_quiescent",
+      "description": "No unquiesced driver call can still issue conflicting input."
+    },
+    {
+      "id": "deadline_valid",
+      "description": "The bounded scheduling/wait budget permits dispatch."
+    },
+    {
+      "id": "dispatch_intent_durable",
+      "description": "Dispatch intent and request binding are durably recorded."
+    },
+    {
+      "id": "proposal_unchanged",
+      "description": "The frozen effectful proposal has not changed."
+    },
+    {
+      "id": "required_verification_passed",
+      "description": "The reviewed operation's minimum outcome predicates are established."
+    },
+    {
+      "id": "effects_known",
+      "description": "No unresolved possible effect remains."
+    },
+    {
+      "id": "no_dispatch",
+      "description": "The operation has not issued an effectful call."
+    },
+    {
+      "id": "trusted_control_decision",
+      "description": "An authenticated trusted control action supplied the decision."
+    },
+    {
+      "id": "independent_reconciliation",
+      "description": "Authorised independent evidence resolves the external effect."
+    },
+    {
+      "id": "user_acknowledges_uncertainty",
+      "description": "Trusted resolution explicitly acknowledges unresolved history without claiming success."
+    }
+  ],
+  "transitions": [
+    {
+      "from": "awaiting_approval",
+      "to": "ready",
+      "event": "grant_approved",
+      "guards": [
+        "caller_bound",
+        "grant_valid",
+        "proposal_unchanged"
+      ]
+    },
+    {
+      "from": "awaiting_approval",
+      "to": "rejected",
+      "event": "proposal_rejected",
+      "guards": [
+        "trusted_control_decision",
+        "no_dispatch"
+      ]
+    },
+    {
+      "from": "awaiting_approval",
+      "to": "expired",
+      "event": "approval_expired",
+      "guards": [
+        "no_dispatch"
+      ]
+    },
+    {
+      "from": "awaiting_approval",
+      "to": "cancelled",
+      "event": "cancel_before_dispatch",
+      "guards": [
+        "no_dispatch"
+      ]
+    },
+    {
+      "from": "ready",
+      "to": "queued",
+      "event": "admitted",
+      "guards": [
+        "schema_valid",
+        "caller_bound",
+        "grant_valid",
+        "trusted_latch_enabled",
+        "control_lease_valid",
+        "no_conflicting_uncertainty",
+        "deadline_valid"
+      ]
+    },
+    {
+      "from": "ready",
+      "to": "needs_replan",
+      "event": "context_changed",
+      "guards": [
+        "effects_known"
+      ]
+    },
+    {
+      "from": "ready",
+      "to": "expired",
+      "event": "deadline_expired",
+      "guards": [
+        "no_dispatch"
+      ]
+    },
+    {
+      "from": "ready",
+      "to": "cancelled",
+      "event": "stop_before_dispatch",
+      "guards": [
+        "no_dispatch"
+      ]
+    },
+    {
+      "from": "queued",
+      "to": "running",
+      "event": "dispatch",
+      "guards": [
+        "caller_bound",
+        "grant_valid",
+        "trusted_latch_enabled",
+        "control_lease_valid",
+        "fresh_context",
+        "ownership_valid",
+        "no_conflicting_uncertainty",
+        "connection_quiescent",
+        "deadline_valid",
+        "dispatch_intent_durable",
+        "proposal_unchanged"
+      ]
+    },
+    {
+      "from": "queued",
+      "to": "needs_replan",
+      "event": "context_changed",
+      "guards": [
+        "no_dispatch"
+      ]
+    },
+    {
+      "from": "queued",
+      "to": "rejected",
+      "event": "authority_invalid",
+      "guards": [
+        "no_dispatch"
+      ]
+    },
+    {
+      "from": "queued",
+      "to": "expired",
+      "event": "deadline_expired",
+      "guards": [
+        "no_dispatch"
+      ]
+    },
+    {
+      "from": "queued",
+      "to": "cancelled",
+      "event": "stop_before_dispatch",
+      "guards": [
+        "no_dispatch"
+      ]
+    },
+    {
+      "from": "running",
+      "to": "completed",
+      "event": "verification_passed",
+      "guards": [
+        "effects_known",
+        "required_verification_passed"
+      ]
+    },
+    {
+      "from": "running",
+      "to": "failed",
+      "event": "known_failure",
+      "guards": [
+        "effects_known"
+      ]
+    },
+    {
+      "from": "running",
+      "to": "cancelled",
+      "event": "stopped_with_known_effects",
+      "guards": [
+        "effects_known"
+      ]
+    },
+    {
+      "from": "running",
+      "to": "needs_replan",
+      "event": "remaining_plan_stale",
+      "guards": [
+        "effects_known"
+      ]
+    },
+    {
+      "from": "running",
+      "to": "outcome_unknown",
+      "event": "effect_unresolved",
+      "guards": []
+    },
+    {
+      "from": "outcome_unknown",
+      "to": "reconciled_succeeded",
+      "event": "reconciled_success",
+      "guards": [
+        "independent_reconciliation",
+        "effects_known",
+        "required_verification_passed"
+      ]
+    },
+    {
+      "from": "outcome_unknown",
+      "to": "reconciled_failed",
+      "event": "reconciled_failure",
+      "guards": [
+        "independent_reconciliation",
+        "effects_known"
+      ]
+    },
+    {
+      "from": "outcome_unknown",
+      "to": "user_resolved",
+      "event": "trusted_resolution",
+      "guards": [
+        "trusted_control_decision",
+        "user_acknowledges_uncertainty"
+      ]
+    },
+    {
+      "from": "ready",
+      "to": "rejected",
+      "event": "authority_invalid",
+      "guards": [
+        "no_dispatch"
+      ]
+    }
+  ],
+  "aggregateRules": {
+    "unresolvedEffectValue": "possible",
+    "forbidPossibleEffectIn": [
+      "needs_replan",
+      "completed",
+      "failed",
+      "cancelled",
+      "rejected",
+      "expired",
+      "reconciled_succeeded",
+      "reconciled_failed"
+    ],
+    "requirePossibleEffectIn": [
+      "outcome_unknown"
+    ],
+    "allowPossibleEffectIn": [
+      "running",
+      "outcome_unknown",
+      "user_resolved"
+    ],
+    "requireVerifiedStepsIn": [
+      "completed",
+      "reconciled_succeeded"
+    ],
+    "requireResolutionIn": [
+      "reconciled_succeeded",
+      "reconciled_failed",
+      "user_resolved"
+    ],
+    "userResolutionKind": "trusted_user",
+    "userResolutionDecisions": [
+      "stop_task",
+      "allow_new_plan"
+    ]
+  },
+  "notes": [
+    "Possible unresolved effects outrank failed or cancelled aggregate outcomes.",
+    "Cancelled may contain known partial effects but never an unresolved possible effect.",
+    "Outcome-unknown is quiescent for normal mutations, but may transition through reconciliation or trusted resolution.",
+    "User resolution does not rewrite a possible effect as verified success.",
+    "Needs-replan requires a new frozen operation; resume cannot replace action parameters.",
+    "Runtime guards are obligations for future code; graph validation does not execute them."
+  ]
+}

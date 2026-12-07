@@ -1,0 +1,11 @@
+{
+  "type": "codex_exec_scripted_dispatch",
+  "modelCalls": 0,
+  "localResponses": 2,
+  "cliItemKinds": [
+    "error",
+    "agent_message"
+  ],
+  "gatewayCalls": [],
+  "dispatchOutcome": "approval_required_or_denied"
+}

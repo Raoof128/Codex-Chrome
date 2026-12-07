@@ -1,0 +1,10 @@
+{
+  "protocolVersion": "0.1",
+  "requestId": "request-response",
+  "method": "task.create",
+  "result": {
+    "taskId": "task-demo",
+    "state": "created",
+    "browserEffect": "none_dispatched"
+  }
+}

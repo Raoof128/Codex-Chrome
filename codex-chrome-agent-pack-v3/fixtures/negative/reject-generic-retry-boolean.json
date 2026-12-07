@@ -1,0 +1,13 @@
+{
+  "protocolVersion": "0.1",
+  "requestId": "request-error",
+  "method": "actions",
+  "error": {
+    "code": "UNCERTAIN_EFFECT_BLOCK",
+    "message": "External effect requires reconciliation.",
+    "retryPolicy": "reconcile_before_mutation",
+    "contextRefresh": "required",
+    "effectDisposition": "possible",
+    "retry": true
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "protocolVersion": "0.1",
+  "requestId": "request-actions",
+  "method": "actions",
+  "result": {
+    "taskId": "task-demo",
+    "operationId": "op-demo",
+    "lifecycle": "awaiting_approval",
+    "proposalRevision": 1,
+    "steps": [],
+    "evidenceRefs": [],
+    "reviewRef": "review-demo"
+  }
+}

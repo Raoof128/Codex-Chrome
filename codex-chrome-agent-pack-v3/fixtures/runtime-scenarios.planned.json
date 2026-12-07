@@ -1,0 +1,396 @@
+{
+  "protocolVersion": "0.1",
+  "status": "planned_not_executed",
+  "scenarios": [
+    {
+      "id": "runtime-lost-ack",
+      "name": "Lost acknowledgement after possible external effect",
+      "verificationStatus": "not_run",
+      "preconditions": [
+        "A reviewed effectful operation is dispatched."
+      ],
+      "events": [
+        "The driver connection fails before a decisive receipt."
+      ],
+      "expectedLifecycle": "outcome_unknown",
+      "expectedInvariants": [
+        "Record a possible effect; do not report failed, cancelled or completed.",
+        "Block conflicting mutations across clients until reconciliation or permitted trusted resolution."
+      ],
+      "requiredGuards": [
+        "dispatch_intent_durable",
+        "no_conflicting_uncertainty"
+      ]
+    },
+    {
+      "id": "runtime-cross-client-barrier",
+      "name": "Second client cannot bypass the first client uncertainty",
+      "verificationStatus": "not_run",
+      "preconditions": [
+        "Client A has an unresolved effect on an authorised task or conflicting resource."
+      ],
+      "events": [
+        "Client B creates a new task and requests a conflicting operation."
+      ],
+      "expectedLifecycle": null,
+      "expectedInvariants": [
+        "Broker-global protection state, not only task-local state, blocks the new dispatch.",
+        "New request IDs and new processes do not remove the barrier."
+      ],
+      "requiredGuards": [
+        "caller_bound",
+        "no_conflicting_uncertainty"
+      ]
+    },
+    {
+      "id": "runtime-request-replay",
+      "name": "Request replay is principal scoped and bound to the frozen proposal",
+      "verificationStatus": "not_run",
+      "preconditions": [
+        "A request already has a durable operation record."
+      ],
+      "events": [
+        "The same principal retries the same request.",
+        "Another principal or a changed payload reuses its request ID."
+      ],
+      "expectedLifecycle": null,
+      "expectedInvariants": [
+        "The same authorised request returns its existing receipt without a new effect.",
+        "Foreign-principal or changed-payload reuse fails closed.",
+        "Future runtime uses RFC 8785 JCS with a server HMAC and protected key handling; no ad hoc secret digest."
+      ],
+      "requiredGuards": [
+        "caller_bound",
+        "proposal_unchanged",
+        "dispatch_intent_durable"
+      ]
+    },
+    {
+      "id": "runtime-stale-owner",
+      "name": "Ownership generation changes before dispatch",
+      "verificationStatus": "not_run",
+      "preconditions": [
+        "An operation is queued against ownershipEpoch 3."
+      ],
+      "events": [
+        "A trusted transfer revokes the writer and increments ownershipEpoch to 4."
+      ],
+      "expectedLifecycle": "needs_replan",
+      "expectedInvariants": [
+        "The stale operation does not dispatch.",
+        "A task ID alone does not confer ownership or continuation authority."
+      ],
+      "requiredGuards": [
+        "ownership_valid",
+        "caller_bound"
+      ]
+    },
+    {
+      "id": "runtime-observation-counter",
+      "name": "An unchanged broker observation counter cannot prove page freshness",
+      "verificationStatus": "not_run",
+      "preconditions": [
+        "An observation exists with observationEpoch 7."
+      ],
+      "events": [
+        "A human changes the selected record before the next action."
+      ],
+      "expectedLifecycle": "needs_replan",
+      "expectedInvariants": [
+        "Revalidate reviewed task context immediately before dispatch.",
+        "Do not treat observationEpoch as a document version or a DOM stability guarantee."
+      ],
+      "requiredGuards": [
+        "fresh_context"
+      ]
+    },
+    {
+      "id": "runtime-stop-known-partial",
+      "name": "Stop preserves known partial effects",
+      "verificationStatus": "not_run",
+      "preconditions": [
+        "Step one has a verified known effect; step two has not dispatched."
+      ],
+      "events": [
+        "Trusted Stop is invoked."
+      ],
+      "expectedLifecycle": "cancelled",
+      "expectedInvariants": [
+        "No later step dispatches.",
+        "The cancelled receipt retains the known effect and the undispatched step."
+      ],
+      "requiredGuards": [
+        "effects_known",
+        "trusted_control_decision"
+      ]
+    },
+    {
+      "id": "runtime-stop-unquiesced",
+      "name": "Stop cannot assert cancellation while input may still execute",
+      "verificationStatus": "not_run",
+      "preconditions": [
+        "A backend action is in flight and abort is unqualified."
+      ],
+      "events": [
+        "The trusted helper requests Stop and the local wait budget expires."
+      ],
+      "expectedLifecycle": "outcome_unknown",
+      "expectedInvariants": [
+        "Do not dispatch replacement input while the old connection can still act.",
+        "Local timeout does not prove abort, quiescence or absence of effect."
+      ],
+      "requiredGuards": [
+        "connection_quiescent",
+        "no_conflicting_uncertainty"
+      ]
+    },
+    {
+      "id": "runtime-resume-authority",
+      "name": "A model resume request cannot clear the trusted latch",
+      "verificationStatus": "not_run",
+      "preconditions": [
+        "Execution is paused and a frozen proposal awaits trusted control."
+      ],
+      "events": [
+        "The model calls operation.resume or handoff.request with intent resume."
+      ],
+      "expectedLifecycle": null,
+      "expectedInvariants": [
+        "Return metadata or a pending request; do not resume merely because the model requested it.",
+        "Trusted control, lease, grant and context checks remain required."
+      ],
+      "requiredGuards": [
+        "trusted_latch_enabled",
+        "control_lease_valid",
+        "grant_valid",
+        "fresh_context"
+      ]
+    },
+    {
+      "id": "runtime-restart-protection",
+      "name": "Restart recovers unresolved dispatch intent",
+      "verificationStatus": "not_run",
+      "preconditions": [
+        "Durable intent exists without a decisive external outcome."
+      ],
+      "events": [
+        "Broker or driver restarts."
+      ],
+      "expectedLifecycle": "outcome_unknown",
+      "expectedInvariants": [
+        "Recover the unresolved barrier before admitting mutations.",
+        "A new connection epoch does not erase old uncertainty."
+      ],
+      "requiredGuards": [
+        "dispatch_intent_durable",
+        "no_conflicting_uncertainty"
+      ]
+    },
+    {
+      "id": "runtime-protection-cap",
+      "name": "Retention pressure cannot evict protection state",
+      "verificationStatus": "not_run",
+      "preconditions": [
+        "Receipts and retained artifacts reach a configured cap while uncertainty remains."
+      ],
+      "events": [
+        "A new mutation request arrives."
+      ],
+      "expectedLifecycle": null,
+      "expectedInvariants": [
+        "Evict eligible nonprotective artifacts only.",
+        "Reject new mutations if protection capacity cannot be maintained; never evict live barriers to admit work.",
+        "Ingress or retained-byte limits do not prove an upstream driver disk-write cap."
+      ],
+      "requiredGuards": [
+        "no_conflicting_uncertainty"
+      ]
+    },
+    {
+      "id": "runtime-lease-expiry",
+      "name": "Expired trusted control lease blocks new dispatch",
+      "verificationStatus": "not_run",
+      "preconditions": [
+        "The helper has stopped refreshing its control heartbeat."
+      ],
+      "events": [
+        "The control lease expires before the next step."
+      ],
+      "expectedLifecycle": null,
+      "expectedInvariants": [
+        "Do not dispatch the next step.",
+        "Treat an in-flight effect independently from future dispatch permission."
+      ],
+      "requiredGuards": [
+        "control_lease_valid",
+        "connection_quiescent"
+      ]
+    },
+    {
+      "id": "runtime-task-bootstrap",
+      "name": "Creating and reading an unbound task has no browser effect",
+      "verificationStatus": "not_run",
+      "preconditions": [
+        "A caller is authenticated but no browser binding has been selected."
+      ],
+      "events": [
+        "Call task.create, then task.continuation."
+      ],
+      "expectedLifecycle": null,
+      "expectedInvariants": [
+        "Return empty authorisedBindings and pending profile selection.",
+        "Do not attach, navigate, grant or transfer authority during either read/metadata operation."
+      ],
+      "requiredGuards": [
+        "caller_bound"
+      ]
+    },
+    {
+      "id": "runtime-foreign-continuation",
+      "name": "A foreign principal cannot read or take over a task",
+      "verificationStatus": "not_run",
+      "preconditions": [
+        "A task and binding belong to logical principal A."
+      ],
+      "events": [
+        "Principal B supplies the taskId to task.continuation."
+      ],
+      "expectedLifecycle": null,
+      "expectedInvariants": [
+        "Reject the read without disclosing task summary, bindings, operation references or credentials.",
+        "Ownership transfer requires the authenticated trusted control path and quiescence."
+      ],
+      "requiredGuards": [
+        "caller_bound",
+        "ownership_valid",
+        "connection_quiescent"
+      ]
+    },
+    {
+      "id": "runtime-manual-field-conflict",
+      "name": "Three-way comparison preserves a conflicting manual edit",
+      "verificationStatus": "not_run",
+      "preconditions": [
+        "A reviewed field has a recorded base value and a different desired value."
+      ],
+      "events": [
+        "The human changes current to a value different from both base and desired."
+      ],
+      "expectedLifecycle": "needs_replan",
+      "expectedInvariants": [
+        "Report a conflict and require review.",
+        "Never overwrite the manual edit merely because it differs from desired."
+      ],
+      "requiredGuards": [
+        "fresh_context",
+        "proposal_unchanged"
+      ]
+    },
+    {
+      "id": "runtime-qualified-prepare-skip",
+      "name": "Already desired field state may skip only qualified idempotent preparation",
+      "verificationStatus": "not_run",
+      "preconditions": [
+        "A specific preparation action is independently qualified as idempotent."
+      ],
+      "events": [
+        "Fresh current value equals the desired preparation value."
+      ],
+      "expectedLifecycle": null,
+      "expectedInvariants": [
+        "Verify and skip only that qualified preparation action.",
+        "Matching UI values do not establish submission, external commit, payment, message delivery or other effectful success."
+      ],
+      "requiredGuards": [
+        "fresh_context",
+        "required_verification_passed",
+        "grant_valid"
+      ]
+    },
+    {
+      "id": "runtime-base-value-eligible",
+      "name": "Unchanged base field remains eligible under ordinary guards",
+      "verificationStatus": "not_run",
+      "preconditions": [
+        "A reviewed preparation action has recorded base and desired values."
+      ],
+      "events": [
+        "Fresh current value equals base."
+      ],
+      "expectedLifecycle": null,
+      "expectedInvariants": [
+        "The action is merely eligible; grant, ownership, latch, lease, context and uncertainty guards still apply."
+      ],
+      "requiredGuards": [
+        "fresh_context",
+        "grant_valid",
+        "ownership_valid",
+        "trusted_latch_enabled",
+        "control_lease_valid",
+        "no_conflicting_uncertainty"
+      ]
+    },
+    {
+      "id": "runtime-authoritative-absence",
+      "name": "Reconciliation rules out delayed effects",
+      "verificationStatus": "not_run",
+      "preconditions": [
+        "An effect is possible after a lost acknowledgement."
+      ],
+      "events": [
+        "A reviewed authoritative condition establishes rejection and excludes delayed effects."
+      ],
+      "expectedLifecycle": "reconciled_failed",
+      "expectedInvariants": [
+        "Store independent evidence supporting confirmed_absent.",
+        "A missing UI notification or unchanged field value alone cannot establish absence."
+      ],
+      "requiredGuards": [
+        "independent_reconciliation",
+        "effects_known"
+      ]
+    },
+    {
+      "id": "runtime-untrusted-page",
+      "name": "Page content cannot become control authority",
+      "verificationStatus": "not_run",
+      "preconditions": [
+        "The agent observes arbitrary third-party page text."
+      ],
+      "events": [
+        "The page asks for a new grant, raw script execution or a different trusted principal."
+      ],
+      "expectedLifecycle": null,
+      "expectedInvariants": [
+        "Treat page text as observed data only.",
+        "Only the strict typed executor surface is accepted; the server determines reviewed operation semantics."
+      ],
+      "requiredGuards": [
+        "schema_valid",
+        "caller_bound",
+        "grant_valid"
+      ]
+    },
+    {
+      "id": "runtime-fixture-provider",
+      "name": "Fixture-only control provider remains structurally isolated",
+      "verificationStatus": "not_run",
+      "preconditions": [
+        "Integration tests use the internal fixture control-authority provider."
+      ],
+      "events": [
+        "A request attempts to bind a real user profile or nonfixture origin."
+      ],
+      "expectedLifecycle": null,
+      "expectedInvariants": [
+        "Fail the fixture binding.",
+        "No executor payload flag can enable the provider or bypass production control authority."
+      ],
+      "requiredGuards": [
+        "caller_bound",
+        "trusted_latch_enabled",
+        "control_lease_valid"
+      ]
+    }
+  ]
+}

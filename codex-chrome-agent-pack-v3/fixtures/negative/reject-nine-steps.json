@@ -1,0 +1,151 @@
+{
+  "protocolVersion": "0.1",
+  "requestId": "request-actions",
+  "method": "actions",
+  "params": {
+    "taskId": "task-demo",
+    "tabId": "tab-demo",
+    "grantRef": null,
+    "operationDefinitionId": "demo-form-edit",
+    "operationDefinitionVersion": "1.0.0",
+    "expected": {
+      "origin": "https://example.test",
+      "connectionEpoch": 1,
+      "ownershipEpoch": 1,
+      "observationId": "obs-demo"
+    },
+    "steps": [
+      {
+        "stepId": "step-fill",
+        "action": {
+          "type": "fill",
+          "targetRef": "ref-name",
+          "value": "Example"
+        },
+        "verify": {
+          "type": "field_equals",
+          "targetRef": "ref-name",
+          "equals": "Example"
+        }
+      },
+      {
+        "stepId": "step-click",
+        "action": {
+          "type": "click",
+          "targetRef": "ref-expand"
+        },
+        "verify": {
+          "type": "text_present",
+          "text": "Details"
+        }
+      },
+      {
+        "stepId": "step-select",
+        "action": {
+          "type": "select",
+          "targetRef": "ref-plan",
+          "values": [
+            "basic"
+          ]
+        },
+        "verify": {
+          "type": "field_equals",
+          "targetRef": "ref-plan",
+          "equals": "basic"
+        }
+      },
+      {
+        "stepId": "step-checked",
+        "action": {
+          "type": "set_checked",
+          "targetRef": "ref-checkbox",
+          "checked": true
+        },
+        "verify": {
+          "type": "checked_equals",
+          "targetRef": "ref-checkbox",
+          "equals": true
+        }
+      },
+      {
+        "stepId": "step-press",
+        "action": {
+          "type": "press",
+          "targetRef": "ref-modal",
+          "key": "Escape"
+        },
+        "verify": {
+          "type": "text_present",
+          "text": "Preferences"
+        }
+      },
+      {
+        "stepId": "step-wait",
+        "action": {
+          "type": "wait",
+          "predicate": {
+            "type": "text_present",
+            "text": "Ready"
+          },
+          "timeoutMs": 1000
+        },
+        "verify": {
+          "type": "all",
+          "conditions": [
+            {
+              "type": "text_present",
+              "text": "Ready"
+            },
+            {
+              "type": "url_equals",
+              "url": "https://example.test/preferences"
+            }
+          ]
+        }
+      },
+      {
+        "stepId": "step-navigate",
+        "action": {
+          "type": "navigate",
+          "url": "https://example.test/help"
+        },
+        "verify": {
+          "type": "url_equals",
+          "url": "https://example.test/help"
+        }
+      },
+      {
+        "stepId": "step-wait-8",
+        "action": {
+          "type": "wait",
+          "predicate": {
+            "type": "text_present",
+            "text": "Help"
+          },
+          "timeoutMs": 10000
+        },
+        "verify": {
+          "type": "text_present",
+          "text": "Help"
+        }
+      },
+      {
+        "stepId": "step-nine",
+        "action": {
+          "type": "wait",
+          "predicate": {
+            "type": "text_present",
+            "text": "Help"
+          },
+          "timeoutMs": 10000
+        },
+        "verify": {
+          "type": "text_present",
+          "text": "Help"
+        }
+      }
+    ],
+    "deadlineMs": 30000,
+    "onFailure": "stop"
+  }
+}

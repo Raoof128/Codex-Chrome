@@ -1,0 +1,10 @@
+{
+  "protocolVersion": "0.1",
+  "requestId": "request-handoff-request",
+  "method": "handoff.request",
+  "params": {
+    "taskId": "task-demo",
+    "intent": "pause",
+    "reason": "User requested control."
+  }
+}

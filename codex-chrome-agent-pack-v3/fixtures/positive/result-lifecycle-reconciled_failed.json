@@ -1,0 +1,31 @@
+{
+  "protocolVersion": "0.1",
+  "requestId": "request-response",
+  "method": "operation.status",
+  "result": {
+    "taskId": "task-demo",
+    "operationId": "op-demo",
+    "lifecycle": "reconciled_failed",
+    "proposalRevision": 1,
+    "steps": [
+      {
+        "stepId": "step-fill",
+        "execution": "acknowledged",
+        "effect": "confirmed_absent",
+        "evidence": "contradicted",
+        "evidenceRefs": [
+          "evidence-demo"
+        ]
+      }
+    ],
+    "evidenceRefs": [],
+    "resolution": {
+      "kind": "independent_evidence",
+      "decision": "confirmed_failure",
+      "reason": "Synthetic authoritative rejection condition rules out delayed effects; UI absence alone is insufficient.",
+      "evidenceRefs": [
+        "rejection-demo"
+      ]
+    }
+  }
+}

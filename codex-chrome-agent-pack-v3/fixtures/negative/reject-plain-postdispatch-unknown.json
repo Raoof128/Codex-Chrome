@@ -1,0 +1,12 @@
+{
+  "protocolVersion": "0.1",
+  "requestId": "request-error",
+  "method": "actions",
+  "error": {
+    "code": "OUTCOME_UNKNOWN",
+    "message": "External effect requires reconciliation.",
+    "retryPolicy": "reconcile_before_mutation",
+    "contextRefresh": "required",
+    "effectDisposition": "possible"
+  }
+}

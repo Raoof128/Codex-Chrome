@@ -1,0 +1,36 @@
+{
+  "schemaVersion": "1.0",
+  "planRevision": 3,
+  "status": "unverified",
+  "target": {
+    "os": null,
+    "architecture": null,
+    "chromeBuild": null,
+    "chromeChannel": null,
+    "extensionVersion": null,
+    "codexCliVersion": null,
+    "codexDesktopVersion": null
+  },
+  "dependencies": {
+    "brokerBuild": null,
+    "runtimeVersion": null,
+    "upstreamMcpVersion": null,
+    "browserLibraryVersion": null,
+    "schemaFingerprint": null
+  },
+  "connection": {
+    "route": null,
+    "profileBindingEvidence": [],
+    "tabBindingEvidence": [],
+    "quiescenceEvidence": []
+  },
+  "artifactLimits": {
+    "maxInboundBytes": null,
+    "retainedBytesCap": null,
+    "upstreamWriteLimit": null,
+    "upstreamWriteEnforcement": "unverified"
+  },
+  "runs": [],
+  "evidenceRefs": [],
+  "note": "Null fields are deliberate. Populate only directly observed values; documentation is not an installed-version observation."
+}

@@ -1,0 +1,34 @@
+{
+  "hosts": {
+    "terminal": {
+      "version": "codex-cli 0.174.0",
+      "catalogSize": 9,
+      "toolsCalled": [
+        "task_create",
+        "task_create",
+        "task_continuation",
+        "diagnostics"
+      ],
+      "exactReplayMatched": true,
+      "foreignTaskDenied": null,
+      "journalOwner": "terminal"
+    },
+    "desktop": {
+      "version": "codex-cli 0.174.0-alpha.17",
+      "catalogSize": 9,
+      "toolsCalled": [
+        "task_create",
+        "task_create",
+        "task_continuation",
+        "diagnostics",
+        "task_continuation"
+      ],
+      "exactReplayMatched": true,
+      "foreignTaskDenied": true,
+      "journalOwner": "desktop"
+    }
+  },
+  "modelTurns": 0,
+  "browserActions": 0,
+  "desktopGui": "not_exercised"
+}

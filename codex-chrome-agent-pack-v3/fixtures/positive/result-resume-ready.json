@@ -1,0 +1,13 @@
+{
+  "protocolVersion": "0.1",
+  "requestId": "request-response",
+  "method": "operation.resume",
+  "result": {
+    "taskId": "task-demo",
+    "operationId": "op-demo",
+    "lifecycle": "ready",
+    "proposalRevision": 1,
+    "steps": [],
+    "evidenceRefs": []
+  }
+}

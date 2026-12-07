@@ -1,0 +1,889 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spec.codex-chrome.invalid/contracts/0.1/result.schema.json",
+  "title": "Executor response envelopes",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "protocolVersion": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/protocolVersion"
+        },
+        "requestId": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+        },
+        "method": {
+          "const": "task.create"
+        },
+        "result": {
+          "type": "object",
+          "properties": {
+            "taskId": {
+              "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+            },
+            "state": {
+              "const": "created"
+            },
+            "browserEffect": {
+              "const": "none_dispatched"
+            }
+          },
+          "required": [
+            "taskId",
+            "state",
+            "browserEffect"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "protocolVersion",
+        "requestId",
+        "method",
+        "result"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "protocolVersion": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/protocolVersion"
+        },
+        "requestId": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+        },
+        "method": {
+          "const": "task.continuation"
+        },
+        "result": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/result.schema.json#/$defs/continuation"
+        }
+      },
+      "required": [
+        "protocolVersion",
+        "requestId",
+        "method",
+        "result"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "protocolVersion": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/protocolVersion"
+        },
+        "requestId": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+        },
+        "method": {
+          "const": "observe"
+        },
+        "result": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/observation.schema.json"
+        }
+      },
+      "required": [
+        "protocolVersion",
+        "requestId",
+        "method",
+        "result"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "protocolVersion": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/protocolVersion"
+        },
+        "requestId": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+        },
+        "method": {
+          "const": "find"
+        },
+        "result": {
+          "type": "object",
+          "properties": {
+            "taskId": {
+              "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+            },
+            "tabId": {
+              "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+            },
+            "observationId": {
+              "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+            },
+            "matchStatus": {
+              "type": "string",
+              "enum": [
+                "unique",
+                "ambiguous",
+                "not_found"
+              ]
+            },
+            "targetRefs": {
+              "type": "array",
+              "items": {
+                "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+              },
+              "minItems": 0,
+              "maxItems": 256,
+              "uniqueItems": true
+            }
+          },
+          "required": [
+            "taskId",
+            "tabId",
+            "observationId",
+            "matchStatus",
+            "targetRefs"
+          ],
+          "additionalProperties": false,
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "matchStatus": {
+                    "const": "unique"
+                  }
+                },
+                "required": [
+                  "matchStatus"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "targetRefs": {
+                    "minItems": 1,
+                    "maxItems": 1
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "matchStatus": {
+                    "const": "ambiguous"
+                  }
+                },
+                "required": [
+                  "matchStatus"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "targetRefs": {
+                    "minItems": 2
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "matchStatus": {
+                    "const": "not_found"
+                  }
+                },
+                "required": [
+                  "matchStatus"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "targetRefs": {
+                    "maxItems": 0
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "protocolVersion",
+        "requestId",
+        "method",
+        "result"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "protocolVersion": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/protocolVersion"
+        },
+        "requestId": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+        },
+        "method": {
+          "const": "actions"
+        },
+        "result": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/result.schema.json#/$defs/operation"
+        }
+      },
+      "required": [
+        "protocolVersion",
+        "requestId",
+        "method",
+        "result"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "protocolVersion": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/protocolVersion"
+        },
+        "requestId": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+        },
+        "method": {
+          "const": "operation.status"
+        },
+        "result": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/result.schema.json#/$defs/operation"
+        }
+      },
+      "required": [
+        "protocolVersion",
+        "requestId",
+        "method",
+        "result"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "protocolVersion": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/protocolVersion"
+        },
+        "requestId": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+        },
+        "method": {
+          "const": "operation.resume"
+        },
+        "result": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/result.schema.json#/$defs/operation"
+        }
+      },
+      "required": [
+        "protocolVersion",
+        "requestId",
+        "method",
+        "result"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "protocolVersion": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/protocolVersion"
+        },
+        "requestId": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+        },
+        "method": {
+          "const": "handoff.request"
+        },
+        "result": {
+          "type": "object",
+          "properties": {
+            "taskId": {
+              "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+            },
+            "status": {
+              "const": "request_recorded"
+            },
+            "controlState": {
+              "type": "string",
+              "enum": [
+                "paused",
+                "awaiting_trusted_action"
+              ]
+            },
+            "reviewRef": {
+              "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+            }
+          },
+          "required": [
+            "taskId",
+            "status",
+            "controlState",
+            "reviewRef"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "protocolVersion",
+        "requestId",
+        "method",
+        "result"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "protocolVersion": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/protocolVersion"
+        },
+        "requestId": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+        },
+        "method": {
+          "const": "diagnostics"
+        },
+        "result": {
+          "type": "object",
+          "properties": {
+            "taskId": {
+              "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+            },
+            "checks": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "enum": [
+                      "broker_connection",
+                      "driver_connection",
+                      "operation_journal",
+                      "control_lease",
+                      "capability_manifest"
+                    ]
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "unknown",
+                      "ok",
+                      "degraded",
+                      "unavailable"
+                    ]
+                  },
+                  "message": {
+                    "type": "string",
+                    "minLength": 0,
+                    "maxLength": 512
+                  }
+                },
+                "required": [
+                  "name",
+                  "status",
+                  "message"
+                ],
+                "additionalProperties": false
+              },
+              "minItems": 1,
+              "maxItems": 32
+            }
+          },
+          "required": [
+            "taskId",
+            "checks"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "protocolVersion",
+        "requestId",
+        "method",
+        "result"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "protocolVersion": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/protocolVersion"
+        },
+        "requestId": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+        },
+        "method": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/method"
+        },
+        "error": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/error",
+          "not": {
+            "properties": {
+              "code": {
+                "enum": [
+                  "APPROVAL_REQUIRED",
+                  "OUTCOME_UNKNOWN"
+                ]
+              }
+            },
+            "required": [
+              "code"
+            ]
+          }
+        }
+      },
+      "required": [
+        "protocolVersion",
+        "requestId",
+        "method",
+        "error"
+      ],
+      "additionalProperties": false,
+      "description": "Request failure without an admitted durable operation. Once admission exists, actions/resume return an operation envelope with correlation metadata. A pre-admission uncertainty barrier uses UNCERTAIN_EFFECT_BLOCK."
+    }
+  ],
+  "$defs": {
+    "operation": {
+      "type": "object",
+      "properties": {
+        "taskId": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+        },
+        "operationId": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+        },
+        "lifecycle": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/lifecycle"
+        },
+        "proposalRevision": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/epoch"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/result.schema.json#/$defs/step"
+          },
+          "minItems": 0,
+          "maxItems": 8
+        },
+        "evidenceRefs": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/evidenceRefs"
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1024
+        },
+        "reviewRef": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+        },
+        "resolution": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "independent_evidence",
+                "trusted_user"
+              ]
+            },
+            "decision": {
+              "type": "string",
+              "enum": [
+                "confirmed_success",
+                "confirmed_failure",
+                "stop_task",
+                "allow_new_plan"
+              ]
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            },
+            "evidenceRefs": {
+              "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/evidenceRefs"
+            }
+          },
+          "required": [
+            "kind",
+            "decision",
+            "reason",
+            "evidenceRefs"
+          ],
+          "additionalProperties": false
+        },
+        "reasonCode": {
+          "type": "string",
+          "enum": [
+            "APPROVAL_REQUIRED",
+            "OUTCOME_UNKNOWN"
+          ],
+          "description": "Lifecycle reason for an admitted operation; never a replacement for the correlated operation envelope."
+        }
+      },
+      "required": [
+        "taskId",
+        "operationId",
+        "lifecycle",
+        "proposalRevision",
+        "steps",
+        "evidenceRefs"
+      ],
+      "additionalProperties": false,
+      "description": "Lifecycle is distinct from execution/effect/evidence. Aggregate rules in operation-states.json supplement schema validation.",
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "lifecycle": {
+                "const": "awaiting_approval"
+              }
+            },
+            "required": [
+              "lifecycle"
+            ]
+          },
+          "then": {
+            "required": [
+              "reviewRef",
+              "reasonCode"
+            ],
+            "properties": {
+              "reasonCode": {
+                "const": "APPROVAL_REQUIRED"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "lifecycle": {
+                "enum": [
+                  "reconciled_succeeded",
+                  "reconciled_failed",
+                  "user_resolved"
+                ]
+              }
+            },
+            "required": [
+              "lifecycle"
+            ]
+          },
+          "then": {
+            "required": [
+              "resolution"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "lifecycle": {
+                "const": "outcome_unknown"
+              }
+            },
+            "required": [
+              "lifecycle"
+            ]
+          },
+          "then": {
+            "required": [
+              "reasonCode"
+            ],
+            "properties": {
+              "reasonCode": {
+                "const": "OUTCOME_UNKNOWN"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "reasonCode"
+            ]
+          },
+          "then": {
+            "oneOf": [
+              {
+                "properties": {
+                  "lifecycle": {
+                    "const": "awaiting_approval"
+                  },
+                  "reasonCode": {
+                    "const": "APPROVAL_REQUIRED"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "lifecycle": {
+                    "const": "outcome_unknown"
+                  },
+                  "reasonCode": {
+                    "const": "OUTCOME_UNKNOWN"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "step": {
+      "type": "object",
+      "properties": {
+        "stepId": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+        },
+        "execution": {
+          "type": "string",
+          "enum": [
+            "rejected",
+            "queued",
+            "dispatch_intent",
+            "in_flight",
+            "acknowledged",
+            "not_dispatched",
+            "indeterminate"
+          ]
+        },
+        "effect": {
+          "type": "string",
+          "enum": [
+            "none_dispatched",
+            "possible",
+            "observed",
+            "confirmed_absent"
+          ],
+          "description": "confirmed_absent requires reviewed authoritative evidence strong enough to rule out delayed effects. Absence from the current UI is insufficient. The offline validator checks references, not the truth of the evidence."
+        },
+        "evidence": {
+          "type": "string",
+          "enum": [
+            "not_started",
+            "pending",
+            "verified",
+            "contradicted",
+            "unavailable"
+          ]
+        },
+        "evidenceRefs": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/evidenceRefs"
+        },
+        "error": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/error"
+        }
+      },
+      "required": [
+        "stepId",
+        "execution",
+        "effect",
+        "evidence",
+        "evidenceRefs"
+      ],
+      "additionalProperties": false
+    },
+    "continuation": {
+      "type": "object",
+      "properties": {
+        "taskId": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+        },
+        "taskSummary": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 2048
+        },
+        "authorisedBindings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "profileId": {
+                "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+              },
+              "tabId": {
+                "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+              },
+              "connectionEpoch": {
+                "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/epoch"
+              },
+              "lastObservedOrigin": {
+                "anyOf": [
+                  {
+                    "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/origin"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "lastObservedAt": {
+                "anyOf": [
+                  {
+                    "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/timestamp"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "profileId",
+              "tabId",
+              "connectionEpoch",
+              "lastObservedOrigin",
+              "lastObservedAt"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0,
+          "maxItems": 8
+        },
+        "ownershipEpoch": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/epoch"
+        },
+        "capabilityManifestRef": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+        },
+        "control": {
+          "type": "object",
+          "properties": {
+            "state": {
+              "enum": [
+                "unselected",
+                "paused",
+                "ready",
+                "stopped",
+                "unavailable"
+              ]
+            },
+            "latch": {
+              "enum": [
+                "enabled",
+                "disabled"
+              ]
+            },
+            "leaseStatus": {
+              "enum": [
+                "valid",
+                "expired",
+                "unavailable"
+              ]
+            },
+            "pendingControl": {
+              "enum": [
+                "none",
+                "profile_selection",
+                "approval",
+                "resume",
+                "transfer"
+              ]
+            }
+          },
+          "required": [
+            "state",
+            "latch",
+            "leaseStatus",
+            "pendingControl"
+          ],
+          "additionalProperties": false
+        },
+        "operationRefs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "operationId": {
+                "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+              },
+              "lifecycle": {
+                "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/lifecycle"
+              }
+            },
+            "required": [
+              "operationId",
+              "lifecycle"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "unresolvedEffectRefs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "operationId": {
+                "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+              },
+              "stepId": {
+                "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+              },
+              "effectRef": {
+                "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+              }
+            },
+            "required": [
+              "operationId",
+              "stepId",
+              "effectRef"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "remainingOperationDefinitions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "operationDefinitionId": {
+                "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+              },
+              "operationDefinitionVersion": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            },
+            "required": [
+              "operationDefinitionId",
+              "operationDefinitionVersion"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0,
+          "maxItems": 32
+        },
+        "requiresRevalidation": {
+          "const": true
+        }
+      },
+      "required": [
+        "taskId",
+        "taskSummary",
+        "authorisedBindings",
+        "ownershipEpoch",
+        "capabilityManifestRef",
+        "control",
+        "operationRefs",
+        "unresolvedEffectRefs",
+        "remainingOperationDefinitions",
+        "requiresRevalidation"
+      ],
+      "additionalProperties": false,
+      "description": "Authorised bootstrap/continuation metadata, never credentials, transcript, executable target references or a fresh browser observation. ownershipEpoch fences the task writer; connection epochs belong to authorised bindings. All unresolved effects must be represented or the read fails explicitly; none may be silently truncated. Reviewed definitions do not grant execution authority."
+    }
+  }
+}

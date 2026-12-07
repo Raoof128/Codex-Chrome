@@ -1,0 +1,22 @@
+{
+  "type": "codex_exec_scripted_dispatch",
+  "modelCalls": 0,
+  "localResponses": 2,
+  "cliItemKinds": [
+    "error",
+    "mcp_tool_call",
+    "agent_message"
+  ],
+  "gatewayCalls": [],
+  "hostErrorLabel": "unclassified_failure",
+  "trialWireShapes": [],
+  "hostFailureLabel": "approval_required_or_denied",
+  "outputLabels": [
+    "approval_required_or_denied"
+  ],
+  "scriptedDiagnosticTokens": [
+    "approval",
+    "mcp"
+  ],
+  "dispatchOutcome": "approval_required_or_denied"
+}

@@ -1,0 +1,32 @@
+{
+  "status": "passed",
+  "completedAt": "2026-12-07T02:02:39.702Z",
+  "server": {
+    "name": "Playwright",
+    "version": "1.66.0-alpha-2026-11-18"
+  },
+  "environment": "fresh isolated sandboxed Chrome, fixture-only, Playwright MCP stdio",
+  "actualSelectionReaderAcceptedFixture": true,
+  "singleDashboardAccepted": true,
+  "twoIdenticalTabsRejected": true,
+  "originalReadStable": true,
+  "replacementPassedTitleUrlAndOrdinal": true,
+  "replacementFailedOriginalDocumentMatch": true,
+  "independentlyIssuedDocuments": 2,
+  "snapshotFormat": {
+    "textBlocks": 1,
+    "sections": [
+      "Page",
+      "Snapshot"
+    ],
+    "fences": [
+      "yaml"
+    ],
+    "pageMetadata": [
+      "Page URL",
+      "Page Title"
+    ]
+  },
+  "existingProfileTested": false,
+  "grantsIssued": 0
+}

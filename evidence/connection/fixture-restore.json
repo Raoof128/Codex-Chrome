@@ -1,0 +1,12 @@
+{
+  "status": "passed",
+  "observedAt": "2026-12-07T02:06:22+00:00",
+  "originalTestProfileUsed": true,
+  "existingOriginRestored": true,
+  "verifiedInstanceThroughHeaders": true,
+  "concurrentLauncherRefusedOccupiedPort": true,
+  "originalTrialAndEventLedgerPreserved": true,
+  "refusedAfterShutdown": true,
+  "browserConnectionsOpened": 0,
+  "extensionInstalls": 0
+}

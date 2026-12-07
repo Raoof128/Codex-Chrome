@@ -1,0 +1,35 @@
+{
+  "protocolVersion": "0.1",
+  "status": "proposed",
+  "ingress": {
+    "maxRequestBytes": 65536,
+    "maxJsonDepth": 16,
+    "maxFieldTextUtf8Bytes": 16384,
+    "maxSteps": 8,
+    "maxQueuedPerLogicalClient": 8
+  },
+  "retainedAndReturned": {
+    "maxObservationUtf8Bytes": 32768,
+    "maxObservationNodes": 256,
+    "terminalReceiptRetentionDays": 7,
+    "protectionStateAtCap": "reject_new_mutations_and_namespaces_never_evict_barriers"
+  },
+  "controllerBudgets": {
+    "maxBatchWaitMs": 30000,
+    "ordinaryUpstreamWaitMs": 10000,
+    "controlHeartbeatMs": 1000,
+    "controlLeaseMs": 5000
+  },
+  "backendEnforcement": {
+    "status": "unverified",
+    "artifactWriteLimit": "unverified",
+    "imageCapture": "not_in_protocol_0.1"
+  },
+  "notes": [
+    "Wait budgets do not guarantee abortion of an in-flight upstream call.",
+    "Ingress/output caps do not guarantee bounded upstream allocation or disk writes.",
+    "Observation byte limits apply to the UTF-8 serialised observation envelope.",
+    "Retained protection state must not be evicted to satisfy ordinary receipt retention.",
+    "Capacity exhaustion blocks new mutations and task/namespace creation. Preserve bounded status, Stop and reconciliation using reserved protection-state update storage. Exact cap and reserve are set at G1/G2."
+  ]
+}

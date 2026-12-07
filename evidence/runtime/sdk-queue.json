@@ -1,0 +1,1 @@
+{"status":"passed","family":"semantic_ui_regression","tools":9,"mcpCalls":36,"approvedOperations":3,"verifiedSteps":3,"fixtureOrigin":"http://127.0.0.1:52292","independentlyGradedPredicates":{"positive":true,"negative":true,"path":true,"evidence":true},"syntheticCommits":0,"transferredOwners":1,"syntheticSubmissions":0,"duplicateEffects":0,"authenticators":2}

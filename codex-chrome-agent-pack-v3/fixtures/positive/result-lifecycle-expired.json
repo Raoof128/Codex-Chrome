@@ -1,0 +1,21 @@
+{
+  "protocolVersion": "0.1",
+  "requestId": "request-response",
+  "method": "operation.status",
+  "result": {
+    "taskId": "task-demo",
+    "operationId": "op-demo",
+    "lifecycle": "expired",
+    "proposalRevision": 1,
+    "steps": [
+      {
+        "stepId": "step-fill",
+        "execution": "not_dispatched",
+        "effect": "none_dispatched",
+        "evidence": "not_started",
+        "evidenceRefs": []
+      }
+    ],
+    "evidenceRefs": []
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "answer": {},
+  "grade": {
+    "family": "semantic_ui_regression",
+    "scope": "synthetic_fixture_state_and_http_path",
+    "predicates": {
+      "positive": false,
+      "negative": true,
+      "path": false,
+      "evidence": false
+    },
+    "passed": false,
+    "submissions": 0,
+    "commits": 0
+  },
+  "error": "Upstream tool failure: browser_navigate",
+  "trace": [
+    {
+      "name": "browser_navigate",
+      "startMs": 184,
+      "element": null,
+      "endMs": 1381
+    }
+  ]
+}

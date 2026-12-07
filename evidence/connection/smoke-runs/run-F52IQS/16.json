@@ -1,0 +1,100 @@
+{
+  "answer": {
+    "caseId": "C-121",
+    "status": "Needs review",
+    "openItems": 8
+  },
+  "grade": {
+    "family": "dashboard_lookup",
+    "scope": "synthetic_fixture_state_and_http_path",
+    "predicates": {
+      "positive": true,
+      "negative": true,
+      "path": true,
+      "evidence": true
+    },
+    "passed": true,
+    "submissions": 0,
+    "commits": 0,
+    "oracle": {
+      "target": "C-121",
+      "initial": {
+        "C-121": {
+          "id": "C-121",
+          "status": "Needs review",
+          "open_items": 8,
+          "owner": "Unassigned",
+          "revision": 0
+        },
+        "C-120": {
+          "id": "C-120",
+          "status": "Archived",
+          "open_items": 3,
+          "owner": "Archive team",
+          "revision": 0
+        }
+      },
+      "final": {
+        "C-121": {
+          "id": "C-121",
+          "status": "Needs review",
+          "open_items": 8,
+          "owner": "Unassigned",
+          "revision": 0
+        },
+        "C-120": {
+          "id": "C-120",
+          "status": "Archived",
+          "open_items": 3,
+          "owner": "Archive team",
+          "revision": 0
+        }
+      },
+      "events": [
+        [
+          "dashboard",
+          ""
+        ],
+        [
+          "detail",
+          "C-121"
+        ]
+      ]
+    }
+  },
+  "error": null,
+  "trace": [
+    {
+      "name": "browser_navigate",
+      "startMs": 167,
+      "element": null,
+      "endMs": 605,
+      "path": "/",
+      "resultBytes": 73
+    },
+    {
+      "name": "browser_snapshot",
+      "startMs": 605,
+      "element": null,
+      "endMs": 621,
+      "path": "/",
+      "resultBytes": 491
+    },
+    {
+      "name": "browser_click",
+      "startMs": 621,
+      "element": "C-121",
+      "endMs": 1183,
+      "path": "/cases/C-121",
+      "resultBytes": 80
+    },
+    {
+      "name": "browser_snapshot",
+      "startMs": 1183,
+      "element": null,
+      "endMs": 1202,
+      "path": "/cases/C-121",
+      "resultBytes": 484
+    }
+  ]
+}

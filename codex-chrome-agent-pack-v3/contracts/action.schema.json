@@ -1,0 +1,177 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spec.codex-chrome.invalid/contracts/0.1/action.schema.json",
+  "title": "Typed standard-DOM actions",
+  "description": "Protocol 0.1 has no arbitrary code, selectors, raw CDP, files, images, coordinates or advanced-frame inputs. An action's meaning comes from its server-side reviewed operation definition.",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "fill"
+        },
+        "targetRef": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+        },
+        "value": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/fieldText"
+        }
+      },
+      "required": [
+        "type",
+        "targetRef",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "click"
+        },
+        "targetRef": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+        }
+      },
+      "required": [
+        "type",
+        "targetRef"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "select"
+        },
+        "targetRef": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+        },
+        "values": {
+          "type": "array",
+          "items": {
+            "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/fieldText"
+          },
+          "minItems": 1,
+          "maxItems": 32
+        }
+      },
+      "required": [
+        "type",
+        "targetRef",
+        "values"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "set_checked"
+        },
+        "targetRef": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+        },
+        "checked": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "type",
+        "targetRef",
+        "checked"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "press"
+        },
+        "targetRef": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+        },
+        "key": {
+          "type": "string",
+          "enum": [
+            "Tab",
+            "Enter",
+            "Escape",
+            "ArrowUp",
+            "ArrowDown",
+            "Space"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "targetRef",
+        "key"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "navigate"
+        },
+        "url": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/httpUrl"
+        }
+      },
+      "required": [
+        "type",
+        "url"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "wait"
+        },
+        "predicate": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/predicate.schema.json"
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        }
+      },
+      "required": [
+        "type",
+        "predicate",
+        "timeoutMs"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "step": {
+      "type": "object",
+      "properties": {
+        "stepId": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/common.schema.json#/$defs/identifier"
+        },
+        "action": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/action.schema.json"
+        },
+        "verify": {
+          "$ref": "https://spec.codex-chrome.invalid/contracts/0.1/predicate.schema.json"
+        }
+      },
+      "required": [
+        "stepId",
+        "action",
+        "verify"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

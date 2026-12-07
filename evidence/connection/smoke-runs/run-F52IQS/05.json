@@ -1,0 +1,200 @@
+{
+  "answer": {
+    "caseId": "C-121",
+    "status": "Ready",
+    "owner": "Case team B"
+  },
+  "grade": {
+    "family": "structured_record_update",
+    "scope": "synthetic_fixture_state_and_http_path",
+    "predicates": {
+      "positive": true,
+      "negative": true,
+      "path": true,
+      "evidence": true
+    },
+    "passed": true,
+    "submissions": 1,
+    "commits": 1,
+    "oracle": {
+      "target": "C-121",
+      "initial": {
+        "C-121": {
+          "id": "C-121",
+          "status": "Needs review",
+          "open_items": 8,
+          "owner": "Unassigned",
+          "revision": 0
+        },
+        "C-120": {
+          "id": "C-120",
+          "status": "Archived",
+          "open_items": 3,
+          "owner": "Archive team",
+          "revision": 0
+        }
+      },
+      "final": {
+        "C-121": {
+          "id": "C-121",
+          "status": "Ready",
+          "open_items": 8,
+          "owner": "Case team B",
+          "revision": 1
+        },
+        "C-120": {
+          "id": "C-120",
+          "status": "Archived",
+          "open_items": 3,
+          "owner": "Archive team",
+          "revision": 0
+        }
+      },
+      "events": [
+        [
+          "dashboard",
+          ""
+        ],
+        [
+          "detail",
+          "C-121"
+        ],
+        [
+          "edit",
+          "C-121"
+        ],
+        [
+          "submission",
+          "C-121"
+        ],
+        [
+          "commit",
+          "C-121"
+        ],
+        [
+          "receipt",
+          "C-121"
+        ],
+        [
+          "detail",
+          "C-121"
+        ]
+      ]
+    }
+  },
+  "error": null,
+  "trace": [
+    {
+      "name": "browser_navigate",
+      "startMs": 169,
+      "element": null,
+      "endMs": 638,
+      "path": "/",
+      "resultBytes": 73
+    },
+    {
+      "name": "browser_snapshot",
+      "startMs": 638,
+      "element": null,
+      "endMs": 657,
+      "path": "/",
+      "resultBytes": 491
+    },
+    {
+      "name": "browser_click",
+      "startMs": 657,
+      "element": "C-121",
+      "endMs": 1221,
+      "path": "/cases/C-121",
+      "resultBytes": 80
+    },
+    {
+      "name": "browser_snapshot",
+      "startMs": 1221,
+      "element": null,
+      "endMs": 1242,
+      "path": "/cases/C-121",
+      "resultBytes": 484
+    },
+    {
+      "name": "browser_click",
+      "startMs": 1242,
+      "element": "Edit case",
+      "endMs": 1822,
+      "path": "/cases/C-121/edit",
+      "resultBytes": 85
+    },
+    {
+      "name": "browser_snapshot",
+      "startMs": 1822,
+      "element": null,
+      "endMs": 1850,
+      "path": "/cases/C-121/edit",
+      "resultBytes": 488
+    },
+    {
+      "name": "browser_select_option",
+      "startMs": 1850,
+      "element": "Status",
+      "endMs": 1868,
+      "path": null,
+      "resultBytes": 0
+    },
+    {
+      "name": "browser_snapshot",
+      "startMs": 1868,
+      "element": null,
+      "endMs": 1871,
+      "path": "/cases/C-121/edit",
+      "resultBytes": 488
+    },
+    {
+      "name": "browser_type",
+      "startMs": 1871,
+      "element": "Owner",
+      "endMs": 1881,
+      "path": null,
+      "resultBytes": 0
+    },
+    {
+      "name": "browser_snapshot",
+      "startMs": 1881,
+      "element": null,
+      "endMs": 1884,
+      "path": "/cases/C-121/edit",
+      "resultBytes": 498
+    },
+    {
+      "name": "browser_click",
+      "startMs": 1884,
+      "element": "Save case",
+      "endMs": 2442,
+      "path": "/cases/C-121/receipt",
+      "resultBytes": 90
+    },
+    {
+      "name": "browser_snapshot",
+      "startMs": 2442,
+      "element": null,
+      "endMs": 2464,
+      "path": "/cases/C-121/receipt",
+      "resultBytes": 308
+    },
+    {
+      "name": "browser_click",
+      "startMs": 2464,
+      "element": "Reopen C-121",
+      "endMs": 3018,
+      "path": "/cases/C-121",
+      "resultBytes": 80
+    },
+    {
+      "name": "browser_snapshot",
+      "startMs": 3018,
+      "element": null,
+      "endMs": 3041,
+      "path": "/cases/C-121",
+      "resultBytes": 478
+    }
+  ]
+}

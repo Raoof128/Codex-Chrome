@@ -1,0 +1,655 @@
+{
+  "protocolVersion": "0.1",
+  "validationScope": "artifact_consistency_only",
+  "cases": [
+    {
+      "id": "request-task-create",
+      "path": "positive/request-task-create.json",
+      "schema": "request.schema.json",
+      "expected": "valid"
+    },
+    {
+      "id": "request-observe",
+      "path": "positive/request-observe.json",
+      "schema": "request.schema.json",
+      "expected": "valid"
+    },
+    {
+      "id": "request-find",
+      "path": "positive/request-find.json",
+      "schema": "request.schema.json",
+      "expected": "valid"
+    },
+    {
+      "id": "request-operation-status",
+      "path": "positive/request-operation-status.json",
+      "schema": "request.schema.json",
+      "expected": "valid"
+    },
+    {
+      "id": "request-operation-resume",
+      "path": "positive/request-operation-resume.json",
+      "schema": "request.schema.json",
+      "expected": "valid"
+    },
+    {
+      "id": "request-handoff-request",
+      "path": "positive/request-handoff-request.json",
+      "schema": "request.schema.json",
+      "expected": "valid"
+    },
+    {
+      "id": "request-diagnostics",
+      "path": "positive/request-diagnostics.json",
+      "schema": "request.schema.json",
+      "expected": "valid"
+    },
+    {
+      "id": "request-actions-all-variants",
+      "path": "positive/request-actions-all-variants.json",
+      "schema": "request.schema.json",
+      "expected": "valid"
+    },
+    {
+      "id": "request-actions-no-grant-reference",
+      "path": "positive/request-actions-no-grant-reference.json",
+      "schema": "request.schema.json",
+      "expected": "valid"
+    },
+    {
+      "id": "request-eight-step-boundary",
+      "path": "positive/request-eight-step-boundary.json",
+      "schema": "request.schema.json",
+      "expected": "valid"
+    },
+    {
+      "id": "request-field-utf8-boundary",
+      "path": "positive/request-field-utf8-boundary.json",
+      "schema": "request.schema.json",
+      "expected": "valid"
+    },
+    {
+      "id": "observation-complete",
+      "path": "positive/observation-complete.json",
+      "schema": "observation.schema.json",
+      "expected": "valid"
+    },
+    {
+      "id": "observation-partial",
+      "path": "positive/observation-partial.json",
+      "schema": "observation.schema.json",
+      "expected": "valid"
+    },
+    {
+      "id": "capabilities-all-unverified",
+      "path": "positive/capabilities-all-unverified.json",
+      "schema": "capability.schema.json",
+      "expected": "valid"
+    },
+    {
+      "id": "result-task-created",
+      "path": "positive/result-task-created.json",
+      "schema": "result.schema.json",
+      "expected": "valid"
+    },
+    {
+      "id": "result-observation",
+      "path": "positive/result-observation.json",
+      "schema": "result.schema.json",
+      "expected": "valid"
+    },
+    {
+      "id": "result-find-unique",
+      "path": "positive/result-find-unique.json",
+      "schema": "result.schema.json",
+      "expected": "valid"
+    },
+    {
+      "id": "result-find-ambiguous",
+      "path": "positive/result-find-ambiguous.json",
+      "schema": "result.schema.json",
+      "expected": "valid"
+    },
+    {
+      "id": "result-find-not_found",
+      "path": "positive/result-find-not_found.json",
+      "schema": "result.schema.json",
+      "expected": "valid"
+    },
+    {
+      "id": "result-handoff-request-recorded",
+      "path": "positive/result-handoff-request-recorded.json",
+      "schema": "result.schema.json",
+      "expected": "valid"
+    },
+    {
+      "id": "result-diagnostics-unavailable",
+      "path": "positive/result-diagnostics-unavailable.json",
+      "schema": "result.schema.json",
+      "expected": "valid"
+    },
+    {
+      "id": "result-lifecycle-awaiting_approval",
+      "path": "positive/result-lifecycle-awaiting_approval.json",
+      "schema": "result.schema.json",
+      "expected": "valid"
+    },
+    {
+      "id": "result-lifecycle-ready",
+      "path": "positive/result-lifecycle-ready.json",
+      "schema": "result.schema.json",
+      "expected": "valid"
+    },
+    {
+      "id": "result-lifecycle-queued",
+      "path": "positive/result-lifecycle-queued.json",
+      "schema": "result.schema.json",
+      "expected": "valid"
+    },
+    {
+      "id": "result-lifecycle-running",
+      "path": "positive/result-lifecycle-running.json",
+      "schema": "result.schema.json",
+      "expected": "valid"
+    },
+    {
+      "id": "result-lifecycle-needs_replan",
+      "path": "positive/result-lifecycle-needs_replan.json",
+      "schema": "result.schema.json",
+      "expected": "valid"
+    },
+    {
+      "id": "result-lifecycle-completed",
+      "path": "positive/result-lifecycle-completed.json",
+      "schema": "result.schema.json",
+      "expected": "valid"
+    },
+    {
+      "id": "result-lifecycle-failed",
+      "path": "positive/result-lifecycle-failed.json",
+      "schema": "result.schema.json",
+      "expected": "valid"
+    },
+    {
+      "id": "result-lifecycle-outcome_unknown",
+      "path": "positive/result-lifecycle-outcome_unknown.json",
+      "schema": "result.schema.json",
+      "expected": "valid"
+    },
+    {
+      "id": "result-lifecycle-cancelled",
+      "path": "positive/result-lifecycle-cancelled.json",
+      "schema": "result.schema.json",
+      "expected": "valid"
+    },
+    {
+      "id": "result-lifecycle-rejected",
+      "path": "positive/result-lifecycle-rejected.json",
+      "schema": "result.schema.json",
+      "expected": "valid"
+    },
+    {
+      "id": "result-lifecycle-expired",
+      "path": "positive/result-lifecycle-expired.json",
+      "schema": "result.schema.json",
+      "expected": "valid"
+    },
+    {
+      "id": "result-lifecycle-reconciled_succeeded",
+      "path": "positive/result-lifecycle-reconciled_succeeded.json",
+      "schema": "result.schema.json",
+      "expected": "valid"
+    },
+    {
+      "id": "result-lifecycle-reconciled_failed",
+      "path": "positive/result-lifecycle-reconciled_failed.json",
+      "schema": "result.schema.json",
+      "expected": "valid"
+    },
+    {
+      "id": "result-lifecycle-user_resolved",
+      "path": "positive/result-lifecycle-user_resolved.json",
+      "schema": "result.schema.json",
+      "expected": "valid"
+    },
+    {
+      "id": "result-resume-ready",
+      "path": "positive/result-resume-ready.json",
+      "schema": "result.schema.json",
+      "expected": "valid"
+    },
+    {
+      "id": "reject-plain-postdispatch-unknown",
+      "path": "negative/reject-plain-postdispatch-unknown.json",
+      "schema": "result.schema.json",
+      "expected": "invalid",
+      "expectedRule": "schema"
+    },
+    {
+      "id": "result-error-queue-full",
+      "path": "positive/result-error-queue-full.json",
+      "schema": "result.schema.json",
+      "expected": "valid"
+    },
+    {
+      "id": "reject-client-principalId",
+      "path": "negative/reject-client-principalId.json",
+      "schema": "request.schema.json",
+      "expected": "invalid",
+      "expectedRule": "schema"
+    },
+    {
+      "id": "reject-client-role",
+      "path": "negative/reject-client-role.json",
+      "schema": "request.schema.json",
+      "expected": "invalid",
+      "expectedRule": "schema"
+    },
+    {
+      "id": "reject-client-approval",
+      "path": "negative/reject-client-approval.json",
+      "schema": "request.schema.json",
+      "expected": "invalid",
+      "expectedRule": "schema"
+    },
+    {
+      "id": "reject-client-risk",
+      "path": "negative/reject-client-risk.json",
+      "schema": "request.schema.json",
+      "expected": "invalid",
+      "expectedRule": "schema"
+    },
+    {
+      "id": "reject-action-eval",
+      "path": "negative/reject-action-eval.json",
+      "schema": "request.schema.json",
+      "expected": "invalid",
+      "expectedRule": "schema"
+    },
+    {
+      "id": "reject-action-selector",
+      "path": "negative/reject-action-selector.json",
+      "schema": "request.schema.json",
+      "expected": "invalid",
+      "expectedRule": "schema"
+    },
+    {
+      "id": "reject-action-raw-cdp",
+      "path": "negative/reject-action-raw-cdp.json",
+      "schema": "request.schema.json",
+      "expected": "invalid",
+      "expectedRule": "schema"
+    },
+    {
+      "id": "reject-action-file",
+      "path": "negative/reject-action-file.json",
+      "schema": "request.schema.json",
+      "expected": "invalid",
+      "expectedRule": "schema"
+    },
+    {
+      "id": "reject-action-coordinates",
+      "path": "negative/reject-action-coordinates.json",
+      "schema": "request.schema.json",
+      "expected": "invalid",
+      "expectedRule": "schema"
+    },
+    {
+      "id": "reject-action-image",
+      "path": "negative/reject-action-image.json",
+      "schema": "request.schema.json",
+      "expected": "invalid",
+      "expectedRule": "schema"
+    },
+    {
+      "id": "reject-missing-verification",
+      "path": "negative/reject-missing-verification.json",
+      "schema": "request.schema.json",
+      "expected": "invalid",
+      "expectedRule": "schema"
+    },
+    {
+      "id": "reject-recursive-predicate",
+      "path": "negative/reject-recursive-predicate.json",
+      "schema": "request.schema.json",
+      "expected": "invalid",
+      "expectedRule": "schema"
+    },
+    {
+      "id": "reject-nine-steps",
+      "path": "negative/reject-nine-steps.json",
+      "schema": "request.schema.json",
+      "expected": "invalid",
+      "expectedRule": "schema"
+    },
+    {
+      "id": "reject-duplicate-step-id",
+      "path": "negative/reject-duplicate-step-id.json",
+      "schema": "request.schema.json",
+      "expected": "invalid",
+      "expectedRule": "duplicate_step_id"
+    },
+    {
+      "id": "reject-non-http-url",
+      "path": "negative/reject-non-http-url.json",
+      "schema": "request.schema.json",
+      "expected": "invalid",
+      "expectedRule": "http_url"
+    },
+    {
+      "id": "reject-url-credentials",
+      "path": "negative/reject-url-credentials.json",
+      "schema": "request.schema.json",
+      "expected": "invalid",
+      "expectedRule": "http_url"
+    },
+    {
+      "id": "reject-origin-path",
+      "path": "negative/reject-origin-path.json",
+      "schema": "request.schema.json",
+      "expected": "invalid",
+      "expectedRule": "origin"
+    },
+    {
+      "id": "reject-origin-default-port",
+      "path": "negative/reject-origin-default-port.json",
+      "schema": "request.schema.json",
+      "expected": "invalid",
+      "expectedRule": "origin"
+    },
+    {
+      "id": "reject-origin-case",
+      "path": "negative/reject-origin-case.json",
+      "schema": "request.schema.json",
+      "expected": "invalid",
+      "expectedRule": "origin"
+    },
+    {
+      "id": "reject-field-utf8-overflow",
+      "path": "negative/reject-field-utf8-overflow.json",
+      "schema": "request.schema.json",
+      "expected": "invalid",
+      "expectedRule": "field_utf8_bytes"
+    },
+    {
+      "id": "reject-request-byte-overflow",
+      "path": "negative/reject-request-byte-overflow.json",
+      "schema": "request.schema.json",
+      "expected": "invalid",
+      "expectedRule": "request_bytes"
+    },
+    {
+      "id": "reject-json-depth",
+      "path": "negative/reject-json-depth.json",
+      "schema": "request.schema.json",
+      "expected": "invalid",
+      "expectedRule": "json_depth"
+    },
+    {
+      "id": "reject-wait-overflow",
+      "path": "negative/reject-wait-overflow.json",
+      "schema": "request.schema.json",
+      "expected": "invalid",
+      "expectedRule": "schema"
+    },
+    {
+      "id": "reject-batch-wait-overflow",
+      "path": "negative/reject-batch-wait-overflow.json",
+      "schema": "request.schema.json",
+      "expected": "invalid",
+      "expectedRule": "schema"
+    },
+    {
+      "id": "reject-resume-replacement",
+      "path": "negative/reject-resume-replacement.json",
+      "schema": "request.schema.json",
+      "expected": "invalid",
+      "expectedRule": "schema"
+    },
+    {
+      "id": "reject-protocol-version",
+      "path": "negative/reject-protocol-version.json",
+      "schema": "request.schema.json",
+      "expected": "invalid",
+      "expectedRule": "schema"
+    },
+    {
+      "id": "reject-duplicate-json-key",
+      "path": "negative/reject-duplicate-json-key.json",
+      "schema": "request.schema.json",
+      "expected": "invalid",
+      "expectedRule": "duplicate_json_key"
+    },
+    {
+      "id": "reject-malformed-utf8",
+      "path": "negative/reject-malformed-utf8.json",
+      "schema": "request.schema.json",
+      "expected": "invalid",
+      "expectedRule": "json_syntax"
+    },
+    {
+      "id": "reject-non-json-number",
+      "path": "negative/reject-non-json-number.json",
+      "schema": "request.schema.json",
+      "expected": "invalid",
+      "expectedRule": "json_syntax"
+    },
+    {
+      "id": "reject-qualified-without-evidence",
+      "path": "negative/reject-qualified-without-evidence.json",
+      "schema": "capability.schema.json",
+      "expected": "invalid",
+      "expectedRule": "schema"
+    },
+    {
+      "id": "reject-planning-qualification",
+      "path": "negative/reject-planning-qualification.json",
+      "schema": "capability.schema.json",
+      "expected": "invalid",
+      "expectedRule": "planning_capabilities_unverified"
+    },
+    {
+      "id": "reject-boolean-capability",
+      "path": "negative/reject-boolean-capability.json",
+      "schema": "capability.schema.json",
+      "expected": "invalid",
+      "expectedRule": "schema"
+    },
+    {
+      "id": "reject-duplicate-capability",
+      "path": "negative/reject-duplicate-capability.json",
+      "schema": "capability.schema.json",
+      "expected": "invalid",
+      "expectedRule": "duplicate_capability"
+    },
+    {
+      "id": "reject-cancelled-possible-effect",
+      "path": "negative/reject-cancelled-possible-effect.json",
+      "schema": "result.schema.json",
+      "expected": "invalid",
+      "expectedRule": "unresolved_effect_precedence"
+    },
+    {
+      "id": "reject-failed-possible-effect",
+      "path": "negative/reject-failed-possible-effect.json",
+      "schema": "result.schema.json",
+      "expected": "invalid",
+      "expectedRule": "unresolved_effect_precedence"
+    },
+    {
+      "id": "reject-completed-possible-effect",
+      "path": "negative/reject-completed-possible-effect.json",
+      "schema": "result.schema.json",
+      "expected": "invalid",
+      "expectedRule": "unresolved_effect_precedence"
+    },
+    {
+      "id": "reject-unverified-success",
+      "path": "negative/reject-unverified-success.json",
+      "schema": "result.schema.json",
+      "expected": "invalid",
+      "expectedRule": "success_requires_verification"
+    },
+    {
+      "id": "reject-verified-without-reference",
+      "path": "negative/reject-verified-without-reference.json",
+      "schema": "result.schema.json",
+      "expected": "invalid",
+      "expectedRule": "evidence_reference_required"
+    },
+    {
+      "id": "reject-unknown-without-possible-effect",
+      "path": "negative/reject-unknown-without-possible-effect.json",
+      "schema": "result.schema.json",
+      "expected": "invalid",
+      "expectedRule": "unknown_requires_possible_effect"
+    },
+    {
+      "id": "reject-user-claimed-success",
+      "path": "negative/reject-user-claimed-success.json",
+      "schema": "result.schema.json",
+      "expected": "invalid",
+      "expectedRule": "trusted_resolution_shape"
+    },
+    {
+      "id": "reject-reconciliation-without-reference",
+      "path": "negative/reject-reconciliation-without-reference.json",
+      "schema": "result.schema.json",
+      "expected": "invalid",
+      "expectedRule": "reconciliation_evidence"
+    },
+    {
+      "id": "reject-no-dispatch-observed-effect",
+      "path": "negative/reject-no-dispatch-observed-effect.json",
+      "schema": "result.schema.json",
+      "expected": "invalid",
+      "expectedRule": "execution_effect_consistency"
+    },
+    {
+      "id": "reject-reference-provenance",
+      "path": "negative/reject-reference-provenance.json",
+      "schema": "observation.schema.json",
+      "expected": "invalid",
+      "expectedRule": "reference_provenance"
+    },
+    {
+      "id": "reject-duplicate-target-reference",
+      "path": "negative/reject-duplicate-target-reference.json",
+      "schema": "observation.schema.json",
+      "expected": "invalid",
+      "expectedRule": "duplicate_target_ref"
+    },
+    {
+      "id": "reject-false-observation-completeness",
+      "path": "negative/reject-false-observation-completeness.json",
+      "schema": "observation.schema.json",
+      "expected": "invalid",
+      "expectedRule": "observation_completeness"
+    },
+    {
+      "id": "reject-observation-byte-overflow",
+      "path": "negative/reject-observation-byte-overflow.json",
+      "schema": "observation.schema.json",
+      "expected": "invalid",
+      "expectedRule": "observation_bytes"
+    },
+    {
+      "id": "reject-invalid-timestamp",
+      "path": "negative/reject-invalid-timestamp.json",
+      "schema": "observation.schema.json",
+      "expected": "invalid",
+      "expectedRule": "schema"
+    },
+    {
+      "id": "reject-generic-retry-boolean",
+      "path": "negative/reject-generic-retry-boolean.json",
+      "schema": "result.schema.json",
+      "expected": "invalid",
+      "expectedRule": "schema"
+    },
+    {
+      "id": "reject-unknown-auto-retry",
+      "path": "negative/reject-unknown-auto-retry.json",
+      "schema": "result.schema.json",
+      "expected": "invalid",
+      "expectedRule": "schema"
+    },
+    {
+      "id": "reject-find-cardinality",
+      "path": "negative/reject-find-cardinality.json",
+      "schema": "result.schema.json",
+      "expected": "invalid",
+      "expectedRule": "schema"
+    },
+    {
+      "id": "request-task-continuation",
+      "path": "positive/request-task-continuation.json",
+      "schema": "request.schema.json",
+      "expected": "valid"
+    },
+    {
+      "id": "result-continuation-fresh-task-unbound",
+      "path": "positive/result-continuation-fresh-task-unbound.json",
+      "schema": "result.schema.json",
+      "expected": "valid"
+    },
+    {
+      "id": "result-continuation-authorised-binding",
+      "path": "positive/result-continuation-authorised-binding.json",
+      "schema": "result.schema.json",
+      "expected": "valid"
+    },
+    {
+      "id": "reject-continuation-claimed-principal",
+      "path": "negative/reject-continuation-claimed-principal.json",
+      "schema": "request.schema.json",
+      "expected": "invalid",
+      "expectedRule": "schema"
+    },
+    {
+      "id": "reject-continuation-freshness-claim",
+      "path": "negative/reject-continuation-freshness-claim.json",
+      "schema": "result.schema.json",
+      "expected": "invalid",
+      "expectedRule": "schema"
+    },
+    {
+      "id": "result-error-broker-unavailable",
+      "path": "positive/result-error-broker-unavailable.json",
+      "schema": "result.schema.json",
+      "expected": "valid"
+    },
+    {
+      "id": "result-error-pre-admission-barrier",
+      "path": "positive/result-error-pre-admission-barrier.json",
+      "schema": "result.schema.json",
+      "expected": "valid"
+    },
+    {
+      "id": "result-actions-pending-approval",
+      "path": "positive/result-actions-pending-approval.json",
+      "schema": "result.schema.json",
+      "expected": "valid"
+    },
+    {
+      "id": "reject-pending-without-review-reference",
+      "path": "negative/reject-pending-without-review-reference.json",
+      "schema": "result.schema.json",
+      "expected": "invalid",
+      "expectedRule": "schema"
+    },
+    {
+      "id": "reject-pending-without-reason-code",
+      "path": "negative/reject-pending-without-reason-code.json",
+      "schema": "result.schema.json",
+      "expected": "invalid",
+      "expectedRule": "schema"
+    }
+  ],
+  "correlations": [
+    {
+      "requestFixtureId": "request-actions-all-variants",
+      "responseFixtureId": "result-actions-pending-approval"
+    }
+  ]
+}

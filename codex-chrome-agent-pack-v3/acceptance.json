@@ -1,0 +1,889 @@
+{
+  "schemaVersion": "1.0",
+  "planRevision": 3,
+  "status": "planned",
+  "boundary": "These are acceptance specifications. No browser runtime acceptance tests have been run. Offline contract validation is reported separately.",
+  "requirements": [
+    {
+      "id": "R01",
+      "title": "One broker owns the selected connection",
+      "normativeSummary": "Simultaneous CLI/app launch yields one broker generation and no competing driver.",
+      "acceptanceIds": [
+        "AC01"
+      ]
+    },
+    {
+      "id": "R02",
+      "title": "Use a qualified supported backend boundary",
+      "normativeSummary": "Exact versions, schemas, attachment, reconnect and both client surfaces are evidenced.",
+      "acceptanceIds": [
+        "AC02"
+      ]
+    },
+    {
+      "id": "R03",
+      "title": "Bound and validate every request",
+      "normativeSummary": "Byte/depth/queue limits and unknown fields fail before dispatch.",
+      "acceptanceIds": [
+        "AC03"
+      ]
+    },
+    {
+      "id": "R04",
+      "title": "Authenticate the logical principal",
+      "normativeSummary": "Forged identity/role and cross-client handles fail; valid continuity succeeds.",
+      "acceptanceIds": [
+        "AC04"
+      ]
+    },
+    {
+      "id": "R05",
+      "title": "Bind immutable semantic authority",
+      "normativeSummary": "Changed destination, recipe or effect parameters cannot reuse incompatible approval.",
+      "acceptanceIds": [
+        "AC05"
+      ]
+    },
+    {
+      "id": "R06",
+      "title": "Keep approval outside executor tools",
+      "normativeSummary": "Normal MCP/CLI methods cannot issue, expand or self-approve grants.",
+      "acceptanceIds": [
+        "AC06"
+      ]
+    },
+    {
+      "id": "R07",
+      "title": "Enforce a finite backend map",
+      "normativeSummary": "Unknown methods/parameters, arbitrary scripts and capability passthrough cannot reach the driver.",
+      "acceptanceIds": [
+        "AC07"
+      ]
+    },
+    {
+      "id": "R08",
+      "title": "Reject stale or ambiguous context",
+      "normativeSummary": "Navigation, rerender, frame loss and reconnect cannot silently retarget an operation.",
+      "acceptanceIds": [
+        "AC08"
+      ]
+    },
+    {
+      "id": "R09",
+      "title": "Fence ownership and scheduling",
+      "normativeSummary": "Old generations cannot execute; all calls obey one connection slot and bounded scheduling.",
+      "acceptanceIds": [
+        "AC09"
+      ]
+    },
+    {
+      "id": "R10",
+      "title": "Preserve existing browser state",
+      "normativeSummary": "Disconnect/crash/update/uninstall preserve unrelated tabs, data and settings.",
+      "acceptanceIds": [
+        "AC10"
+      ]
+    },
+    {
+      "id": "R11",
+      "title": "Separate execution, effect and evidence",
+      "normativeSummary": "Post-dispatch failures and wrong outcomes retain truthful independent states.",
+      "acceptanceIds": [
+        "AC11"
+      ]
+    },
+    {
+      "id": "R12",
+      "title": "Preserve global uncertainty barriers",
+      "normativeSummary": "New IDs/tasks/clients, restart and receipt pruning cannot bypass conflicting-effect protection.",
+      "acceptanceIds": [
+        "AC12"
+      ]
+    },
+    {
+      "id": "R13",
+      "title": "Keep Stop responsive and calls quiescent",
+      "normativeSummary": "Local revocation is independent; no new call overlaps an unresolved in-flight call.",
+      "acceptanceIds": [
+        "AC13"
+      ]
+    },
+    {
+      "id": "R14",
+      "title": "Require trusted resume and fresh context",
+      "normativeSummary": "Model resume cannot clear Stop; stale scope/page/account cannot continue.",
+      "acceptanceIds": [
+        "AC14"
+      ]
+    },
+    {
+      "id": "R15",
+      "title": "Enforce requested destinations honestly",
+      "normativeSummary": "Explicit destinations respect scope; redirected traffic tests distinguish detection from prevention.",
+      "acceptanceIds": [
+        "AC15"
+      ]
+    },
+    {
+      "id": "R16",
+      "title": "State identity evidence strength",
+      "normativeSummary": "Page labels are not universal authenticated-account proof; changed evidence pauses mutation.",
+      "acceptanceIds": [
+        "AC16"
+      ]
+    },
+    {
+      "id": "R17",
+      "title": "Account for all artifacts and disclosures",
+      "normativeSummary": "Canaries cover outputs, images if enabled, logs, temporary files and crashes.",
+      "acceptanceIds": [
+        "AC17"
+      ]
+    },
+    {
+      "id": "R18",
+      "title": "Bind future uploads to approved bytes",
+      "normativeSummary": "0.1 rejects file operations; any later support passes byte-binding and path-race cases.",
+      "acceptanceIds": [
+        "AC18"
+      ]
+    },
+    {
+      "id": "R19",
+      "title": "Render untrusted content inertly",
+      "normativeSummary": "Trusted controls/CLI cannot execute or spoof authority through displayed page text.",
+      "acceptanceIds": [
+        "AC19"
+      ]
+    },
+    {
+      "id": "R20",
+      "title": "Grade intended effects and UI paths",
+      "normativeSummary": "Positive, negative, path and evidence predicates are independently checked.",
+      "acceptanceIds": [
+        "AC20"
+      ]
+    },
+    {
+      "id": "R21",
+      "title": "Match claims to the support matrix",
+      "normativeSummary": "Qualified workflows, unsupported cases and failures have distinct accounting.",
+      "acceptanceIds": [
+        "AC21"
+      ]
+    },
+    {
+      "id": "R22",
+      "title": "Attribute performance to the right experiment",
+      "normativeSummary": "Replay, same-Codex harness and whole-product results remain separate.",
+      "acceptanceIds": [
+        "AC22"
+      ]
+    },
+    {
+      "id": "R23",
+      "title": "Keep failures and uncertainty visible",
+      "normativeSummary": "All-attempt denominators, retries, exclusions and intervals are auditable.",
+      "acceptanceIds": [
+        "AC23"
+      ]
+    },
+    {
+      "id": "R24",
+      "title": "Qualify human control and installation lifecycle",
+      "normativeSummary": "Keyboard use, user trial, update/rollback/uninstall and sleep/wake have evidence.",
+      "acceptanceIds": [
+        "AC24"
+      ]
+    },
+    {
+      "id": "R25",
+      "title": "Maintain one normative contract",
+      "normativeSummary": "Policy/wire/state/acceptance responsibilities are declared; contradictions block work.",
+      "acceptanceIds": [
+        "AC25"
+      ]
+    },
+    {
+      "id": "R26",
+      "title": "Separate schema from semantic/runtime validation",
+      "normativeSummary": "Structural fixtures pass/reject as expected; byte/URL/identity/state checks are explicit.",
+      "acceptanceIds": [
+        "AC26"
+      ]
+    },
+    {
+      "id": "R27",
+      "title": "Enforce legal operation transitions",
+      "normativeSummary": "Transition table and aggregation cannot erase unresolved effects or imply rollback.",
+      "acceptanceIds": [
+        "AC27"
+      ]
+    },
+    {
+      "id": "R28",
+      "title": "Use one capability vocabulary",
+      "normativeSummary": "Qualified entries need evidence/fingerprint; unverified entries cannot enable execution.",
+      "acceptanceIds": [
+        "AC28"
+      ]
+    },
+    {
+      "id": "R29",
+      "title": "Hold lifetime broker ownership",
+      "normativeSummary": "An unresponsive live owner prevents replacement; stale identities are checked safely.",
+      "acceptanceIds": [
+        "AC29"
+      ]
+    },
+    {
+      "id": "R30",
+      "title": "Distinguish artifact limit classes",
+      "normativeSummary": "Ingress, retention and enforced upstream writing have separate evidence; cleanup is not a quota.",
+      "acceptanceIds": [
+        "AC30"
+      ]
+    },
+    {
+      "id": "R31",
+      "title": "Order replay lookup before fresh dispatch checks",
+      "normativeSummary": "An authorised same-body repeat returns its receipt after navigation/grant expiry without dispatch.",
+      "acceptanceIds": [
+        "AC31"
+      ]
+    },
+    {
+      "id": "R32",
+      "title": "Keep identifiers and principal continuity distinct",
+      "normativeSummary": "Task, transport, principal, request, operation and observation meanings remain consistent.",
+      "acceptanceIds": [
+        "AC32"
+      ]
+    },
+    {
+      "id": "R33",
+      "title": "Freeze dispatch during updates",
+      "normativeSummary": "Queued mutations are cancelled as undispatched; active slots/barriers survive migration.",
+      "acceptanceIds": [
+        "AC33"
+      ]
+    },
+    {
+      "id": "R34",
+      "title": "Constrain novelty and competitor claims",
+      "normativeSummary": "Primary evidence and contrary examples are recorded; unknown is never called absent.",
+      "acceptanceIds": [
+        "AC34"
+      ]
+    },
+    {
+      "id": "R35",
+      "title": "Test the continuation policy against strong baselines",
+      "normativeSummary": "P0/P1/P2 with H0\u2013H7 include verification, capture cost and failures; kill criteria are applied.",
+      "acceptanceIds": [
+        "AC35"
+      ]
+    },
+    {
+      "id": "R36",
+      "title": "Deliver a validated agent handoff",
+      "normativeSummary": "Schemas, fixtures, DAG, traceability, sources and evidence labels agree; runtime stays unverified.",
+      "acceptanceIds": [
+        "AC36"
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "AC01",
+      "requirementIds": [
+        "R01"
+      ],
+      "status": "planned",
+      "expectedEvidence": "Simultaneous CLI/app launch yields one broker generation and no competing driver.",
+      "negativeOrBoundaryCases": [
+        "concurrent startup",
+        "hanging owner"
+      ],
+      "evidenceRefs": [],
+      "introducedAt": "G2",
+      "qualificationGate": "G2",
+      "phaseMeaning": "introducedAt is the first planning/implementation stage, not a claim that all later runtime obligations close there."
+    },
+    {
+      "id": "AC02",
+      "requirementIds": [
+        "R02"
+      ],
+      "status": "planned",
+      "expectedEvidence": "Exact versions, schemas, attachment, reconnect and both client surfaces are evidenced.",
+      "negativeOrBoundaryCases": [
+        "version mismatch",
+        "unsupported public method"
+      ],
+      "evidenceRefs": [],
+      "introducedAt": "G1",
+      "qualificationGate": "G1",
+      "phaseMeaning": "introducedAt is the first planning/implementation stage, not a claim that all later runtime obligations close there."
+    },
+    {
+      "id": "AC03",
+      "requirementIds": [
+        "R03"
+      ],
+      "status": "planned",
+      "expectedEvidence": "Byte/depth/queue limits and unknown fields fail before dispatch.",
+      "negativeOrBoundaryCases": [
+        "oversized UTF-8",
+        "deep JSON",
+        "queue flood"
+      ],
+      "evidenceRefs": [],
+      "introducedAt": "G2",
+      "qualificationGate": "G2",
+      "phaseMeaning": "introducedAt is the first planning/implementation stage, not a claim that all later runtime obligations close there."
+    },
+    {
+      "id": "AC04",
+      "requirementIds": [
+        "R04"
+      ],
+      "status": "planned",
+      "expectedEvidence": "Forged identity/role and cross-client handles fail; valid continuity succeeds.",
+      "negativeOrBoundaryCases": [
+        "forged role",
+        "foreign task"
+      ],
+      "evidenceRefs": [],
+      "introducedAt": "G2",
+      "qualificationGate": "G2",
+      "phaseMeaning": "introducedAt is the first planning/implementation stage, not a claim that all later runtime obligations close there."
+    },
+    {
+      "id": "AC05",
+      "requirementIds": [
+        "R05"
+      ],
+      "status": "planned",
+      "expectedEvidence": "Changed destination, recipe or effect parameters cannot reuse incompatible approval.",
+      "negativeOrBoundaryCases": [
+        "changed commit values",
+        "expired grant"
+      ],
+      "evidenceRefs": [],
+      "introducedAt": "G4",
+      "qualificationGate": "G4",
+      "phaseMeaning": "introducedAt is the first planning/implementation stage, not a claim that all later runtime obligations close there."
+    },
+    {
+      "id": "AC06",
+      "requirementIds": [
+        "R06"
+      ],
+      "status": "planned",
+      "expectedEvidence": "Normal MCP/CLI methods cannot issue, expand or self-approve grants.",
+      "negativeOrBoundaryCases": [
+        "approve flag injection",
+        "control method on executor"
+      ],
+      "evidenceRefs": [],
+      "introducedAt": "G4",
+      "qualificationGate": "G4",
+      "phaseMeaning": "introducedAt is the first planning/implementation stage, not a claim that all later runtime obligations close there."
+    },
+    {
+      "id": "AC07",
+      "requirementIds": [
+        "R07"
+      ],
+      "status": "planned",
+      "expectedEvidence": "Unknown methods/parameters, arbitrary scripts and capability passthrough cannot reach the driver.",
+      "negativeOrBoundaryCases": [
+        "new upstream tool",
+        "eval/CDP escape"
+      ],
+      "evidenceRefs": [],
+      "introducedAt": "G3",
+      "qualificationGate": "G3",
+      "phaseMeaning": "introducedAt is the first planning/implementation stage, not a claim that all later runtime obligations close there."
+    },
+    {
+      "id": "AC08",
+      "requirementIds": [
+        "R08"
+      ],
+      "status": "planned",
+      "expectedEvidence": "Navigation, rerender, frame loss and reconnect cannot silently retarget an operation.",
+      "negativeOrBoundaryCases": [
+        "duplicate labels",
+        "stale ref",
+        "wrong tab"
+      ],
+      "evidenceRefs": [],
+      "introducedAt": "G3",
+      "qualificationGate": "G3",
+      "phaseMeaning": "introducedAt is the first planning/implementation stage, not a claim that all later runtime obligations close there."
+    },
+    {
+      "id": "AC09",
+      "requirementIds": [
+        "R09"
+      ],
+      "status": "planned",
+      "expectedEvidence": "Old generations cannot execute; all calls obey one connection slot and bounded scheduling.",
+      "negativeOrBoundaryCases": [
+        "revoked queued request",
+        "select/action interleave"
+      ],
+      "evidenceRefs": [],
+      "introducedAt": "G2",
+      "qualificationGate": "G2",
+      "phaseMeaning": "introducedAt is the first planning/implementation stage, not a claim that all later runtime obligations close there."
+    },
+    {
+      "id": "AC10",
+      "requirementIds": [
+        "R10"
+      ],
+      "status": "planned",
+      "expectedEvidence": "Disconnect/crash/update/uninstall preserve unrelated tabs, data and settings.",
+      "negativeOrBoundaryCases": [
+        "browser-wide close",
+        "pre/post settings"
+      ],
+      "evidenceRefs": [],
+      "introducedAt": "G1",
+      "qualificationGate": "G7",
+      "phaseMeaning": "introducedAt is the first planning/implementation stage, not a claim that all later runtime obligations close there."
+    },
+    {
+      "id": "AC11",
+      "requirementIds": [
+        "R11"
+      ],
+      "status": "planned",
+      "expectedEvidence": "Post-dispatch failures and wrong outcomes retain truthful independent states.",
+      "negativeOrBoundaryCases": [
+        "effect occurred then error",
+        "wrong record saved"
+      ],
+      "evidenceRefs": [],
+      "introducedAt": "G3",
+      "qualificationGate": "G3",
+      "phaseMeaning": "introducedAt is the first planning/implementation stage, not a claim that all later runtime obligations close there."
+    },
+    {
+      "id": "AC12",
+      "requirementIds": [
+        "R12"
+      ],
+      "status": "planned",
+      "expectedEvidence": "New IDs/tasks/clients, restart and receipt pruning cannot bypass conflicting-effect protection.",
+      "negativeOrBoundaryCases": [
+        "second-client retry",
+        "pruning",
+        "storage-cap pressure"
+      ],
+      "evidenceRefs": [],
+      "introducedAt": "G5",
+      "qualificationGate": "G5",
+      "phaseMeaning": "introducedAt is the first planning/implementation stage, not a claim that all later runtime obligations close there."
+    },
+    {
+      "id": "AC13",
+      "requirementIds": [
+        "R13"
+      ],
+      "status": "planned",
+      "expectedEvidence": "Local revocation is independent; no new call overlaps an unresolved in-flight call.",
+      "negativeOrBoundaryCases": [
+        "renderer hang",
+        "late input",
+        "timeout slot"
+      ],
+      "evidenceRefs": [],
+      "introducedAt": "G4",
+      "qualificationGate": "G4",
+      "phaseMeaning": "introducedAt is the first planning/implementation stage, not a claim that all later runtime obligations close there."
+    },
+    {
+      "id": "AC14",
+      "requirementIds": [
+        "R14"
+      ],
+      "status": "planned",
+      "expectedEvidence": "Model resume cannot clear Stop; stale scope/page/account cannot continue.",
+      "negativeOrBoundaryCases": [
+        "helper reconnect",
+        "heartbeat after Stop",
+        "changed account"
+      ],
+      "evidenceRefs": [],
+      "introducedAt": "G4",
+      "qualificationGate": "G4",
+      "phaseMeaning": "introducedAt is the first planning/implementation stage, not a claim that all later runtime obligations close there."
+    },
+    {
+      "id": "AC15",
+      "requirementIds": [
+        "R15"
+      ],
+      "status": "planned",
+      "expectedEvidence": "Explicit destinations respect scope; redirected traffic tests distinguish detection from prevention.",
+      "negativeOrBoundaryCases": [
+        "encoded destination",
+        "approved URL redirects"
+      ],
+      "evidenceRefs": [],
+      "introducedAt": "G3",
+      "qualificationGate": "G3",
+      "phaseMeaning": "introducedAt is the first planning/implementation stage, not a claim that all later runtime obligations close there."
+    },
+    {
+      "id": "AC16",
+      "requirementIds": [
+        "R16"
+      ],
+      "status": "planned",
+      "expectedEvidence": "Page labels are not universal authenticated-account proof; changed evidence pauses mutation.",
+      "negativeOrBoundaryCases": [
+        "spoofed account label",
+        "cross-tab identity change"
+      ],
+      "evidenceRefs": [],
+      "introducedAt": "G3",
+      "qualificationGate": "G3",
+      "phaseMeaning": "introducedAt is the first planning/implementation stage, not a claim that all later runtime obligations close there."
+    },
+    {
+      "id": "AC17",
+      "requirementIds": [
+        "R17"
+      ],
+      "status": "planned",
+      "expectedEvidence": "Canaries cover outputs, images if enabled, logs, temporary files and crashes.",
+      "negativeOrBoundaryCases": [
+        "stderr secret",
+        "upstream artifact path"
+      ],
+      "evidenceRefs": [],
+      "introducedAt": "G4",
+      "qualificationGate": "G4",
+      "phaseMeaning": "introducedAt is the first planning/implementation stage, not a claim that all later runtime obligations close there."
+    },
+    {
+      "id": "AC18",
+      "requirementIds": [
+        "R18"
+      ],
+      "status": "planned",
+      "expectedEvidence": "0.1 rejects file operations; any later support passes byte-binding and path-race cases.",
+      "negativeOrBoundaryCases": [
+        "unsupported upload",
+        "symlink swap",
+        "content replacement"
+      ],
+      "evidenceRefs": [],
+      "introducedAt": "G4",
+      "qualificationGate": "G4",
+      "phaseMeaning": "introducedAt is the first planning/implementation stage, not a claim that all later runtime obligations close there.",
+      "applicability": "Protocol0.1 must reject unsupported file operations; byte-binding tests apply only before a later upload capability is enabled."
+    },
+    {
+      "id": "AC19",
+      "requirementIds": [
+        "R19"
+      ],
+      "status": "planned",
+      "expectedEvidence": "Trusted controls/CLI cannot execute or spoof authority through displayed page text.",
+      "negativeOrBoundaryCases": [
+        "HTML",
+        "ANSI",
+        "bidi/fake controls"
+      ],
+      "evidenceRefs": [],
+      "introducedAt": "G4",
+      "qualificationGate": "G4",
+      "phaseMeaning": "introducedAt is the first planning/implementation stage, not a claim that all later runtime obligations close there."
+    },
+    {
+      "id": "AC20",
+      "requirementIds": [
+        "R20"
+      ],
+      "status": "planned",
+      "expectedEvidence": "Positive, negative, path and evidence predicates are independently checked.",
+      "negativeOrBoundaryCases": [
+        "wrong record",
+        "extra effect",
+        "UI bypass"
+      ],
+      "evidenceRefs": [],
+      "introducedAt": "G0",
+      "qualificationGate": "G3",
+      "phaseMeaning": "introducedAt is the first planning/implementation stage, not a claim that all later runtime obligations close there."
+    },
+    {
+      "id": "AC21",
+      "requirementIds": [
+        "R21"
+      ],
+      "status": "planned",
+      "expectedEvidence": "Qualified workflows, unsupported cases and failures have distinct accounting.",
+      "negativeOrBoundaryCases": [
+        "unverified capability",
+        "unexpected unsupported"
+      ],
+      "evidenceRefs": [],
+      "introducedAt": "G1",
+      "qualificationGate": "G3",
+      "phaseMeaning": "introducedAt is the first planning/implementation stage, not a claim that all later runtime obligations close there."
+    },
+    {
+      "id": "AC22",
+      "requirementIds": [
+        "R22"
+      ],
+      "status": "planned",
+      "expectedEvidence": "Replay, same-Codex harness and whole-product results remain separate.",
+      "negativeOrBoundaryCases": [
+        "different model",
+        "hidden timing"
+      ],
+      "evidenceRefs": [],
+      "introducedAt": "G0",
+      "qualificationGate": "G6",
+      "phaseMeaning": "introducedAt is the first planning/implementation stage, not a claim that all later runtime obligations close there."
+    },
+    {
+      "id": "AC23",
+      "requirementIds": [
+        "R23"
+      ],
+      "status": "planned",
+      "expectedEvidence": "All-attempt denominators, retries, exclusions and intervals are auditable.",
+      "negativeOrBoundaryCases": [
+        "fast failure",
+        "flaky retry",
+        "insufficient p95 coverage"
+      ],
+      "evidenceRefs": [],
+      "introducedAt": "G0",
+      "qualificationGate": "G6",
+      "phaseMeaning": "introducedAt is the first planning/implementation stage, not a claim that all later runtime obligations close there."
+    },
+    {
+      "id": "AC24",
+      "requirementIds": [
+        "R24"
+      ],
+      "status": "planned",
+      "expectedEvidence": "Keyboard use, user trial, update/rollback/uninstall and sleep/wake have evidence.",
+      "negativeOrBoundaryCases": [
+        "helper crash",
+        "sleep/wake",
+        "rollback"
+      ],
+      "evidenceRefs": [],
+      "introducedAt": "G7",
+      "qualificationGate": "G7",
+      "phaseMeaning": "introducedAt is the first planning/implementation stage, not a claim that all later runtime obligations close there."
+    },
+    {
+      "id": "AC25",
+      "requirementIds": [
+        "R25"
+      ],
+      "status": "planned",
+      "expectedEvidence": "Policy/wire/state/acceptance responsibilities are declared; contradictions block work.",
+      "negativeOrBoundaryCases": [
+        "conflicting enum",
+        "conflicting limit"
+      ],
+      "evidenceRefs": [],
+      "introducedAt": "G2",
+      "qualificationGate": "G2",
+      "phaseMeaning": "introducedAt is the first planning/implementation stage, not a claim that all later runtime obligations close there."
+    },
+    {
+      "id": "AC26",
+      "requirementIds": [
+        "R26"
+      ],
+      "status": "planned",
+      "expectedEvidence": "Structural fixtures pass/reject as expected; byte/URL/identity/state checks are explicit.",
+      "negativeOrBoundaryCases": [
+        "multibyte overflow",
+        "duplicate step IDs",
+        "format validation"
+      ],
+      "evidenceRefs": [],
+      "introducedAt": "G2",
+      "qualificationGate": "G2",
+      "phaseMeaning": "introducedAt is the first planning/implementation stage, not a claim that all later runtime obligations close there."
+    },
+    {
+      "id": "AC27",
+      "requirementIds": [
+        "R27"
+      ],
+      "status": "planned",
+      "expectedEvidence": "Transition table and aggregation cannot erase unresolved effects or imply rollback.",
+      "negativeOrBoundaryCases": [
+        "unknown to cancelled",
+        "invalid completion"
+      ],
+      "evidenceRefs": [],
+      "introducedAt": "G2",
+      "qualificationGate": "G2",
+      "phaseMeaning": "introducedAt is the first planning/implementation stage, not a claim that all later runtime obligations close there."
+    },
+    {
+      "id": "AC28",
+      "requirementIds": [
+        "R28"
+      ],
+      "status": "planned",
+      "expectedEvidence": "Qualified entries need evidence/fingerprint; unverified entries cannot enable execution.",
+      "negativeOrBoundaryCases": [
+        "missing evidence",
+        "boolean capability"
+      ],
+      "evidenceRefs": [],
+      "introducedAt": "G1",
+      "qualificationGate": "G2",
+      "phaseMeaning": "introducedAt is the first planning/implementation stage, not a claim that all later runtime obligations close there."
+    },
+    {
+      "id": "AC29",
+      "requirementIds": [
+        "R29"
+      ],
+      "status": "planned",
+      "expectedEvidence": "An unresponsive live owner prevents replacement; stale identities are checked safely.",
+      "negativeOrBoundaryCases": [
+        "PID reuse",
+        "held lock/no response"
+      ],
+      "evidenceRefs": [],
+      "introducedAt": "G2",
+      "qualificationGate": "G2",
+      "phaseMeaning": "introducedAt is the first planning/implementation stage, not a claim that all later runtime obligations close there."
+    },
+    {
+      "id": "AC30",
+      "requirementIds": [
+        "R30"
+      ],
+      "status": "planned",
+      "expectedEvidence": "Ingress, retention and enforced upstream writing have separate evidence; cleanup is not a quota.",
+      "negativeOrBoundaryCases": [
+        "write-before-return",
+        "watcher overshoot"
+      ],
+      "evidenceRefs": [],
+      "introducedAt": "G1",
+      "qualificationGate": "G1",
+      "phaseMeaning": "introducedAt is the first planning/implementation stage, not a claim that all later runtime obligations close there."
+    },
+    {
+      "id": "AC31",
+      "requirementIds": [
+        "R31"
+      ],
+      "status": "planned",
+      "expectedEvidence": "An authorised same-body repeat returns its receipt after navigation/grant expiry without dispatch.",
+      "negativeOrBoundaryCases": [
+        "expired execution grant/replay",
+        "ID body conflict"
+      ],
+      "evidenceRefs": [],
+      "introducedAt": "G2",
+      "qualificationGate": "G2",
+      "phaseMeaning": "introducedAt is the first planning/implementation stage, not a claim that all later runtime obligations close there."
+    },
+    {
+      "id": "AC32",
+      "requirementIds": [
+        "R32"
+      ],
+      "status": "planned",
+      "expectedEvidence": "Task, transport, principal, request, operation and observation meanings remain consistent.",
+      "negativeOrBoundaryCases": [
+        "short-lived CLI reconnect",
+        "observation counter misused as document proof"
+      ],
+      "evidenceRefs": [],
+      "introducedAt": "G2",
+      "qualificationGate": "G2",
+      "phaseMeaning": "introducedAt is the first planning/implementation stage, not a claim that all later runtime obligations close there."
+    },
+    {
+      "id": "AC33",
+      "requirementIds": [
+        "R33"
+      ],
+      "status": "planned",
+      "expectedEvidence": "Queued mutations are cancelled as undispatched; active slots/barriers survive migration.",
+      "negativeOrBoundaryCases": [
+        "update with queued mutation",
+        "incompatible downgrade"
+      ],
+      "evidenceRefs": [],
+      "introducedAt": "G5",
+      "qualificationGate": "G5",
+      "phaseMeaning": "introducedAt is the first planning/implementation stage, not a claim that all later runtime obligations close there."
+    },
+    {
+      "id": "AC34",
+      "requirementIds": [
+        "R34"
+      ],
+      "status": "planned",
+      "expectedEvidence": "Primary evidence and contrary examples are recorded; unknown is never called absent.",
+      "negativeOrBoundaryCases": [
+        "unreviewed feature absence",
+        "unsupported speed claim"
+      ],
+      "evidenceRefs": [],
+      "introducedAt": "G0",
+      "qualificationGate": "G0",
+      "phaseMeaning": "introducedAt is the first planning/implementation stage, not a claim that all later runtime obligations close there."
+    },
+    {
+      "id": "AC35",
+      "requirementIds": [
+        "R35"
+      ],
+      "status": "planned",
+      "expectedEvidence": "P0/P1/P2 with H0\u2013H7 include verification, capture cost and failures; kill criteria are applied.",
+      "negativeOrBoundaryCases": [
+        "irrelevant/relevant change",
+        "lost commit response",
+        "no net benefit"
+      ],
+      "evidenceRefs": [],
+      "introducedAt": "G6",
+      "qualificationGate": "G6",
+      "phaseMeaning": "introducedAt is the first planning/implementation stage, not a claim that all later runtime obligations close there."
+    },
+    {
+      "id": "AC36",
+      "requirementIds": [
+        "R36"
+      ],
+      "status": "planned",
+      "expectedEvidence": "Schemas, fixtures, DAG, traceability, sources and evidence labels agree; runtime stays unverified.",
+      "negativeOrBoundaryCases": [
+        "missing file",
+        "cyclic task",
+        "fake runtime pass"
+      ],
+      "evidenceRefs": [],
+      "introducedAt": "G0",
+      "qualificationGate": "G2",
+      "phaseMeaning": "introducedAt is the first planning/implementation stage, not a claim that all later runtime obligations close there.",
+      "artifactValidationBoundary": "Offline artifacts may validate now; runtime acceptance remains planned."
+    }
+  ]
+}

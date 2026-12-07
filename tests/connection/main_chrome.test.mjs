@@ -1,0 +1,143 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { createHash, createPublicKey } from 'node:crypto';
+import { createServer } from 'node:https';
+import { lstat, mkdtemp, readFile, readlink, rm, symlink, unlink } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { setTimeout as wait } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { chromium } from '../../spikes/connection/node_modules/playwright-core/index.mjs';
+import { mainChromeLauncher, readMainBinding } from '../../spikes/connection/main_chrome.mjs';
+
+function simulated({ binding = null, outcome = 'unconfirmed', next = binding } = {}) {
+  const launches = [], inspections = [], userDataDirectory = '/controlled/fixture-directory';
+  const bindings = [binding, next];
+  const open = mainChromeLauncher({
+    platform: 'darwin', directory: () => userDataDirectory,
+    binding: async directory => { assert.equal(directory, userDataDirectory); return bindings.shift(); },
+    appKit: async (mode, value) => { inspections.push([mode, value]); return outcome; },
+    launch: async (...args) => { launches.push(args); },
+  });
+  return { open, launches, inspections, userDataDirectory };
+}
+
+const bound = { identity: 'test-owned-lock' };
+
+test('focus requires matching singleton before and after positive AppKit focus', async () => {
+  const main = simulated({ binding: bound, outcome: 'focused' });
+  assert.deepEqual(await main.open(), { browser: 'main', action: 'focused' });
+  assert.deepEqual(main.inspections, [['focus', bound]]);
+  assert.deepEqual(main.launches, []);
+  for (const fixture of [simulated({ binding: bound, outcome: 'unconfirmed' }),
+    simulated({ binding: bound, outcome: 'focused', next: { identity: 'changed' } })]) {
+    await assert.rejects(fixture.open(), /Could not identify/);
+    assert.deepEqual(fixture.launches, []);
+  }
+});
+
+test('cold, existing no-window and URL requests use only the designated default directory', async () => {
+  const cold = simulated();
+  assert.deepEqual(await cold.open(), { browser: 'main', action: 'launch_requested' });
+  assert.deepEqual(cold.launches, [[cold.userDataDirectory, undefined, false]]);
+  const emptyWindow = simulated({ binding: bound, outcome: 'no_window' });
+  assert.deepEqual(await emptyWindow.open(), { browser: 'main', action: 'window_requested' });
+  assert.deepEqual(emptyWindow.launches, [[emptyWindow.userDataDirectory, undefined, true]]);
+  const url = 'https://example.com/path?q=public';
+  for (const fixture of [simulated(), simulated({ binding: bound, outcome: 'matched' })]) {
+    assert.deepEqual(await fixture.open({ url }), { browser: 'main', action: 'url_requested' });
+    assert.deepEqual(fixture.launches, [[fixture.userDataDirectory, url, false]]);
+  }
+});
+
+test('rejects invalid URL, unknown args and unsafe host selection before process actions', async () => {
+  const main = simulated({ binding: bound, outcome: 'matched' });
+  for (const args of [{ url: 'https://u:p@example.com' }, { url: 'http://example.com' }, { url: 'https://localhost/' },
+    { url: 'https://127.0.0.1/' }, { url: 'file:///tmp/foo' }, { url: 'https://example.com/' + 'a'.repeat(2049) },
+    { url: '--user-data-dir=/tmp' }, { pid: 42 }, { profile: 'Default' }, { url: undefined }, null, []]) {
+    await assert.rejects(main.open(args));
+  }
+  assert.deepEqual(main.inspections, []);
+  assert.deepEqual(main.launches, []);
+});
+
+const mac = { skip: process.platform !== 'darwin' };
+
+test('two real disposable Chrome instances have distinct singleton socket owners and AppKit identities', mac, async t => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'companion-main-test-'));
+  const first = path.join(directory, 'first'), second = path.join(directory, 'second');
+  const contexts = [];
+  t.after(async () => {
+    await Promise.allSettled(contexts.map(context => context.close()));
+    await rm(directory, { recursive: true, force: true });
+  });
+  const run = promisify(execFile);
+  const keyFile = path.join(directory, 'fixture.key');
+  const certFile = path.join(directory, 'fixture.crt');
+  await run('/usr/bin/openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
+    '-subj', '/CN=example.com', '-keyout', keyFile, '-out', certFile], { timeout: 4000 });
+  const key = await readFile(keyFile);
+  const publicKey = createPublicKey(key).export({ type: 'spki', format: 'der' });
+  const fixturePin = createHash('sha256').update(publicKey).digest('base64');
+  const requested = 'https://example.com/companion-main-delivery-fixture';
+  let deliveries = 0;
+  const fixture = createServer({ key, cert: await readFile(certFile) }, (req, res) => {
+    if (req.headers.host === 'example.com' && req.url === new URL(requested).pathname) {
+      deliveries++;
+      res.writeHead(200, { 'Content-Type': 'text/html' });
+      res.end('<title>Delivered to disposable Chrome</title><p>Request received</p>');
+    } else { res.writeHead(404); res.end(); }
+  });
+  await new Promise(resolve => fixture.listen(0, '127.0.0.1', resolve));
+  t.after(() => { fixture.closeAllConnections(); return new Promise(resolve => fixture.close(resolve)); });
+  const options = { channel: 'chrome', headless: false, chromiumSandbox: true,
+    args: ['--disable-background-networking', '--disable-component-update', '--disable-sync', '--disable-extensions',
+      '--no-proxy-server', `--ignore-certificate-errors-spki-list=${fixturePin}`,
+      `--host-resolver-rules=MAP example.com:443 127.0.0.1:${fixture.address().port}, MAP * ~NOTFOUND`] };
+  for (const dir of [first, second]) contexts.push(await chromium.launchPersistentContext(dir, options));
+  const a = await readMainBinding(first), b = await readMainBinding(second);
+  assert.notEqual(a.pid, b.pid);
+  const bundle = '/Applications/Google Chrome.app';
+  const chrome = path.join(bundle, 'Contents/MacOS/Google Chrome');
+  const script = fileURLToPath(new URL('../../spikes/connection/main_chrome_focus.js', import.meta.url));
+  async function check(mode, pid, expected, selectedBundle = bundle) {
+    const result = await run('/usr/bin/osascript', ['-l', 'JavaScript', script, mode, String(pid), expected.lock,
+      expected.target, expected.inode, selectedBundle, chrome], { timeout: 4500 });
+    return result.stdout.trim();
+  }
+  assert.equal(await check('inspect', a.pid, a), 'matched');
+  assert.equal(await check('inspect', b.pid, a), 'unconfirmed');
+  assert.equal(await check('inspect', a.pid, a, '/Applications/Other.app'), 'unconfirmed');
+  assert.equal(await check('focus', a.pid, a), 'focused');
+  // Run the real installed binary with the explicit first test directory. Its
+  // production singleton handoff must reach the intended browser when the same
+  // executable owns two other possible application identities.
+  const otherPages = contexts[1].pages().map(page => page.url());
+  const openFirst = mainChromeLauncher({ directory: () => first });
+  const receipt = await openFirst({ url: requested });
+  assert.deepEqual(receipt, { browser: 'main', action: 'url_requested' });
+  const deadline = Date.now() + 8000;
+  let destination;
+  while (!destination && Date.now() < deadline) {
+    destination = contexts[0].pages().find(page => page.url() === requested);
+    if (!destination) await wait(40);
+  }
+  assert.ok(destination);
+  await destination.waitForLoadState('domcontentloaded', { timeout: 3000 });
+  assert.equal(await destination.title(), 'Delivered to disposable Chrome');
+  assert.equal(deliveries, 1);
+  assert.deepEqual(contexts[1].pages().map(page => page.url()), otherPages);
+  // Copy only the target strings into an isolated third directory. Its lock
+  // names process A but its socket belongs exclusively to process B.
+  const fake = await mkdtemp(path.join(directory, 'mismatched-'));
+  await symlink(a.target, path.join(fake, 'SingletonLock'));
+  await symlink(await readlink(path.join(second, 'SingletonSocket')), path.join(fake, 'SingletonSocket'));
+  await assert.rejects(readMainBinding(fake));
+  assert.ok((await lstat(path.join(fake, 'SingletonLock'))).isSymbolicLink());
+  await unlink(path.join(fake, 'SingletonLock'));
+  await symlink('other-host-42', path.join(fake, 'SingletonLock'));
+  await assert.rejects(readMainBinding(fake));
+  assert.equal(await readMainBinding(path.join(directory, 'absent')), null);
+});
