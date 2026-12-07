@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import time
@@ -203,10 +204,59 @@ def main_chrome_check() -> dict:
     }
 
 
+def shared_tab_check() -> dict:
+    exit_code, events = model_events(
+        "I have an Amazon product page already signed in on my main Chrome. "
+        "Help me share just that tab with this chat. Give me the pairing code as your "
+        "answer to this message. I will enter it after you reply. Leave the page untouched."
+    )
+    items = [e["item"] for e in events if e.get("type") == "item.completed"]
+    calls = [i for i in items if i.get("type") == "mcp_tool_call"]
+    if (
+        exit_code
+        or not any(e.get("type") == "turn.completed" for e in events)
+        or not calls
+        or any(
+            i.get("server") != "shared_chrome_tab"
+            or i.get("tool") not in ("tab_status", "tab_share")
+            or i.get("error")
+            for i in calls
+        )
+    ):
+        raise ValueError("The model did not stay within selected-tab pairing")
+    codes = set()
+    for item in calls:
+        result = item.get("result") or {}
+        if result.get("is_error") or result.get("isError"):
+            raise ValueError("Shared-tab registration did not complete the tool call")
+        data = json.loads(result["content"][0]["text"])
+        if item["tool"] == "tab_share" and data.get("state") == "waiting":
+            codes.add(data.get("code"))
+    message = " ".join(
+        i.get("text", "") for i in items if i.get("type") == "agent_message"
+    )
+    if len(codes) != 1 or not any(
+        isinstance(c, str) and re.fullmatch(r"[0-9]{8}", c) and c in message
+        for c in codes
+    ):
+        raise ValueError("The model did not report the actual pairing code")
+    return {
+        "modelTurnsCompleted": 1,
+        "tools": [i["tool"] for i in calls],
+        "pairingCodeMatched": True,
+        "pageActions": 0,
+    }
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--main", action="store_true", help="bring the actual main Chrome forward"
     )
+    mode.add_argument(
+        "--share", action="store_true", help="check real Codex selected-tab pairing"
+    )
     args = parser.parse_args()
-    print(json.dumps(main_chrome_check() if args.main else run(), indent=2))
+    check = shared_tab_check if args.share else main_chrome_check if args.main else run
+    print(json.dumps(check(), indent=2))

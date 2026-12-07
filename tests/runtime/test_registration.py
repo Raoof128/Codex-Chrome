@@ -50,7 +50,8 @@ class RegistrationTests(unittest.TestCase):
                 )
             )
             registered = registration.project_config(root, state)
-            for legacy in (old, seven):
+            eight = registration.project_config(root, state, include_shared=False)
+            for legacy in (old, seven, eight):
                 config.write_text(legacy)
                 with config.open() as old_handle:
                     registration.register(root, state)
@@ -60,7 +61,9 @@ class RegistrationTests(unittest.TestCase):
             inode = config.stat().st_ino
             registration.register(root, state)
             self.assertEqual(config.stat().st_ino, inode)
-            for modified in [text + "# custom\n" for text in (old, seven, registered)]:
+            for modified in [
+                text + "# custom\n" for text in (old, seven, eight, registered)
+            ]:
                 config.write_text(modified)
                 for remove in [True, False]:
                     with self.assertRaises(ValueError):
@@ -70,7 +73,7 @@ class RegistrationTests(unittest.TestCase):
             registration.register(root, state, remove=True)
             self.assertEqual(list(directory.iterdir()), [separate])
 
-    def test_project_and_scoped_cli_match_and_limit_approval_to_eight_tools(self):
+    def test_project_and_scoped_cli_match_and_limit_standing_approvals(self):
         root = Path('/tmp/a "quoted" workspace/🪐')
         state = root / "test state"
         project = tomllib.loads(registration.project_config(root, state))
@@ -79,7 +82,24 @@ class RegistrationTests(unittest.TestCase):
         self.assertEqual(tomllib.loads("\n".join(flags[1::2])), project)
         self.assertEqual(set(project), {"mcp_servers"})
         servers = project["mcp_servers"]
-        self.assertEqual(set(servers), {"codex_browser", "chrome_companion"})
+        self.assertEqual(
+            set(servers), {"codex_browser", "chrome_companion", "shared_chrome_tab"}
+        )
+        shared = servers["shared_chrome_tab"]
+        self.assertEqual(shared["args"], ["shared-tab-mcp"])
+        self.assertEqual(shared["tool_timeout_sec"], 120)
+        self.assertEqual(set(shared["tools"]), set(shared["enabled_tools"]))
+        self.assertEqual(
+            set(shared["enabled_tools"]),
+            {
+                "tab_share",
+                "tab_status",
+                "tab_stop",
+                "tab_read",
+                "tab_click",
+                "tab_fill",
+            },
+        )
         self.assertNotIn("tools", servers["chrome_companion"])
         browser = servers["codex_browser"]
         expected = {

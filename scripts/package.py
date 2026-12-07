@@ -8,7 +8,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PACK = ROOT / "codex-chrome-agent-pack-v3"
-ARTIFACT = ROOT / "dist" / "codex-chrome-companion-0.3.0.zip"
+ARTIFACT = ROOT / "dist" / "codex-chrome-companion-0.4.0.zip"
 
 
 def sources():
@@ -17,6 +17,13 @@ def sources():
         for name in ("README.md", "AGENTS.md", "Makefile", "companion", ".gitignore")
     )
     yield ROOT / "script/build_and_run.sh"
+    yield from (
+        path
+        for path in (ROOT / "extension/shared-tab").iterdir()
+        if path.is_file()
+        and not path.name.startswith(".")
+        and path.suffix in {".json", ".mjs", ".js", ".html", ".css", ".png"}
+    )
     yield ROOT / ".codex/environments/environment.toml"
     yield ROOT / "native/Package.swift"
     yield from (ROOT / "native/Sources").rglob("*.swift")
@@ -70,9 +77,7 @@ def main():
                 )
                 entry.create_system = 3
                 entry.external_attr = (
-                    0o100755
-                    if name in {"companion", "script/build_and_run.sh"}
-                    else 0o100644
+                    0o100755 if name in {"companion", "script/build_and_run.sh"} else 0o100644
                 ) << 16
                 archive.writestr(
                     entry, path.read_bytes(), zipfile.ZIP_DEFLATED, compresslevel=9

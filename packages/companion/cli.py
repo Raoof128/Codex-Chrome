@@ -117,7 +117,7 @@ def main(argv=None) -> int:
     )
     host = commands.add_parser(
         "codex",
-        help="launch Codex CLI with both MCP servers scoped to one invocation",
+        help="launch Codex CLI with the project's MCP servers for one invocation",
         # All remaining flags belong to the Codex executable. NUL cannot occur in argv.
         add_help=False,
         prefix_chars="\0",
@@ -129,6 +129,21 @@ def main(argv=None) -> int:
     commands.add_parser(
         "browser-mcp",
         help="serve isolated browsing and the main Chrome launcher on stdio",
+    )
+    commands.add_parser(
+        "shared-tab-mcp", help="serve explicitly shared Chrome tabs on stdio"
+    )
+    share_setup = commands.add_parser(
+        "shared-tab-setup", help="install the local Chrome native messaging host"
+    )
+    share_options = share_setup.add_mutually_exclusive_group()
+    share_options.add_argument(
+        "--remove", action="store_true", help="unregister this checkout's native host"
+    )
+    share_options.add_argument(
+        "--open",
+        action="store_true",
+        help="open Chrome's extensions page and reveal the folder in Finder",
     )
     stdio = commands.add_parser("mcp", help="serve the nine executor tools on stdio")
     stdio.add_argument("--client", choices=(*CLIENTS, "auto"), default="terminal")
@@ -155,6 +170,44 @@ def main(argv=None) -> int:
             os.execv(host, [str(host), *scoped_flags(ROOT, state), *tail])
         elif args.command == "browser-mcp":
             launch_browser(ROOT)
+        elif args.command == "shared-tab-mcp":
+            launch_browser(ROOT, shared_tab=True)
+        elif args.command == "shared-tab-setup":
+            from .shared_tab_setup import configure, extension_path
+
+            directory = (
+                Path.home()
+                / "Library/Application Support/Google/Chrome/NativeMessagingHosts"
+            )
+            try:
+                configure(ROOT, directory, remove=args.remove)
+            except (OSError, ValueError) as exc:
+                print(f"Chrome host setup failed: {exc}", file=sys.stderr)
+                return 1
+            if args.remove:
+                print("Local Chrome host entry removed.")
+            else:
+                folder = extension_path(directory)
+                print(
+                    "Local Chrome host ready. In chrome://extensions enable Developer mode,"
+                )
+                print(
+                    f"choose Load unpacked, and select {folder}."
+                )
+                if args.open:
+                    subprocess.run(
+                        [
+                            "/usr/bin/open",
+                            "-a",
+                            "Google Chrome",
+                            "chrome://extensions/",
+                        ],
+                        check=True,
+                    )
+                    subprocess.run(
+                        ["/usr/bin/open", "-R", str(folder)],
+                        check=True,
+                    )
         elif args.command == "broker":
             return broker.main(
                 [

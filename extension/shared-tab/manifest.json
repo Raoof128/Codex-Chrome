@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "Codex Shared Tab",
+  "description": "Share one selected Chrome tab with a local Codex chat. Review actions and stop sharing from the toolbar.",
+  "version": "0.4.0",
+  "minimum_chrome_version": "127",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA8T/jS52CrfmjWrh3uT9xd1v89p7ktiVMlPzIstYJSjxtbGCxkdCrcuNxBypfHaDwUI2M0idYNLwe/cAgvB93547lwdtbW6jwy/DMaA6sx1h8kAmB+R4AnfrSkvmUJHp4sjb49L9yiB4XFfL7+SK3wWxLG9xmGyHzInBPKZNlz2TNGwFtLP12vxF8K4O0zve10H4fRxTXIUGZ9qRdgZomTJYjE9NnRD5CKphFo5rPFMe9PLYMtAFzsifC6NMSCTbMN2vixIed2baGURhuzlqJ02dL3KrPE7+EHesMf3Hbg0++IE9+WuETaXaHTNawjIK2rdPmZXQihvjH2nzw0nfRDQIDAQAB",
+  "permissions": ["activeTab", "scripting", "nativeMessaging"],
+  "icons": {"16":"icon16.png","32":"icon32.png","48":"icon48.png","128":"icon128.png"},
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Codex Shared Tab",
+    "default_icon": {"16":"icon16.png","32":"icon32.png","48":"icon48.png","128":"icon128.png"}
+  },
+  "background": {"service_worker": "worker.mjs", "type": "module"},
+  "incognito": "not_allowed"
+}

@@ -1,14 +1,15 @@
 # Codex Chrome Companion
 
-Codex Chrome Companion provides two local Model Context Protocol (MCP) servers for macOS. Use `codex_browser` to have Codex open a visible Chrome window and read a public site. Use `chrome_companion` to rehearse record changes and handoffs between two Codex clients in a synthetic fixture.
+Codex Chrome Companion lets Codex browse public sites in a disposable Chrome window, or work inside one signed-in Chrome tab you share. On macOS, it also provides an operator-controlled test fixture for rehearsing record updates.
 
 | What you want to do | How it works |
 | --- | --- |
 | Browse a public site | Codex starts a disposable Chrome profile on demand. It can read page text, follow links, toggle HTML details, submit a plain GET search and go back. |
 | Open your regular Chrome | Ask explicitly for “my main Chrome.” Codex can bring it forward, start it or send it an HTTPS address. Chrome chooses which profile handles the address. The tool reports whether it dispatched the request. |
+| Use a tab where you are already signed in | Share that tab with the **Codex Shared Tab** extension. Codex can read its visible page, follow same-site links, enter search terms and request button clicks in the existing session. |
 | Rehearse an update with approval | Start a fixture broker, review the proposed action in the local controls and approve a specific revision. The fixture records the outcome for independent verification. |
 
-Website JavaScript is disabled in the disposable profile. The click tool operates HTML disclosure controls. Account sign-in, adding an item to an Amazon basket and checkout are outside the shipped tool set. Page reading, clicking and closing all apply to the disposable window. The main-Chrome tool has no access to personal tab contents.
+Website JavaScript is disabled in the disposable profile. Its click tool operates HTML disclosure controls. Interactive sites such as Amazon use the shared-tab workflow below. Sign in yourself before sharing.
 
 ## Install
 
@@ -27,7 +28,30 @@ make check
 
 If you downloaded a source ZIP, extract it and run the commands starting at `uv venv` from its root directory. With standard Python, replace the two uv commands with `python3.13 -m venv .venv` and `.venv/bin/python -m pip install --require-hashes -r packages/protocol/requirements.txt`.
 
-`setup` enrolls the local fixture identities. `register` writes project-scoped Codex settings and grants standing approval to the eight browser tools, including the main-Chrome launcher. That launcher relies on Codex to recognize an explicit request. It has no independent per-request consent check. Open a new chat in the trusted project directory to load the tools, or launch a session in Terminal with `./companion codex`. Other local MCP clients can run `./companion browser-mcp` over stdio.
+`setup` enrolls the local fixture identities. `register` installs the three project-scoped MCP entries. It grants standing tool approval to the disposable browser and the main-Chrome launcher. The launcher relies on Codex to recognize an explicit request. The separate shared-tab tools enforce pairing and action review in Chrome. Open a new chat in the trusted project directory to load the tools, or launch a session in Terminal with `./companion codex`. Other MCP clients can run `./companion browser-mcp` or `./companion shared-tab-mcp` over stdio.
+
+## Use your signed-in tab
+
+Run this once from the installed checkout. It registers the native messaging host, opens Chrome's extensions page and reveals the extension folder in Finder.
+
+```sh
+./companion shared-tab-setup --open
+```
+
+1. In your regular Chrome profile, turn on **Developer mode**, choose **Load unpacked**, and select the folder revealed in Finder. Pin **Codex Shared Tab** in the toolbar. The setup command prints the full folder path. To update after pulling new code, run the setup command again and click the extension's **Reload** button. [Chrome's unpacked extension guide](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world#load-unpacked)
+2. Open the Amazon product you want in that profile. In a new Codex chat in this project, say **“Use my signed-in Amazon tab. Tell me the product and price, then add one to my basket. Stop there.”**
+3. Codex gives you an eight-digit code. On the product tab, click **Codex Shared Tab**, enter the code, and share. Keep this Chrome tab selected while you talk to Codex. The code expires after five minutes if unused.
+4. Review the action and target in the Chrome popup. Choose **Allow once** or **Deny**. For browsing, you can opt in to **Follow links on this site without asking** when you share. Button clicks and text entry still show a review. Codex can read again to verify the basket. Choose **Stop sharing** or tell Codex to stop. Switching tabs in that window, leaving the shared origin or closing the tab ends the share.
+
+The extension uses the browser's existing sign-in. Codex receives a bounded view of the visible top-level document, including text displayed to the signed-in user. It may send that information to the model handling your chat. The extension has no cookie, history, debugger or all-sites permission. Each chat gets its own short-lived local connection. Login, payment and final purchase flows are outside the supported workflow. A site may reject synthetic button clicks, render controls in an iframe or omit a control from the bounded view. Verify the resulting page before repeating a change.
+
+On a long page, ask Codex to find the product name or a button label such as **Add to Cart**. The shared reader accepts a literal text filter and returns matching controls with fresh references.
+
+To disconnect the integration permanently, stop sharing, remove **Codex Shared Tab** at `chrome://extensions` and run `./companion shared-tab-setup --remove`. If Chrome says the local host is unavailable, run `./companion shared-tab-setup` from this checkout and start a fresh share in the same chat.
+
+### What informed the design
+
+Anthropic documents an extension that can interact with existing signed-in pages, a visible tab group, and a manual approval mode. This project's toolbar shows which site is shared and lets the user review actions. Chrome's `activeTab` permission grants temporary access when the user invokes the extension. Native messaging connects that extension to the local host over stdio. [Claude Code with Chrome](https://code.claude.com/docs/en/chrome) · [Claude in Chrome permissions](https://support.claude.com/en/articles/12902446-claude-in-chrome-permissions-guide) · [Chrome activeTab](https://developer.chrome.com/docs/extensions/develop/concepts/activeTab) · [Chrome native messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging)
 
 ## Try it in Codex
 
@@ -84,6 +108,8 @@ The console’s `status` command shows the binding, lease, pending proposals and
 
 ## Verification
 
+On 7 December 2026, the v0.4.0 browser test loaded the installed extension in Chrome for Testing 159 and paired it through the native host. The shared reader saw a synthetic member-only product. A second tab's marker and the session cookie stayed out of the result. A denied click produced zero basket updates and an approved click produced one. Stopping sharing kept the tab open and revoked further reads. Both installed Codex hosts exercised pairing, and a real Codex model gave the user the matching code. A separate signed-out Amazon Australia probe returned **Server Busy**. Live Amazon account control remains unverified. [Repeatable browser test](tests/shared_tab_smoke.mjs)
+
 On 7 December 2026, a clean install of the v0.3.0 package passed all nine verification targets. All **225 tests passed**, with zero failures, errors or skips. All **24 browser replays** passed without retries. Each of eight intended fixture updates was saved exactly once. Two public browsing workflows passed, and an explicit model request brought the existing main Chrome process to the foreground.
 
 The first-party security assessment recorded **four Medium and two Low findings**, all open in v0.3.0. They concern main-Chrome consent, shared broker capacity, document size limits and local connection handling. The dependency check found zero published advisory matches across 101 locked package versions on the assessment date.
@@ -96,9 +122,11 @@ The first-party security assessment recorded **four Medium and two Low findings*
 | `make browser-smoke` | Opens visible Chrome, follows a link between two public IANA pages and searches Python.org. Requires internet access. |
 | `make browser-model-smoke` | Sends one natural-language request through the signed-in Codex CLI and verifies its reported page title against its browser tool results. Requires internet access and uses one model turn. |
 | `make main-chrome-smoke` | Asks the signed-in Codex CLI to open your main Chrome and checks the foreground app against the default Chrome process. Brings your real Chrome forward and uses one model turn. |
+| `make shared-tab-smoke` | Exercises the real extension and native host in a temporary Chrome for Testing profile with a synthetic signed-in shop. Install the test browser once with `node spikes/connection/node_modules/playwright-core/cli.js install --no-shell chromium`. |
+| `make shared-tab-model-smoke` | Checks that a real Codex model routes a signed-in tab request to pairing and gives the user the correct code. Uses one model turn. |
 | `make smoke` | The original 24 deterministic Chrome replays across three fixture families. |
 | `make fixture-probes` | Document identity, retirement of fixture sessions and handshakes with the fixture host. |
 | `make panel` | Build the local native control panel. |
 | `make package` | Rebuild the source ZIP from reviewed source paths and synthetic evidence. |
 
-The desktop check exercised its bundled host executable. The interactive Codex desktop chat UI and comparative performance remain unverified. The main-Chrome test checked foregrounding only. The existing-profile extension remains disabled after selected-tab isolation failed in supervised tests. [Runtime verification](evidence/runtime/README.md) · [Existing-profile connection decision](evidence/connection/decision.md)
+The v0.3.0 desktop check exercised its bundled host executable. The interactive Codex desktop chat UI and comparative performance remain unverified. The main-Chrome launcher test checked foregrounding only. The earlier Playwright extension route remains disabled after selected-tab isolation failed in supervised tests. Version 0.4.0 introduces the independent Codex Shared Tab extension. [Runtime verification](evidence/runtime/README.md) · [Earlier Playwright connection decision](evidence/connection/decision.md)

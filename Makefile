@@ -1,7 +1,7 @@
 PYTHON ?= .venv/bin/python
 PACK = codex-chrome-agent-pack-v3
 
-.PHONY: check smoke fixture-probes mcp-smoke host-smoke browser-smoke browser-model-smoke main-chrome-smoke package panel
+.PHONY: check smoke fixture-probes mcp-smoke host-smoke browser-smoke browser-model-smoke main-chrome-smoke shared-tab-smoke shared-tab-model-smoke package panel
 
 check:
 	$(PYTHON) -B $(PACK)/validate_pack.py --check-integrity
@@ -47,6 +47,12 @@ browser-model-smoke:
 
 main-chrome-smoke:
 	$(PYTHON) -B tests/automatic_browser_codex.py --main
+
+shared-tab-smoke:
+	node tests/shared_tab_smoke.mjs
+
+shared-tab-model-smoke:
+	$(PYTHON) -B tests/automatic_browser_codex.py --share
 
 package:
 	$(PYTHON) -B scripts/package.py

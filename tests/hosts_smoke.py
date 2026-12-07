@@ -16,13 +16,43 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from packages.companion.mcp_catalog import METHODS  # noqa: E402
-from packages.companion.registration import project_config  # noqa: E402
+from packages.companion.registration import SHARED_TAB_TOOLS, project_config  # noqa: E402
 from packages.companion.security import setup  # noqa: E402
 from packages.protocol import validate_exchange  # noqa: E402
 
 SERVER = "chrome_companion"
 DESKTOP = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex"
 BROWSER = "codex_browser"
+
+
+async def exercise_shared_tab(rpc, context: dict) -> list[str]:
+    name = "shared_chrome_tab"
+    status = await rpc(
+        "mcpServerStatus/list",
+        {**context, "serverName": name, "detail": "toolsAndAuthOnly"},
+    )
+    catalogs = [row["tools"] for row in status["data"] if row["name"] == name]
+    if len(catalogs) != 1 or {t["name"] for t in catalogs[0].values()} != set(
+        SHARED_TAB_TOOLS
+    ):
+        raise ValueError("Selected-tab tools missing from the installed Codex host")
+    trace = []
+    for tool, expected in (
+        ("tab_status", "idle"),
+        ("tab_share", "waiting"),
+        ("tab_stop", "idle"),
+    ):
+        result = await rpc(
+            "mcpServer/tool/call",
+            {**context, "server": name, "tool": tool, "arguments": {}},
+        )
+        if (
+            result.get("isError")
+            or result.get("structuredContent", {}).get("state") != expected
+        ):
+            raise ValueError(f"Unexpected selected-tab result for {tool}")
+        trace.append(tool)
+    return trace
 
 
 async def exercise_browser(rpc, context: dict) -> tuple[list[str], int]:
@@ -242,6 +272,7 @@ async def exercise(
             "foreignTaskDenied": True if peer_task else None,
             "automaticBrowserCalls": browser_calls,
             "automaticBrowserCatalogSize": browser_count,
+            "sharedTabCalls": await exercise_shared_tab(rpc, context),
         }, task
     finally:
         proc.stdin.close()

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Codex Shared Tab</title>
+<link rel="stylesheet" href="popup.css">
+<script type="module" src="popup.mjs"></script>
+</head>
+<body>
+<main>
+  <h1>Share this tab</h1>
+  <p id="origin"></p>
+  <p id="message" role="status" aria-live="polite"></p>
+  <form id="pair" hidden>
+    <label for="code">Pairing code from Codex</label>
+    <input id="code" name="code" type="text" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" placeholder="8 digits" required>
+    <label class="option"><input id="follow" type="checkbox"> Follow links on this site without asking</label>
+    <p>Codex can read visible page text. Review each button click and text entry here.</p>
+    <button type="submit">Share with Codex</button>
+  </form>
+  <section id="review" hidden aria-labelledby="review-title">
+    <h2 id="review-title">Review action</h2>
+    <dl id="details"></dl>
+    <div class="actions"><button id="allow">Allow once</button><button id="deny" class="secondary">Deny</button></div>
+  </section>
+  <button id="stop" class="secondary" hidden>Stop sharing</button>
+</main>
+</body>
+</html>

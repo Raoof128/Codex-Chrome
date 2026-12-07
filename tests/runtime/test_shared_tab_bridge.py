@@ -1,0 +1,227 @@
+"""Exercise the actual native and MCP bridge processes with synthetic tab data."""
+
+import asyncio
+from pathlib import Path
+import signal
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from packages.shared_tab import bridge, wire
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class BridgeTests(unittest.IsolatedAsyncioTestCase):
+    async def proc(self, *args):
+        process = await asyncio.create_subprocess_exec(
+            sys.executable,
+            "-B",
+            "-m",
+            "packages.shared_tab.bridge",
+            *args,
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+            cwd=ROOT,
+        )
+
+        async def cleanup():
+            if process.returncode is None:
+                process.stdin.close()
+                try:
+                    await asyncio.wait_for(process.wait(), 3)
+                except TimeoutError:
+                    process.kill()
+                    await process.wait()
+            self.assertEqual(await process.stderr.read(), b"")
+
+        self.addAsyncCleanup(cleanup)
+        return process
+
+    async def request(self, proc, op, **params):
+        identifier = f"call-{op}"
+        proc.stdin.write(wire.encode({"id": identifier, "op": op, **params}) + b"\n")
+        await proc.stdin.drain()
+        result = wire.decode(await asyncio.wait_for(proc.stdout.readline(), timeout=5))
+        self.assertEqual(result["id"], identifier)
+        return result
+
+    async def pair(self, code, origin="https://shop.example"):
+        native = await self.proc("--native", wire.EXTENSION_ORIGIN)
+        await wire.send(native.stdin, {"type": "pair", "code": code, "origin": origin})
+        return native, await asyncio.wait_for(wire.receive(native.stdout), timeout=5)
+
+    async def test_real_native_framing_two_chats_and_one_use_codes(self):
+        first = await self.proc("--session")
+        second = await self.proc("--session")
+        code = (await self.request(first, "start"))["data"]["code"]
+        other_code = (await self.request(second, "start"))["data"]["code"]
+        self.assertNotEqual(code, other_code)
+        self.assertEqual((await self.request(first, "start"))["data"]["code"], code)
+        self.assertEqual(
+            (await self.request(first, "status"))["data"], {"state": "waiting"}
+        )
+        self.assertEqual((bridge.rendezvous_dir() / code).stat().st_mode & 0o777, 0o600)
+        _, denied = await self.pair(code, "https://user:pw@shop.example/path")
+        self.assertEqual(denied["type"], "error")
+        native, hello = await self.pair(code)
+        self.assertEqual(hello, {"type": "paired"})
+        _, reused = await self.pair(code)
+        self.assertEqual(reused["type"], "error")
+        self.assertEqual(
+            (await self.request(first, "status"))["data"],
+            {"state": "paired", "origin": "https://shop.example"},
+        )
+        self.assertEqual(
+            (await self.request(second, "status"))["data"], {"state": "waiting"}
+        )
+        self.assertFalse((await self.request(second, "read"))["ok"])
+        self.assertFalse(
+            (await self.request(first, "fill", ref="r1", text="x" * 257))["ok"]
+        )
+        self.assertFalse(
+            (await self.request(first, "click", ref="//span", text="x"))["ok"]
+        )
+        for op, params in [
+            ("read", {}),
+            ("read", {"query": "Pencils [2] + 🛒"}),
+            ("fill", {"ref": "r1", "text": "pencils"}),
+            ("click", {"ref": "r2"}),
+        ]:
+            call = asyncio.create_task(self.request(first, op, **params))
+            command = await asyncio.wait_for(wire.receive(native.stdout), 5)
+            self.assertEqual(command["op"], op)
+            self.assertNotEqual(command["id"], "call-" + op)
+            self.assertEqual(
+                {k: v for k, v in command.items() if k not in ("type", "id", "op")},
+                params,
+            )
+            await wire.send(
+                native.stdin,
+                {
+                    "type": "result",
+                    "id": command["id"],
+                    "ok": True,
+                    "data": {"accepted": True},
+                },
+            )
+            self.assertTrue((await call)["data"]["accepted"])
+        self.assertEqual((await self.request(first, "stop"))["data"], {"state": "idle"})
+        await asyncio.wait_for(native.wait(), 5)
+        self.assertEqual(
+            (await self.request(second, "stop"))["data"], {"state": "idle"}
+        )
+
+    async def test_disconnect_mid_action_and_out_of_order_result(self):
+        session = await self.proc("--session")
+        for disconnect in (True, False):
+            code = (await self.request(session, "start"))["data"]["code"]
+            native, _ = await self.pair(code)
+            change = asyncio.create_task(self.request(session, "click", ref="r1"))
+            await asyncio.wait_for(wire.receive(native.stdout), 5)
+            if disconnect:
+                native.stdin.close()
+            else:
+                await wire.send(
+                    native.stdin,
+                    {"type": "result", "id": "unrelated", "ok": True, "data": {}},
+                )
+            result = await change
+            self.assertFalse(result["ok"])
+            self.assertIn("check the tab", result["error"])
+            self.assertEqual(
+                (await self.request(session, "status"))["data"], {"state": "idle"}
+            )
+            self.assertFalse((await self.request(session, "click", ref="r1"))["ok"])
+
+    async def test_stop_interrupts_pending_approval_and_allows_new_pair(self):
+        session = await self.proc("--session")
+        code = (await self.request(session, "start"))["data"]["code"]
+        native, _ = await self.pair(code)
+        session.stdin.write(b'{"id":"change","op":"click","ref":"r1"}\n')
+        await session.stdin.drain()
+        command = await asyncio.wait_for(wire.receive(native.stdout), 5)
+        self.assertEqual(command["op"], "click")
+        session.stdin.write(b'{"id":"revoke","op":"stop"}\n')
+        await session.stdin.drain()
+        replies = {}
+        for _ in range(2):
+            reply = wire.decode(await asyncio.wait_for(session.stdout.readline(), 5))
+            replies[reply["id"]] = reply
+        self.assertFalse(replies["change"]["ok"])
+        self.assertEqual(replies["revoke"]["data"], {"state": "idle"})
+        await asyncio.wait_for(native.wait(), 5)
+        self.assertEqual(
+            (await self.request(session, "start"))["data"]["state"], "waiting"
+        )
+
+    async def test_sigterm_and_input_eof_retire_waiting_socket(self):
+        for term in (True, False):
+            p = await self.proc("--session")
+            code = (await self.request(p, "start"))["data"]["code"]
+            if term:
+                p.send_signal(signal.SIGTERM)
+            else:
+                p.stdin.close()
+            await asyncio.wait_for(p.wait(), 5)
+            self.assertFalse((bridge.rendezvous_dir() / code).exists())
+
+    async def test_foreign_extension_is_rejected_before_reading_stdin(self):
+        p = await self.proc("--native", "chrome-extension://unrelated/")
+        self.assertEqual(await asyncio.wait_for(p.wait(), 5), 2)
+        self.assertEqual(await p.stdout.read(), b"")
+
+    async def test_expiry_and_collision_preserve_other_session(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(bridge, "rendezvous_dir", return_value=Path(tmp)),
+            patch.object(bridge, "PAIR_SECONDS", 0.06),
+        ):
+            session = bridge.Session()
+            code = session.start()["code"]
+            with patch("secrets.randbelow", return_value=int(code)):
+                with self.assertRaises(wire.WireError):
+                    bridge.new_offer()
+            self.assertTrue((Path(tmp) / code).is_socket())
+            await asyncio.wait_for(session.monitor, 2)
+            self.assertEqual(session.status(), {"state": "idle"})
+            self.assertFalse((Path(tmp) / code).exists())
+
+    async def test_reject_unbounded_or_ambiguous_frames(self):
+        for raw in (b'{"x":1,"x":2}', b'{"n":NaN}', b"[]", b"\xff"):
+            with self.assertRaises(wire.WireError):
+                wire.decode(raw)
+        reader = asyncio.StreamReader()
+        reader.feed_data(wire.HEADER.pack(wire.MAX_FRAME + 1))
+        with self.assertRaises(wire.WireError):
+            await wire.receive(reader)
+        self.assertFalse(wire.valid_text("\ud800", 256))
+        self.assertFalse(wire.valid_text("\U0001f642" * 129, 256))
+        self.assertFalse(wire.is_origin("https://shop.example@other.example"))
+        self.assertTrue(wire.is_origin("https://[::1]:9999"))
+
+    async def test_native_unicode_text_round_trips_with_a_truncated_emoji(self):
+        page = {"title": "Café 🍎", "label": "Mixed UTF-16 " + chr(0xD83D)}
+        data = wire.encode(page)
+        self.assertIn("Café 🍎".encode(), data)
+        self.assertIn(b"\\ud83d", data)
+        self.assertEqual(wire.decode(data), page)
+
+    async def test_query_is_bounded_plain_text_only_on_read(self):
+        session = bridge.Session()
+        for query in (None, "", "   ", "a" * 81, "🛒" * 41, "a\u0000b", "a\nb"):
+            with (
+                self.subTest(query=query),
+                self.assertRaisesRegex(wire.WireError, "tab search"),
+            ):
+                await session.action({"id": "c", "op": "read", "query": query})
+        for op, additional in (("click", {}), ("fill", {"text": "pencils"})):
+            with (
+                self.subTest(op=op),
+                self.assertRaisesRegex(wire.WireError, "Unexpected"),
+            ):
+                await session.action(
+                    {"id": "c", "op": op, "ref": "r", "query": "item", **additional}
+                )

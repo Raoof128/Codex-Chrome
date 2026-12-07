@@ -1,0 +1,142 @@
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { PassThrough } from 'node:stream';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { Client } from '../../spikes/connection/node_modules/@modelcontextprotocol/sdk/dist/esm/client/index.js';
+import { StdioClientTransport } from '../../spikes/connection/node_modules/@modelcontextprotocol/sdk/dist/esm/client/stdio.js';
+import { InMemoryTransport } from '../../spikes/connection/node_modules/@modelcontextprotocol/sdk/dist/esm/inMemory.js';
+import { createSharedTabServer, SharedTabSession } from '../../spikes/connection/shared_tab_mcp.mjs';
+
+const serverFile = fileURLToPath(new URL('../../spikes/connection/shared_tab_mcp.mjs', import.meta.url));
+const clientInfo = { name: 'selected-tab-check', version: '1' };
+const call = (client, name, args = {}) => client.callTool({ name, arguments: args });
+
+test('stdio client can discover the six tools without sharing any tab', async t => {
+  const client = new Client(clientInfo);
+  t.after(() => client.close());
+  await client.connect(new StdioClientTransport({ command: process.execPath, args: [serverFile] }));
+  assert.equal(client.getServerVersion().name, 'shared_chrome_tab');
+  const catalog = (await client.listTools()).tools;
+  assert.deepEqual(catalog.map(x => x.name).sort(),
+    ['tab_click', 'tab_fill', 'tab_read', 'tab_share', 'tab_status', 'tab_stop']);
+  assert.ok(catalog.every(tool => tool.inputSchema.additionalProperties === false));
+  assert.deepEqual((await call(client, 'tab_status')).structuredContent, { state: 'idle' });
+  assert.deepEqual((await call(client, 'tab_stop')).structuredContent, { state: 'idle' });
+  assert.equal((await call(client, 'tab_read')).isError, true);
+});
+
+function fakeBridge(replyTo) {
+  const child = new EventEmitter();
+  child.stdin = new PassThrough();
+  child.stdout = new PassThrough();
+  child.exitCode = null;
+  child.signalCode = null;
+  child.sent = [];
+  child.kill = signal => {
+    child.signalCode = signal;
+    queueMicrotask(() => child.emit('close'));
+    return true;
+  };
+  child.stdin.on('data', bytes => {
+    const request = JSON.parse(bytes);
+    child.sent.push(request);
+    replyTo(request, child);
+  });
+  return child;
+}
+
+function reply(child, request, data) {
+  const frame = Buffer.from(JSON.stringify({ id: request.id, ok: true, data }) + '\n');
+  child.stdout.write(frame.subarray(0, 3));
+  child.stdout.write(frame.subarray(3));
+}
+
+test('SDK validates inputs before dispatch and opaque references round-trip through the bridge', async t => {
+  let count = 0;
+  const bridge = fakeBridge((request, child) => reply(child, request,
+    request.op === 'read' ? { title: 'Café', controls: [{ ref: 'fresh-1', label: 'Find' }] } : { ok: true }));
+  const server = createSharedTabServer(new SharedTabSession(() => { count++; return bridge; }));
+  const client = new Client(clientInfo);
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  t.after(async () => { await client.close(); await server.close(); });
+  await server.connect(b);
+  await client.connect(a);
+  const invalid = [
+    ['tab_share', { profile: 'main' }], ['tab_read', { tabId: 1 }], ['tab_read', { query: ' '.repeat(4) }],
+    ['tab_read', { query: 'x'.repeat(81) }], ['tab_click', { ref: 'button > a' }],
+    ['tab_click', { ref: 'x', js: 'unused' }], ['tab_fill', { ref: 'x', text: 'x'.repeat(257) }],
+    ['tab_fill', { ref: 'x', text: 'ordinary\ntext' }], ['tab_fill', { ref: 'x', text: '' }],
+  ];
+  for (const [name, args] of invalid) assert.equal((await call(client, name, args)).isError, true);
+  assert.equal(count, 0);
+  await call(client, 'tab_share');
+  const page = (await call(client, 'tab_read', { query: 'Find' })).structuredContent;
+  assert.equal(page.title, 'Café');
+  await call(client, 'tab_fill', { ref: page.controls[0].ref, text: 'blue pens' });
+  await call(client, 'tab_click', { ref: page.controls[0].ref });
+  await call(client, 'tab_stop');
+  assert.equal(count, 1);
+  assert.deepEqual(bridge.sent.map(({ id, ...args }) => args), [
+    { op: 'start' }, { op: 'read', query: 'Find' }, { op: 'fill', ref: 'fresh-1', text: 'blue pens' },
+    { op: 'click', ref: 'fresh-1' }, { op: 'stop' },
+  ]);
+  assert.equal(new Set(bridge.sent.map(x => x.id)).size, 5);
+  assert.ok(bridge.signalCode);
+});
+
+test('stop interrupts a pending approval and new reads cannot silently restart the session', async () => {
+  const bridge = fakeBridge((request, child) => {
+    if (request.op === 'start') reply(child, request, { state: 'waiting', code: '12345678' });
+  });
+  let launches = 0;
+  const session = new SharedTabSession(() => { launches++; return bridge; });
+  await session.request('start');
+  const pending = session.request('click', { ref: 'fresh-1' });
+  await assert.rejects(session.request('read'), /Another command/u);
+  const rejected = assert.rejects(pending, /may have happened/u);
+  assert.deepEqual(await session.request('stop'), { state: 'idle' });
+  await rejected;
+  await assert.rejects(session.request('read'), /tab_share/u);
+  assert.deepEqual(await session.request('status'), { state: 'idle' });
+  assert.equal(launches, 1);
+  assert.deepEqual(bridge.sent.map(x => x.op), ['start', 'click']);
+});
+
+test('timeout, cancellation and a lost connection never retry a write', async t => {
+  for (const condition of ['timeout', 'cancel', 'disconnect']) {
+    await t.test(condition, async () => {
+      const bridge = fakeBridge((request, child) => {
+        if (request.op === 'start') reply(child, request, { state: 'waiting' });
+      });
+      const session = new SharedTabSession(() => bridge, { read: 100, mutation: 20 });
+      await session.request('start');
+      const abort = new AbortController();
+      const pending = session.request('fill', { ref: 'x', text: 'blue pens' }, abort.signal);
+      const rejected = assert.rejects(pending, /may have happened/u);
+      if (condition === 'cancel') abort.abort();
+      if (condition === 'disconnect') bridge.stdout.end();
+      await rejected;
+      assert.deepEqual(bridge.sent.map(x => x.op), ['start', 'fill']);
+      assert.deepEqual(await session.request('status'), { state: 'idle' });
+    });
+  }
+});
+
+test('malformed, unrelated and oversized bridge responses retire the connection without leaking contents', async t => {
+  for (const [name, invalid] of [
+    ['malformed', () => 'private-marker\n'],
+    ['wrong ID', () => '{"id":"private-marker","ok":true,"data":{}}\n'],
+    ['concatenated', request => JSON.stringify({ id: request.id, ok: true, data: {} }) + '\nprivate-marker'],
+    ['oversized', () => 'private-marker'.repeat(25000)],
+  ]) {
+    await t.test(name, async () => {
+      const bridge = fakeBridge((request, child) => child.stdout.write(invalid(request)));
+      const session = new SharedTabSession(() => bridge);
+      await assert.rejects(session.request('start'), error =>
+        error.message.includes('Invalid response') && !error.message.includes('private-marker'));
+      assert.equal(bridge.sent.length, 1);
+      assert.deepEqual(await session.request('status'), { state: 'idle' });
+    });
+  }
+});

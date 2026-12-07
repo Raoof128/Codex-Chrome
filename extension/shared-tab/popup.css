@@ -1,0 +1,22 @@
+:root { color-scheme: light dark; font-family: -apple-system, BlinkMacSystemFont, sans-serif; font-size: 14px; }
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 340px; background: Canvas; color: CanvasText; }
+main { padding: 19px; }
+h1, h2 { line-height: 1.25; margin: 0 0 8px; }
+h1 { font-size: 20px; }
+h2 { font-size: 16px; }
+p { margin: 8px 0 14px; line-height: 1.45; }
+#origin { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+#message:empty { display: none; }
+label, dt { font-weight: 600; }
+#code, button { font: inherit; border-radius: 6px; padding: 8px 10px; }
+#code { width: 100%; border: 1px solid GrayText; margin: 6px 0 12px; }
+.option { display: flex; align-items: center; gap: 6px; font-weight: 400; }
+button { cursor: pointer; font-weight: 600; border: 1px solid transparent; background: #12624a; color: white; }
+button:disabled { opacity: .6; }
+.secondary { background: Canvas; color: CanvasText; border-color: GrayText; }
+.actions { display: flex; gap: 8px; }
+#stop { margin-top: 12px; }
+dl { padding: 8px 12px; border: 1px solid GrayText; border-radius: 6px; }
+dt, dd { line-height: 1.45; }
+dd { margin: 0 0 6px; overflow-wrap: anywhere; white-space: pre-wrap; unicode-bidi: plaintext; }
