@@ -1,4 +1,5 @@
 import { execFile, spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { lstat, readlink } from 'node:fs/promises';
 import { hostname, userInfo } from 'node:os';
 import path from 'node:path';
@@ -76,7 +77,18 @@ async function launch(directory, url, window) {
   });
 }
 
+const DECISION = fileURLToPath(new URL('./main_chrome_decision.js', import.meta.url));
+
+async function confirmMain(request, signal) {
+  const child = execute('/usr/bin/osascript', ['-l', 'JavaScript', DECISION],
+    { encoding: 'utf8', timeout: 30000, maxBuffer: 1024, cwd: '/', signal });
+  child.child.stdin.on('error', () => child.child.kill());
+  child.child.stdin.end(JSON.stringify(request));
+  return (await child).stdout.trim();
+}
+
 const macOS = {
+  confirmMain,
   platform: process.platform,
   directory: () => path.join(userInfo().homedir, 'Library/Application Support/Google/Chrome'),
   binding: readMainBinding,
@@ -88,7 +100,7 @@ const macOS = {
 // never opens Chrome with the user's real profile. The MCP exposes only url.
 export function mainChromeLauncher(overrides = {}) {
   const system = { ...macOS, ...overrides };
-  return async function openMainChrome(args = {}) {
+  return async function openMainChrome(args = {}, signal) {
     if (system.platform !== 'darwin') throw new Error('Opening the main Chrome requires macOS.');
     if (!args || typeof args !== 'object' || Array.isArray(args) || Object.keys(args).some(key => key !== 'url')) throw new Error('Supply only an optional public HTTPS URL.');
     let url;
@@ -96,11 +108,21 @@ export function mainChromeLauncher(overrides = {}) {
       try {
         if (typeof args.url !== 'string' || args.url.length > 2048) throw new Error();
         url = publicURL(args.url).href;
+        if (url.length > 2048) throw new Error();
       } catch { throw new Error('Choose an HTTPS URL with a public hostname and no credentials.'); }
     }
+    // The caller cannot provide a decision in MCP arguments. A fresh native
+    // decision must match this request before even focusing a running window.
+    const request = Object.freeze({ id: randomUUID(), destination: url ?? null });
+    let decision;
+    try { decision = await system.confirmMain(request, signal); }
+    catch { decision = null; }
+    if (decision !== request.id || signal?.aborted)
+      throw new Error('Regular Chrome was not opened. A matching Allow once decision is required.');
     try {
       const directory = system.directory();
       const initial = await system.binding(directory);
+      signal?.throwIfAborted();
       if (initial) {
         const result = await system.appKit(url ? 'inspect' : 'focus', initial);
         if (!['matched', 'focused', 'no_window'].includes(result)) throw new Error();
@@ -109,6 +131,7 @@ export function mainChromeLauncher(overrides = {}) {
         if (!url && result === 'focused') return { browser: 'main', action: 'focused' };
         if ((!url && result !== 'no_window') || (url && result !== 'matched')) throw new Error();
       }
+      signal?.throwIfAborted();
       await system.launch(directory, url, Boolean(initial && !url));
       const action = url ? 'url_requested' : initial ? 'window_requested' : 'launch_requested';
       return { browser: 'main', action };

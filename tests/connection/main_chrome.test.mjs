@@ -12,11 +12,11 @@ import { promisify } from 'node:util';
 import { chromium } from '../../spikes/connection/node_modules/playwright-core/index.mjs';
 import { mainChromeLauncher, readMainBinding } from '../../spikes/connection/main_chrome.mjs';
 
-function simulated({ binding = null, outcome = 'unconfirmed', next = binding } = {}) {
+function simulated({ confirmMain = async request => request.id, binding = null, outcome = 'unconfirmed', next = binding } = {}) {
   const launches = [], inspections = [], userDataDirectory = '/controlled/fixture-directory';
   const bindings = [binding, next];
   const open = mainChromeLauncher({
-    platform: 'darwin', directory: () => userDataDirectory,
+    confirmMain, platform: 'darwin', directory: () => userDataDirectory,
     binding: async directory => { assert.equal(directory, userDataDirectory); return bindings.shift(); },
     appKit: async (mode, value) => { inspections.push([mode, value]); return outcome; },
     launch: async (...args) => { launches.push(args); },
@@ -115,7 +115,7 @@ test('two real disposable Chrome instances have distinct singleton socket owners
   // production singleton handoff must reach the intended browser when the same
   // executable owns two other possible application identities.
   const otherPages = contexts[1].pages().map(page => page.url());
-  const openFirst = mainChromeLauncher({ directory: () => first });
+  const openFirst = mainChromeLauncher({ directory: () => first, confirmMain: async request => request.id });
   const receipt = await openFirst({ url: requested });
   assert.deepEqual(receipt, { browser: 'main', action: 'url_requested' });
   const deadline = Date.now() + 8000;
@@ -140,4 +140,24 @@ test('two real disposable Chrome instances have distinct singleton socket owners
   await symlink('other-host-42', path.join(fake, 'SingletonLock'));
   await assert.rejects(readMainBinding(fake));
   assert.equal(await readMainBinding(path.join(directory, 'absent')), null);
+});
+
+test('personal launch requires a fresh matching native decision for the normalised destination', async () => {
+  const requests = [];
+  const main = simulated({ confirmMain: async req => {
+    requests.push(req);
+    return requests[0].id;
+  } });
+  await main.open({ url:'https://EXAMPLE.com:443/guide' });
+  assert.equal(requests[0].destination, 'https://example.com/guide');
+  await assert.rejects(main.open({ url:'https://example.com/other' }), /Allow once/);
+  await assert.rejects(main.open(), /Allow once/);
+  assert.equal(main.launches.length, 1);
+  assert.equal(main.launches[0][1], requests[0].destination);
+  for (const confirmMain of [async () => undefined, async () => 'denied', async () => { throw Error(); }]) {
+    const denied = simulated({ binding:bound, outcome:'focused', confirmMain });
+    await assert.rejects(denied.open(), /Allow once/);
+    assert.deepEqual(denied.inspections, []);
+    assert.deepEqual(denied.launches, []);
+  }
 });

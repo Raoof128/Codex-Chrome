@@ -12,14 +12,14 @@ const serverFile = fileURLToPath(new URL('../../spikes/connection/shared_tab_mcp
 const clientInfo = { name: 'selected-tab-check', version: '1' };
 const call = (client, name, args = {}) => client.callTool({ name, arguments: args });
 
-test('stdio client can discover the six tools without sharing any tab', async t => {
+test('stdio client can discover the seven tools without sharing any tab', async t => {
   const client = new Client(clientInfo);
   t.after(() => client.close());
   await client.connect(new StdioClientTransport({ command: process.execPath, args: [serverFile] }));
   assert.equal(client.getServerVersion().name, 'shared_chrome_tab');
   const catalog = (await client.listTools()).tools;
   assert.deepEqual(catalog.map(x => x.name).sort(),
-    ['tab_click', 'tab_fill', 'tab_read', 'tab_share', 'tab_status', 'tab_stop']);
+    ['tab_click', 'tab_fill', 'tab_read', 'tab_scroll', 'tab_share', 'tab_status', 'tab_stop']);
   assert.ok(catalog.every(tool => tool.inputSchema.additionalProperties === false));
   assert.deepEqual((await call(client, 'tab_status')).structuredContent, { state: 'idle' });
   assert.deepEqual((await call(client, 'tab_stop')).structuredContent, { state: 'idle' });
@@ -63,6 +63,8 @@ test('SDK validates inputs before dispatch and opaque references round-trip thro
   await server.connect(b);
   await client.connect(a);
   const invalid = [
+    ['tab_scroll', { direction: 'top', pixels: 2 }], ['tab_scroll', { direction: 'down', pixels: 10001 }],
+    ['tab_scroll', { direction: 'up', selector: 'main' }], ['tab_scroll', { direction: 'other' }],
     ['tab_share', { profile: 'main' }], ['tab_read', { tabId: 1 }], ['tab_read', { query: ' '.repeat(4) }],
     ['tab_read', { query: 'x'.repeat(81) }], ['tab_click', { ref: 'button > a' }],
     ['tab_click', { ref: 'x', js: 'unused' }], ['tab_fill', { ref: 'x', text: 'x'.repeat(257) }],

@@ -53,6 +53,25 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
         await wire.send(native.stdin, {"type": "pair", "code": code, "origin": origin})
         return native, await asyncio.wait_for(wire.receive(native.stdout), timeout=5)
 
+    async def test_standby_survives_chat_changes_and_cannot_dispatch(self):
+        native = await self.proc("--native", wire.EXTENSION_ORIGIN)
+        await wire.send(native.stdin, {"type": "standby"})
+        self.assertEqual(await wire.receive(native.stdout), {"type": "ready"})
+
+        async def offers():
+            await wire.send(native.stdin, {"type": "offers"})
+            return (await asyncio.wait_for(wire.receive(native.stdout), 5))["codes"]
+
+        session = await self.proc("--session")
+        code = (await self.request(session, "start"))["data"]["code"]
+        self.assertIn(code, await offers())
+        self.assertFalse((await self.request(session, "read"))["ok"])
+        await self.request(session, "stop")
+        self.assertNotIn(code, await offers())
+        await wire.send(native.stdin, {"type": "command", "op": "read"})
+        await asyncio.wait_for(native.wait(), 5)
+        self.assertEqual(await native.stdout.read(), b"")
+
     async def test_real_native_framing_two_chats_and_one_use_codes(self):
         first = await self.proc("--session")
         second = await self.proc("--session")
@@ -86,6 +105,7 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
         )
         for op, params in [
             ("read", {}),
+            ("scroll", {"direction": "down", "pixels": 500}),
             ("read", {"query": "Pencils [2] + 🛒"}),
             ("fill", {"ref": "r1", "text": "pencils"}),
             ("click", {"ref": "r2"}),
@@ -225,3 +245,47 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
                 await session.action(
                     {"id": "c", "op": op, "ref": "r", "query": "item", **additional}
                 )
+
+    async def test_scroll_accepts_bounded_distances_without_target_override(self):
+        session = bridge.Session()
+        for extra in [
+            {"direction": "top", "pixels": 1},
+            {"direction": "down", "ref": "r1"},
+            {"direction": "sideways"},
+            *({"direction": "up", "pixels": n} for n in (True, 0, 1.1, 10001)),
+        ]:
+            with self.subTest(extra=extra), self.assertRaises(wire.WireError):
+                await session.action({"id": "c", "op": "scroll", **extra})
+
+    async def test_resume_is_private_origin_bound_and_revoked_by_stop(self):
+        session = await self.proc("--session")
+        code = (await self.request(session, "start"))["data"]["code"]
+        grant = {"resumeKey": "a" * 32, "origin": "https://shop.example"}
+
+        async def attach(**params):
+            native = await self.proc("--native", wire.EXTENSION_ORIGIN)
+            await wire.send(native.stdin, {**grant, **params})
+            result = await asyncio.wait_for(wire.receive(native.stdout), 5)
+            return native, result["type"]
+
+        native, hello = await attach(type="pair", code=code)
+        self.assertEqual(hello, "paired")
+        native.kill()
+        await native.wait()
+        for _ in range(50):
+            status = (await self.request(session, "status"))["data"]
+            if status["state"] == "reconnecting":
+                break
+            await asyncio.sleep(0.01)
+        self.assertEqual(status, {"state": "reconnecting", "origin": grant["origin"]})
+        self.assertEqual((await self.request(session, "start"))["data"], status)
+        self.assertNotIn(code, bridge.waiting_codes())
+        for invalid in [{"origin": "https://another.example"}, {"resumeKey": "b" * 32}]:
+            _, error = await attach(type="resume", **invalid)
+            self.assertEqual(error, "error")
+        resumed, hello = await attach(type="resume")
+        self.assertEqual(hello, "paired")
+        await self.request(session, "stop")
+        await asyncio.wait_for(resumed.wait(), 5)
+        _, error = await attach(type="resume")
+        self.assertEqual(error, "error")

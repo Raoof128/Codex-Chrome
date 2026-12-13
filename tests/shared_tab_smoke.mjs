@@ -21,12 +21,13 @@ const popupUrl = 'chrome-extension://' + originId + '/popup.html';
 const client = new Client({ name: 'selected-tab-smoke', version: '1' });
 let shop, browserContext;
 let basket = 0;
+const timing = {};
 const signedInMarker = 'Members-only sketchbook';
 const siblingMarker = 'Sibling-only calendar';
 const cookie = 'fixture=' + randomUUID();
 
-async function until(get, description) {
-  const deadline = Date.now() + 10000;
+async function until(get, description, timeout = 10000) {
+  const deadline = Date.now() + timeout;
   do {
     const value = await get();
     if (value) return value;
@@ -63,6 +64,7 @@ function fixture(req, res) {
   res.end('<title>Fixture shop</title><h1>' + signedInMarker + '</h1>' +
     '<a href="/guide">Store guide</a><label>Find supplies <input type="search" name="query"></label>' +
     '<button id="add">Add sketchbook to basket</button><p>Basket quantity <span id="quantity">' + basket + '</span></p>' +
+    '<div style="height:300vh"></div><p>End of catalogue</p>' +
     '<script>document.querySelector("#add").onclick=async()=>{document.querySelector("#quantity").textContent=' +
     'await (await fetch("/basket",{method:"POST"})).text()};</script>');
 }
@@ -116,15 +118,26 @@ async function connectPopup(cdp, shopUrl, open) {
   };
 }
 
+function fixtureHost(profile, exclude) {
+  // Match only the host packaged under this run's unique, private test profile.
+  const suffix = ' -I -S -B ' + join(profile, 'NativeMessagingHosts', 'Codex Shared Tab', 'host.pyz') +
+    ' chrome-extension://' + originId + '/';
+  const processes = execFileSync('ps', ['-axo', 'pid=,command='], {encoding:'utf8'}).split('\n');
+  const matching = processes.filter(line => line.trimEnd().endsWith(suffix));
+  const ids = matching.map(line => Number(line.trim().split(/\s+/, 1)[0])).filter(pid => pid !== exclude);
+  assert.ok(ids.length <= 1, 'Expected exactly one host per fixture channel');
+  return ids[0] ?? null;
+}
+
 async function pairSelected(cdp, selected, { followLinks = false } = {}) {
   const offer = await success('tab_share');
   assert.match(offer.code, /^\d{8}$/);
   const controls = await connectPopup(cdp, selected.url(), true);
   try {
-    await controls.visible('#code');
-    await controls.evaluate('document.querySelector("#code").value = ' + JSON.stringify(offer.code));
+    const match = '#offers button[data-code="' + offer.code + '"]';
+    await controls.visible(match);
     if (followLinks) await controls.click('#follow');
-    await controls.click('#pair button[type=submit]');
+    await controls.click(match);
     await until(async () => (await success('tab_status')).state === 'paired', 'native host pairing');
   } catch (error) {
     const status = await controls.evaluate('document.querySelector("#message").innerText').catch(() => 'Popup closed.');
@@ -149,14 +162,34 @@ try {
   shop.listen(0, '127.0.0.1');
   await once(shop, 'listening');
   const origin = 'https://127.0.0.1:' + shop.address().port;
-  browserContext = await chromium.launchPersistentContext(profile, {
+  const launchBrowser = () => chromium.launchPersistentContext(profile, {
     channel: 'chromium', headless: false, chromiumSandbox: true, ignoreDefaultArgs: ['--disable-extensions'],
-    args: ['--enable-unsafe-extension-debugging', '--ignore-certificate-errors-spki-list=' + spki],
+    // CDP's loadUnpacked is session-scoped. Configure the fixture extension on
+    // each browser launch so the restart test exercises its startup hooks.
+    args: ['--load-extension=' + extension, '--enable-unsafe-extension-debugging', '--ignore-certificate-errors-spki-list=' + spki],
   });
-  const cdp = await browserContext.browser().newBrowserCDPSession();
+  browserContext = await launchBrowser();
+  let cdp = await browserContext.browser().newBrowserCDPSession();
   const version = (await cdp.send('Browser.getVersion')).product;
-  const installed = await cdp.send('Extensions.loadUnpacked', { path: extension });
-  assert.equal(installed.id, originId);
+  const installed = await cdp.send('Extensions.getExtensions');
+  assert.ok(installed.extensions.some(item => item.id === originId && item.enabled));
+  const checkReconnect = process.argv.includes('--reconnect');
+  if (checkReconnect) {
+    await until(() => fixtureHost(profile), 'standby at initial launch');
+    await browserContext.close();
+    browserContext = await launchBrowser();
+    cdp = await browserContext.browser().newBrowserCDPSession();
+    const {extensions} = await cdp.send('Extensions.getExtensions');
+    assert.ok(extensions.some(item => item.id === originId && item.enabled), 'Chrome for Testing must retain the installed extension across restart');
+    const initial = await until(() => fixtureHost(profile), 'standby after Chrome restart');
+    const started = performance.now();
+    process.kill(initial, 'SIGTERM');
+    await until(() => {
+      const recovered = fixtureHost(profile);
+      return recovered && recovered !== initial;
+    }, 'automatic standby recovery', 10000);
+    timing.standbyRecoveryMs = Math.round(performance.now() - started);
+  }
   const sibling = browserContext.pages()[0];
   await sibling.goto(origin + '/sibling');
   assert.equal(await sibling.locator('h1').innerText(), siblingMarker);
@@ -168,12 +201,38 @@ try {
   await selected.bringToFront();
 
   await client.connect(new StdioClientTransport({ command: join(root, 'companion'), args: ['shared-tab-mcp'] }));
+  const standbyPid = await until(() => fixtureHost(profile), 'standby host');
+  const worker = browserContext.serviceWorkers().find(worker => worker.url().includes(originId));
+  const shortcut = await worker.evaluate(async () => (await chrome.commands.getAll())
+    .find(c => c.name === 'share-selected-tab')?.shortcut);
+  assert.ok(shortcut, 'A shortcut must be registered in the isolated profile');
   await pairSelected(cdp, selected);
+  assert.equal((await call('tab_scroll', { direction:'down' })).isError, true);
   const first = await success('tab_read');
   assert.equal(first.origin, origin);
   assert.ok(first.text.includes(signedInMarker));
   assert.ok(!JSON.stringify(first).includes(siblingMarker) && !JSON.stringify(first).includes(cookie));
-  const field = first.controls.find(c => c.kind === 'field' && c.label === 'Find supplies');
+  const scrollStart = performance.now();
+  const bottom = await success('tab_scroll', { direction:'bottom' });
+  timing.scrollAndViewMs = Math.round(performance.now() - scrollStart);
+  assert.ok(bottom.scroll.moved && bottom.scroll.atBottom);
+  assert.match(bottom.text, /End of catalogue/);
+  assert.ok(!bottom.text.includes(signedInMarker));
+  assert.equal((await call('tab_click', {ref:first.controls[0].ref})).isError, true);
+  const top = await success('tab_scroll', {direction:'top'});
+  assert.ok(top.scroll.atTop && top.text.includes(signedInMarker));
+  if (checkReconnect) {
+    const actionPid = await until(() => fixtureHost(profile, standbyPid), 'idle paired host');
+    const started = performance.now();
+    process.kill(actionPid, 'SIGKILL');
+    await until(async () => {
+      const current = fixtureHost(profile, standbyPid);
+      return current && current !== actionPid && (await success('tab_status')).state === 'paired';
+    }, 'automatic recovery of the same share', 8000);
+    timing.idleShareRecoveryMs = Math.round(performance.now() - started);
+    assert.equal((await call('tab_scroll', {direction:'down'})).isError, true);
+  }
+  const field = (await success('tab_read')).controls.find(c => c.kind === 'field' && c.label === 'Find supplies');
   assert.ok(field, 'Expected the selected shop search field');
 
   async function review(name, args, selector, expectedLabel, before) {
@@ -230,10 +289,12 @@ try {
   assert.equal((await success('tab_read')).title, 'Store guide');
 
   await sibling.bringToFront();
-  await until(async () => (await success('tab_status')).state === 'idle', 'revocation after switching tabs');
+  assert.equal((await success('tab_status')).state, 'paired');
   const afterSwitch = await call('tab_read');
   assert.equal(afterSwitch.isError, true);
   assert.ok(!JSON.stringify(afterSwitch).includes(siblingMarker));
+  await selected.bringToFront();
+  assert.equal((await success('tab_read')).title, 'Store guide');
   assert.equal((await success('tab_stop')).state, 'idle');
   let amazonRead;
   if (process.argv.includes('--amazon-read')) {
@@ -251,8 +312,8 @@ try {
     assert.equal((await success('tab_stop')).state, 'idle');
     assert.equal((await call('tab_read')).isError, true);
   }
-  console.log(JSON.stringify({ browser: version, nativePairing: true, signedInRead: true, siblingIsolated: true,
-    approvedFills: 1, deniedClicks: 1, basketCommits: basket, staleReferenceDenied: true, explicitStop: true, literalSearch: true, approvedSameSiteNavigation: true, switchRevoked: true, amazonRead }));
+  console.log(JSON.stringify({ browser: version, shortcut, timing, nativePairing: true, signedInRead: true, siblingIsolated: true,
+    approvedFills: 1, deniedClicks: 1, basketCommits: basket, staleReferenceDenied: true, explicitStop: true, literalSearch: true, approvedSameSiteNavigation: true, backgroundReadDenied: true, sameTabResumed: true, standbyRecoveryAndBrowserRestart: checkReconnect, amazonRead }));
 } finally {
   try { await client.close(); }
   finally {

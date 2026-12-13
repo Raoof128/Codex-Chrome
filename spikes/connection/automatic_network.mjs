@@ -112,7 +112,20 @@ function challenge(client) {
   client.destroySoon();
 }
 
-export async function startPublicProxy() {
+export async function startPublicProxy({ connectionLimit = MAX_CONNECTIONS, burst = 64, now = () => performance.now() } = {}) {
+  if (!Number.isInteger(connectionLimit) || connectionLimit < 1 || connectionLimit > MAX_CONNECTIONS ||
+      !Number.isInteger(burst) || burst < 1 || burst > 64) throw new RangeError('Invalid proxy budget');
+  // Bound new unauthenticated handshakes separately from the lifetime
+  // allowance. Each successful authentication returns its temporary token.
+  let tokens = burst, last = now();
+  function admitHandshake() {
+    const current = now();
+    tokens = Math.min(burst, tokens + Math.max(0, current - last) * 0.032);
+    last = current;
+    if (tokens < 1) return false;
+    tokens--;
+    return true;
+  }
   const username = 'companion';
   const password = randomBytes(32).toString('base64url');
   const expected = Buffer.from('Basic ' + Buffer.from(username + ':' + password).toString('base64'));
@@ -135,8 +148,7 @@ export async function startPublicProxy() {
   server.maxHeadersCount = 0;
   server.maxRequestsPerSocket = 1;
   server.on('connection', client => {
-    if (stopping || accepted >= MAX_CONNECTIONS) return client.destroy();
-    accepted++;
+    if (stopping || !admitHandshake()) return client.destroy();
     clients.add(client);
     client.on('error', () => client.destroy());
     client.once('close', () => clients.delete(client));
@@ -146,6 +158,9 @@ export async function startPublicProxy() {
   server.on('connect', async (req, client, head) => {
     if (stopping || !clients.has(client) || head.length > HEADER_LIMIT) return refuse(client);
     if (!authenticated(req, expected)) return challenge(client);
+    tokens = Math.min(burst, tokens + 1);
+    if (accepted >= connectionLimit) return refuse(client);
+    accepted++;
     let upstream;
     let resolver;
     let established = false;

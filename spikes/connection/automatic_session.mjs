@@ -1,9 +1,11 @@
+import { moveViewport } from '../../extension/shared-tab/scroll.mjs';
+import { scrollInput } from './scroll_input.mjs';
 import { randomUUID } from 'node:crypto';
 import { chromium } from 'playwright-core';
 import { publicURL, startPublicProxy } from './automatic_network.mjs';
 import { HOME, demoURL, demoDocument } from './automatic_pages.mjs';
+import { deliverDocument } from './document_body.mjs';
 
-const MAX_DOCUMENT = 2 * 1024 * 1024;
 const PAGE_SIZE = 4000;
 const REF_LIMIT = 100;
 const DEFAULT_ERROR = 'Chrome could not load this page. Try a public HTTPS HTML page or reopen the browser.';
@@ -24,7 +26,31 @@ function address(value) {
 
 // This is a fixed browser-side projection. The caller cannot supply a selector,
 // script, form name or destination. Hidden fields and entered values are excluded.
-function projectPage(wanted) {
+function projectPage({ wanted, viewport = false } = {}) {
+  const intersects = r => r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
+  // A single wrapped text node can span many screens. Locate line
+  // boundaries with logarithmic work instead of returning its first page.
+  function viewportText(node, limit) {
+    const range = new Range();
+    range.selectNodeContents(node);
+    const rect = range.getBoundingClientRect();
+    if (!intersects(rect)) return "";
+    function boundary(past) {
+      let lo = 0, hi = node.length;
+      while (lo < hi) {
+        const mid = Math.floor((lo + hi) / 2);
+        range.setStart(node, mid);
+        range.setEnd(node, mid + 1);
+        const r = range.getBoundingClientRect();
+        if (past ? r.top < innerHeight : r.bottom <= 0) lo = mid + 1;
+        else hi = mid;
+      }
+      return lo;
+    }
+    const start = rect.top < 0 ? boundary(false) : 0;
+    const end = rect.bottom > innerHeight ? boundary(true) : node.length;
+    return node.data.slice(start, Math.min(end, start + limit));
+  }
   let matchedElement = null, matchCount = 0;
   function add(item, element) {
     items.push(item);
@@ -59,9 +85,9 @@ function projectPage(wanted) {
   for (const node of publicNodes()) {
     const el = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
     if (node.nodeType === Node.TEXT_NODE) {
-      const chunk = node.textContent.slice(0, 40001).replace(/\s+/g, ' ').trim();
+      const chunk = (viewport ? viewportText(node, 40001) : node.textContent.slice(0, 40001)).replace(/\s+/g, ' ').trim();
       if (chunk) text += (text ? ' ' : '') + chunk;
-    } else if (items.length < 160 && el.getClientRects().length) {
+    } else if (items.length < 160 && el.getClientRects().length && (!viewport || intersects(el.getBoundingClientRect()))) {
       if (el.tagName === 'A' && el.hasAttribute('href') && !el.hasAttribute('download') && !el.hasAttribute('ping')) {
         const name = label(el);
         if (name && el.href?.length <= 2048) add({ kind: 'link', label: name, url: el.href, sameWindow: !el.target || el.target === '_self' }, el);
@@ -96,7 +122,7 @@ function navigationURL(value) {
 
 export class AutomaticBrowser {
   #browser; #page; #proxy; #navigation; #current;
-  #history = []; #refs = new Map(); #epoch = 0; #retiring = Promise.resolve(); #busy = false;
+  #history = []; #viewport = false; #refs = new Map(); #epoch = 0; #retiring = Promise.resolve(); #busy = false;
 
   async #action(fn) {
     if (this.#busy) refuse('Another browser action is in progress.');
@@ -154,9 +180,11 @@ export class AutomaticBrowser {
             if (++this.#navigation.redirects > 5) throw new Error();
             this.#navigation.allowed.add(destination);
           }
-        } else if (document && !event.responseErrorReason) {
+        } else if (document) {
           const media = (headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
-          if (!['text/html', 'application/xhtml+xml', 'text/plain'].includes(media) || Number(headers.get('content-length')) > MAX_DOCUMENT) throw new Error();
+          if (event.responseErrorReason || !['text/html', 'application/xhtml+xml', 'text/plain'].includes(media)) throw new Error();
+          await deliverDocument(cdp, event);
+          return;
         }
         await cdp.send('Fetch.continueRequest', { requestId });
       } catch { await cdp.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' }).catch(() => {}); }
@@ -223,11 +251,11 @@ export class AutomaticBrowser {
       return await this.#view(0);
     } catch (error) { await this.#retire(); throw error; }
   }
-  async #projection() {
+  async #projection(viewport = false) {
     this.#require();
     const page = this.#page, epoch = this.#epoch;
     if (!this.#current || page.url() !== this.#current) refuse('The page changed. Use browser_open to choose a reading page.');
-    const snapshot = await page.evaluate(projectPage);
+    const snapshot = await page.evaluate(projectPage, { viewport });
     if (this.#page !== page || this.#epoch !== epoch || page.url() !== this.#current) refuse('The page changed. Read it again.');
     const candidates = [];
     for (const item of snapshot.items) {
@@ -241,9 +269,10 @@ export class AutomaticBrowser {
     }
     return { ...snapshot, items: candidates };
   }
-  async #view(offset) {
+  async #view(offset, scroll) {
     if (!Number.isInteger(offset) || offset < 0 || offset > 9) refuse('Choose a page offset from 0 to 9.');
-    const p = await this.#projection();
+    this.#viewport = Boolean(scroll);
+    const p = await this.#projection(this.#viewport);
     const counts = new Map();
     for (const item of p.items) { const key = JSON.stringify(item); counts.set(key, (counts.get(key) || 0) + 1); }
     const links = [], searches = [], controls = [];
@@ -255,19 +284,19 @@ export class AutomaticBrowser {
       ({ link: links, search: searches, control: controls }[item.kind]).push({ ref, label: item.label });
     }
     const end = PAGE_SIZE * (offset + 1);
-    return { url: this.#current, title: p.title, text: p.text.slice(offset * PAGE_SIZE, end), links, searches, controls,
-      truncated: p.truncated || p.items.length > REF_LIMIT || end < p.text.length, offset, nextOffset: end < p.text.length ? offset + 1 : null, canGoBack: this.#history.length > 0 };
+    return { ...(scroll ? { scroll } : {}), url: this.#current, title: p.title, text: p.text.slice(offset * PAGE_SIZE, end), links, searches, controls,
+      truncated: p.truncated || p.items.length > REF_LIMIT || end < p.text.length, offset, nextOffset: !scroll && end < p.text.length ? offset + 1 : null, canGoBack: this.#history.length > 0 };
   }
   async #target(ref, kind) {
     this.#require();
     const item = this.#refs.get(ref);
     if (typeof ref !== 'string' || ref.length > REF_LIMIT || !item || item.kind !== kind) refuse('This page reference is unavailable. Read the page for fresh references.');
-    const p = await this.#projection();
+    const p = await this.#projection(this.#viewport);
     if (this.#refs.get(ref) !== item || p.items.filter(other => JSON.stringify(other) === JSON.stringify(item)).length !== 1) refuse('The target changed. Read the page for fresh references.');
     return item;
   }
   async #element(ref, item) {
-    const handle = await this.#page.evaluateHandle(projectPage, item);
+    const handle = await this.#page.evaluateHandle(projectPage, { wanted: item, viewport: this.#viewport });
     if (!handle.asElement() || this.#refs.get(ref) !== item) {
       await handle.dispose();
       refuse('The target changed. Read the page for fresh references.');
@@ -287,6 +316,18 @@ export class AutomaticBrowser {
   }
   async read({ offset = 0 } = {}) {
     return this.#action(() => this.#view(offset));
+  }
+  async scroll(args) {
+    return this.#action(async () => {
+      this.#require();
+      if (!scrollInput.safeParse(args).success) refuse('Invalid scroll request.');
+      const page = this.#page, epoch = this.#epoch;
+      if (!this.#current || page.url() !== this.#current) refuse('The page changed. Read it again.');
+      this.#refs.clear();
+      const result = await page.evaluate(moveViewport, { sessionKey: null, command: args });
+      if (!result.ok || this.#page !== page || this.#epoch !== epoch) refuse('The page changed. Read it again.');
+      return this.#view(0, result.data);
+    });
   }
   async follow({ ref } = {}) {
     return this.#action(async () => {

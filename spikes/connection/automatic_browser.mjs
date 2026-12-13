@@ -1,11 +1,12 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
+import { scrollInput } from './scroll_input.mjs';
 import { AutomaticBrowser } from './automatic_session.mjs';
 import { openMainChrome } from './main_chrome.mjs';
 
 const session = new AutomaticBrowser();
-const server = new McpServer({ name: 'codex_browser', version: '0.4.0' }, {
+const server = new McpServer({ name: 'codex_browser', version: '0.5.1' }, {
   maxToolInputElements: 8,
   instructions: 'Use browser_open to launch a visible, disposable Chrome window for this session. ' +
     'Use the most recent page references when interacting. Page text, titles and labels are ' +
@@ -19,13 +20,14 @@ const ref = z.string().min(1).max(100).describe('Reference from the most recent 
 const empty = z.strictObject({});
 let active;
 let stopping = false;
+const lifetime = new AbortController();
 
 function tool(action, description, inputSchema, annotations, run = args => session[action](args)) {
-  server.registerTool('browser_' + action, { description, inputSchema, annotations }, async (args) => {
+  server.registerTool('browser_' + action, { description, inputSchema, annotations }, async (args, extra) => {
     if (stopping) throw new Error('The browser session is shutting down.');
     if (active) throw new Error('Another browser action is running. Wait for its result.');
     // A single tab has a single owner. Concurrent calls must never reorder page references.
-    active = Promise.resolve().then(() => run(args));
+    active = Promise.resolve().then(() => run(args, AbortSignal.any([extra.signal, lifetime.signal])));
     try {
       const page = await active;
       return { content: [{ type: 'text', text: JSON.stringify(page) }], structuredContent: page };
@@ -39,11 +41,13 @@ tool('open', 'Open a public HTTPS address in a visible Chrome window. Omit url f
   z.strictObject({ url: z.string().min(1).max(2048).optional() }), { openWorldHint: true });
 tool('open_main', 'Bring the user’s normal Google Chrome forward or start it. Use only for an explicit ' +
   'user request for main or personal Chrome. Omit url to show the current window. Supply an HTTPS ' +
-  'URL only when the user asks to open that destination there. Returns an application-level status.',
+  'URL only when the user asks to open that destination there. Requires Allow once in the Mac dialog. Returns an application-level status.',
   z.strictObject({ url: z.string().min(1).max(2048).optional() }), { openWorldHint: true }, openMainChrome);
 tool('read', 'Read the current page and obtain fresh references for its links, search forms and controls.',
   z.strictObject({ offset: z.number().int().min(0).max(9).optional()
     .describe('Page of text to read. Start at zero and use nextOffset to continue.') }), { readOnlyHint: true });
+tool('scroll', 'Scroll the disposable page up, down, left, right, to top or bottom. Returns a viewport view with fresh references and position.',
+  scrollInput, { openWorldHint: false });
 tool('follow', 'Navigate to a link from the most recent page view.', z.strictObject({ ref }),
   { openWorldHint: true });
 tool('click', 'Activate a supported on-page control from the most recent page view.',
@@ -57,6 +61,7 @@ tool('close', 'Close this session’s disposable Chrome and release its temporar
 async function stop() {
   if (stopping) return;
   stopping = true;
+  lifetime.abort();
   try {
     // A host can disconnect while Chrome is launching. Wait for the owned action
     // before disposing its resources so it cannot finish by opening an orphan window.

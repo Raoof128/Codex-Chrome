@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from urllib.parse import urlencode
 from urllib.request import urlopen
@@ -215,6 +216,41 @@ class SmokeTasks(unittest.TestCase):
             with self.assertRaises(sqlite3.Error):
                 grade(state, {})
             self.assertFalse(state.exists())
+
+
+class FixtureCapacity(unittest.TestCase):
+    def test_admission_deadline_and_retirement(self):
+        with tempfile.TemporaryDirectory() as temp:
+            state = Path(temp) / "attempt.sqlite"
+            reset(state, "dashboard_lookup", 1)
+            with FixtureServer(state, 0) as server:
+                server.max_workers = 1
+                server.request_seconds = 0.2
+                server.timeout = 1
+                address = ("127.0.0.1", server.server_port)
+                with socket.create_connection(address, 1) as first:
+                    server.handle_request()
+                    with socket.create_connection(address, 1) as extra:
+                        server.handle_request()
+                        self.assertEqual(extra.recv(1), b"")
+                    with server._guard:
+                        self.assertEqual(len(server._active), 1)
+                    self.assertEqual(first.recv(1), b"")
+                until = time.monotonic() + 1
+                while time.monotonic() < until:
+                    with server._guard:
+                        if not server._active:
+                            break
+                    time.sleep(0.005)
+                # Close joins workers without waiting for the socket timeout.
+                server.request_seconds = 30
+                with socket.create_connection(address, 1) as held:
+                    server.handle_request()
+                    with server._guard:
+                        self.assertEqual(len(server._active), 1)
+                    server.server_close()
+                    self.assertEqual(held.recv(1), b"")
+                    self.assertFalse(server._active)
 
 
 if __name__ == "__main__":

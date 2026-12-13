@@ -300,3 +300,23 @@ test('concurrent unparsed sockets are bounded and shutdown drains all clients', 
   await Promise.all([proxy.close(), ...closed]);
   assert.equal(outbound.mock.callCount(), 0);
 });
+
+test('rejected handshakes replenish separately from the authenticated lifetime budget', async t => {
+  let clock = 0;
+  const dns = t.mock.method(Resolver.prototype, 'resolve4', async () => []);
+  refuseOutbound(t);
+  const proxy = await startPublicProxy({connectionLimit:1, burst:1, now:() => clock});
+  t.after(() => proxy.close());
+  const message = request('example.com:443');
+  assert.match(await exchange(proxy, message, false), /^HTTP\/1\.1 407 /);
+  const limited = await exchange(proxy, message, false).catch(error => {
+    assert.equal(error.code, 'ECONNRESET');
+    return '';
+  });
+  assert.equal(limited, '');
+  clock += 1000;
+  assert.match(await exchange(proxy, message), /^HTTP\/1\.1 403 /);
+  assert.equal(dns.mock.callCount(), 1);
+  assert.match(await exchange(proxy, message), /^HTTP\/1\.1 403 /);
+  assert.equal(dns.mock.callCount(), 1);
+});

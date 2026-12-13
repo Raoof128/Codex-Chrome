@@ -599,3 +599,102 @@ class TestEngine(unittest.IsolatedAsyncioTestCase):
             (await self.engine.control("status", {}))["lastOperation"]["lifecycle"],
             "completed",
         )
+
+    async def test_independent_rolling_admission_and_replay_after_restart(self):
+        self.engine.max_bindings = 1
+        params = {"goal": "additional work"}
+        self.assertEqual(
+            (await self.public("task.create", params))["error"]["code"], "QUEUE_FULL"
+        )
+        self.principal = "desktop"
+        receipt = await self.result("task.create", params, "desktop-work")
+        await self.engine.close()
+        self.engine = Engine(self.path, self.key, self.fixture)
+        self.engine.max_bindings = 1
+        for principal in ("cli", "desktop"):
+            self.principal = principal
+            self.assertEqual(
+                (await self.public("task.create", params))["error"]["code"],
+                "QUEUE_FULL",
+            )
+        with self.engine.store.db:
+            self.engine.store.db.execute(
+                "UPDATE admissions SET admitted=1 WHERE principal='desktop'"
+            )
+        self.engine.store.last_prune = 0
+        await self.result("task.create", params)
+        self.assertEqual(
+            await self.result("task.create", params, "desktop-work"), receipt
+        )
+        conflict = await self.public("task.create", {"goal": "other"}, "desktop-work")
+        self.assertEqual(conflict["error"]["code"], "REQUEST_ID_CONFLICT")
+        self.principal = "cli"
+        self.assertEqual(
+            (await self.public("task.create", params))["error"]["code"], "QUEUE_FULL"
+        )
+
+    async def test_ready_operation_has_reserved_completion_capacity(self):
+        self.engine.max_bindings = 4
+        await self.ready()
+        self.engine.queue[self.principal] = 8
+        self.assertEqual(
+            (await self.public("operation.resume", self.resume))["error"]["code"],
+            "QUEUE_FULL",
+        )
+        self.engine.queue[self.principal] = 0
+        blocked = await self.public("task.create", {"goal": "extra"})
+        self.assertEqual(blocked["error"]["code"], "QUEUE_FULL")
+        invalid = await self.public(
+            "operation.resume", {**self.resume, "operationId": "wrong"}
+        )
+        self.assertEqual(invalid["error"]["code"], "QUEUE_FULL")
+        self.assertEqual(
+            (await self.result("operation.resume", self.resume))["lifecycle"],
+            "completed",
+        )
+        self.assertEqual(self.fixture.effect_count, 1)
+        self.assertEqual(self.engine.store.active_count(self.principal), 4)
+
+    async def test_handoffs_are_isolated_and_dismissal_is_exact(self):
+        self.engine.max_handoffs = 1
+        first = await self.result(
+            "handoff.request", {"taskId": self.task, "intent": "resume"}
+        )
+        pause = await self.public(
+            "handoff.request", {"taskId": self.task, "intent": "pause"}
+        )
+        self.assertEqual(pause["error"]["code"], "QUEUE_FULL")
+        self.assertFalse(self.engine.enabled)
+        self.principal = "desktop"
+        other = (await self.result("task.create", {"goal": "desktop work"}))["taskId"]
+        second = await self.result(
+            "handoff.request", {"taskId": other, "intent": "resume"}
+        )
+        with self.assertRaises(ValueError):
+            await self.engine.control(
+                "dismiss", {"taskId": other, "reviewRef": first["reviewRef"]}
+            )
+        await self.engine.control(
+            "dismiss", {"taskId": self.task, "reviewRef": first["reviewRef"]}
+        )
+        self.assertFalse(self.engine.enabled)
+        notices = (await self.engine.control("status", {}))["handoffRequests"]
+        self.assertEqual([n["reviewRef"] for n in notices], [second["reviewRef"]])
+        self.principal = "cli"
+        await self.engine.control("enable", {})
+        self.engine.max_bindings = 1
+        await self.public("handoff.request", {"taskId": self.task, "intent": "pause"})
+        self.assertFalse(self.engine.enabled)
+
+    async def test_v4_migration_preserves_existing_replay_and_uncertain_barrier(self):
+        await self.uncertain_commit()
+        with self.engine.store.db:
+            self.engine.store.db.execute("DROP TABLE admissions")
+            self.engine.store.db.execute("PRAGMA user_version=4")
+        await self.engine.close()
+        self.engine = Engine(self.path, self.key, self.fixture)
+        original = await self.result("task.create", {"goal": "SENSITIVE-GOAL"}, "req-1")
+        self.assertEqual(original["taskId"], self.task)
+        self.assertEqual(self.engine.store.active_count(self.principal), 0)
+        blocked = await self.public("actions", self.params)
+        self.assertEqual(blocked["error"]["code"], "UNCERTAIN_EFFECT_BLOCK")

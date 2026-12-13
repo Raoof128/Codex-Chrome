@@ -6,7 +6,9 @@ export function operatePage(origin, sessionKey, phase, command = {}) {
       location.protocol !== "https:" || location.origin !== origin) {
     return fail("Open the shared tab and try again.");
   }
-  if (phase === "read" && (!document.body || document.readyState === "loading")) {
+  const viewport = phase === "viewport";
+  const intersects = r => r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
+  if ((viewport || phase === "read") && (!document.body || document.readyState === "loading")) {
     return fail("The shared tab is still loading. Read again in a moment.");
   }
   if (!document.body || /\/(?:ap\/(?:signin|mfa)|checkout|payment|payments|buy\/spc|gp\/buy|login|signin|password|credentials|wallet|oauth|authorize)(?:\/|$)/i.test(location.pathname)) {
@@ -26,6 +28,29 @@ export function operatePage(origin, sessionKey, phase, command = {}) {
       closed = closed.parentElement?.closest("details:not([open])");
     }
     return true;
+  }
+  // A single wrapped text node can span many screens. Locate line
+  // boundaries with logarithmic work instead of returning its first page.
+  function viewportText(node, limit) {
+    const range = new Range();
+    range.selectNodeContents(node);
+    const rect = range.getBoundingClientRect();
+    if (!intersects(rect)) return "";
+    function boundary(past) {
+      let lo = 0, hi = node.length;
+      while (lo < hi) {
+        const mid = Math.floor((lo + hi) / 2);
+        range.setStart(node, mid);
+        range.setEnd(node, mid + 1);
+        const r = range.getBoundingClientRect();
+        if (past ? r.top < innerHeight : r.bottom <= 0) lo = mid + 1;
+        else hi = mid;
+      }
+      return lo;
+    }
+    const start = rect.top < 0 ? boundary(false) : 0;
+    const end = rect.bottom > innerHeight ? boundary(true) : node.length;
+    return node.data.slice(start, Math.min(end, start + limit));
   }
   function renderedText(node) {
     if (!node.parentElement || !visible(node.parentElement)) return false;
@@ -141,7 +166,9 @@ export function operatePage(origin, sessionKey, phase, command = {}) {
     return {kind,label,context,destination,signature};
   }
 
-  if (phase === "read") {
+  if (viewport && (current?.sessionKey !== sessionKey || current.href !== location.href))
+    return fail("Read the shared tab again.");
+  if (phase === "read" || viewport) {
     const query = command.query?.trim().toLowerCase() || "";
     const controls = [], links = [], fragments = [];
     const references = new Map();
@@ -160,7 +187,8 @@ export function operatePage(origin, sessionKey, phase, command = {}) {
               (node.type === "password" || sensitive.test([node.id,node.name,node.autocomplete,node.getAttribute("aria-label")].join(" ")))) {
             return fail("This page contains a protected field.");
           }
-          if (node.matches('a[href],button,input,textarea,summary,[role="button"]')) {
+          if (node.matches('a[href],button,input,textarea,summary,[role="button"]') &&
+              (!viewport || intersects(node.getBoundingClientRect()))) {
             const item = describe(node);
             const list = item?.kind === "link" ? links : controls;
             const matches = item && (!query || (item.label + " " + item.context).toLowerCase().includes(query));
@@ -173,9 +201,9 @@ export function operatePage(origin, sessionKey, phase, command = {}) {
           if (node.matches(excluded + ",input")) descend = false;
         }
       } else if (node.nodeType === Node.TEXT_NODE && length < 4000 && renderedText(node)) {
-        const raw = node.textContent.slice(0, 8192);
+        const raw = viewport ? viewportText(node, 8192) : node.textContent.slice(0, 8192);
         const match = query ? raw.toLowerCase().indexOf(query) : 0;
-        const text = match < 0 ? "" : clean(raw.slice(Math.max(0, match - 80)), Math.min(500, 4000 - length));
+        const text = match < 0 ? "" : clean(raw.slice(Math.max(0, match - 80)), Math.min(viewport ? 4000 : 500, 4000 - length));
         if (text && !sensitive.test(text)) {
           fragments.push(text);
           length += text.length + 1;
@@ -199,7 +227,7 @@ export function operatePage(origin, sessionKey, phase, command = {}) {
     // Release detached wrappers even if the connection is revoked on this page.
     if (current) { clearTimeout(current.expiry); current.references.clear(); }
     const expiry = setTimeout(() => references.clear(), 120000);
-    globalThis[stateKey] = {sessionKey, href:location.href, references, expiry};
+    globalThis[stateKey] = {sessionKey, href:location.href, references, expiry, expiresAt:Date.now() + 120000};
     return {ok:true, data};
   }
 

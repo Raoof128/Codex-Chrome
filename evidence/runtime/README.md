@@ -1,5 +1,27 @@
 # Runtime verification on the target Mac
 
+## 14 December 2026 · v0.5.1 audit fixes
+
+The full suite passed 284 tests with zero failures, errors, cancellations or skips. The project now requires a fresh native decision to launch regular Chrome, isolates client quotas, bounds decoded document size and limits local connection handling. Chrome displayed the enabled 0.5.1 extension, its assigned shortcut and its connected standby status. [Fixes and verification](companion-fixes-0.5.1.md)
+
+## 14 December 2026 · v0.5.0 scrolling and automatic recovery
+
+The full suite passed 276 tests with zero failures, errors or skips. Both Codex hosts discovered nine browser tools and seven shared-tab tools. Five Chrome for Testing runs measured median recovery of 350 ms for standby process launch and 239 ms for an idle paired share. A scroll and fresh view took 41 ms at the median. [Capability audit, measurements and remaining limits](companion-audit-0.5.0.md)
+
+## 10 December 2026 · v0.4.1 automatic connection
+
+The full suite passed 268 tests (126 protocol, 11 fixture, 69 runtime and 62 Node) with zero failures, errors or skips. A separate Chrome for Testing 159 run started the standby host automatically after a browser restart. After the test terminated that host, Chrome started a replacement without opening the toolbar. The test then paired from a matching chat button, denied a background read and resumed on the original tab. The regular Chrome toolbar separately displayed **Local companion connected**. The restart and host-loss checks used the temporary test profile. [Recovery test](../../tests/shared_tab_smoke.mjs)
+
+## 7 December 2026 · v0.4.0 selected-tab release
+
+The clean install passed all 265 automated tests (126 protocol, 11 fixture, 68 Python runtime and 60 Node). There were zero failures, errors or skips. The source ZIP contained 391 files and its SHA-256 was `e229e7643542950e8ea9fae290fa8328ebbaad29789f72d73a436bfd1f57a1de`. [Verified source revision](https://github.com/Raoof128/Codex-Chrome/tree/f60bf8fb735afcc80b4440b4240b3ee4fb5793c7)
+
+In Chrome for Testing 159, the extension and native host paired with a synthetic signed-in shop. The reader saw the member page and omitted the sibling tab marker and session cookie. Denying the basket click left the quantity at zero. Approving it once raised the quantity to one, and reusing its stale reference left it at one. Stop and switching tabs both revoked reads. The signed-out Amazon Australia probe returned **Server Busy**. Signed-in Amazon control through this MCP remains unverified. [Repeatable selected-tab test](../../tests/shared_tab_smoke.mjs)
+
+On the configured Mac, the CLI and the desktop-bundled host discovered eight disposable/main-browser tools and six shared-tab tools outside the checkout. Two fresh CLI chats exercised the user-wide default. One opened the disposable start page, read “Companion library” and closed it. The other returned the matching pairing code and performed no personal-page actions. The user-wide skill and preferences are local installation settings.
+
+## Earlier releases
+
 The v0.2 automatic browser launched a visible Chrome window from a natural-language Codex CLI request, followed an IANA link, read its destination, returned, and closed. The model’s answer matched the browser’s page title. A separate public workflow submitted a Python.org search and opened a verified release result. Both installed Codex host executables exercised the seven tools on the offline start page. [Automatic browser verification](automatic-browser.json)
 
 The original nine v0.1 executor methods use a disposable, locally served fixture. The independent structured-update grader saw exactly one submission and one commit on the intended case. The new owner reopened it and read back the saved values. [Update receipt](sdk-workflow.json) · [Lookup receipt](sdk-lookup.json) · [Queue receipt](sdk-queue.json)
@@ -16,18 +38,18 @@ The original nine v0.1 executor methods use a disposable, locally served fixture
 
 The source ZIP was extracted to a new directory on the same Mac. A fresh Python environment installed six hash-pinned packages, npm installed the locked Node tree, all three enrolled identities completed mutual TLS, and the newly installed launcher ran the graded workflow. Packaging excludes enrollment, journals, browser profiles, installed dependencies and machine-specific Codex registration.
 
-## Automated checks
+### Automated checks
 
 `make check` passed 199 tests with zero failures, errors or skips. The total comprises 126 protocol tests, 11 fixture tests, 47 runtime tests and 15 Node tests. The original plan separately passed 905 artifact checks covering the integrity of 133 files. The three public MCP workflow grades and the 24 direct-driver replays are separate from those counts.
 
-## Qualification limits
+### Qualification limits
 
-The existing-profile gate is still closed. In the supervised profile the official extension returned an unselected tab, including when tab grouping was disabled. Tests of the shipped build used a fresh Chrome profile and a loopback fixture origin. The two host checks were model-free. Interactive desktop GUI operation, personal Chrome writes, full upstream disk quotas, sleep/wake on hardware and the proposed continuation speed comparisons remain unqualified. [Connection decision](../connection/decision.md) · [Target environment](../compatibility/manifest.json)
+The original Playwright existing-profile route remains disabled. In the supervised profile the official extension returned an unselected tab, including when tab grouping was disabled. Tests of the original executor used a fresh Chrome profile and a loopback fixture origin. The two host checks were model-free. Interactive desktop GUI operation, personal Chrome writes, full upstream disk quotas, sleep/wake on hardware and the proposed continuation speed comparisons remain unqualified. [Connection decision](../connection/decision.md) · [Target environment](../compatibility/manifest.json)
 
 The initial integration exposed a certificate compatibility issue. The system LibreSSL generated explicit EC parameters, which Python’s strict TLS verifier rejected. Enrollment now generates named P-256 keys and performs a full in-memory mutual-TLS handshake with every enrolled client. The transport tests and both host checks passed with verification enabled. [Enrollment](../../packages/companion/security.py)
 
 The fixture capability manifest records the three observed loopback origins, exact-version fingerprint and recipe scope. Each new fixture session gets a fresh, independently checked origin. [Fixture capability manifest](fixture-runtime-v1.json)
 
-## Local implementation choices
+### Local implementation choices
 
 The broker and stdio adapter reuse the existing Python validator and SQLite journal. The native panel uses SwiftUI and a signed-bundle control client. Registration is scoped to this checkout. A local Git repository was initialized for the Codex Run action. The build made no commits, remote pushes or global trust changes.

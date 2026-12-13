@@ -22,7 +22,7 @@ async function fixture(t, html) {
 
 test("manifest stays tab-scoped and has the native host's fixed extension ID", async () => {
   const manifest = JSON.parse(await readFile(new URL("../../extension/shared-tab/manifest.json",import.meta.url),"utf8"));
-  assert.deepEqual(manifest.permissions.toSorted(), ["activeTab","nativeMessaging","scripting"]);
+  assert.deepEqual(manifest.permissions.toSorted(), ["activeTab","alarms","nativeMessaging","scripting"]);
   assert.equal(manifest.host_permissions, undefined);
   assert.equal(manifest.content_scripts, undefined);
   const hash = createHash("sha256").update(Buffer.from(manifest.key,"base64")).digest("hex").slice(0,32);
@@ -127,4 +127,34 @@ test("a literal read query finds controls, product headings and page text beyond
   assert.equal(filtered.controls[0].label,"Choose item");
   assert.match(filtered.text,/cobalt \[kit\] available/i);
   assert.equal((await run("prepare",{op:"click",ref:original.controls[0].ref})).ok,false);
+});
+
+test("scroll targets the central panel and replaces stale controls with the revealed viewport", async t => {
+  const {moveViewport} = await import("../../extension/shared-tab/scroll.mjs");
+  const {page,run,read} = await fixture(t, '<style>body{margin:0}main{height:100vh;overflow:auto}</style>' +
+    '<main><button>Start here</button>' + '<p>Contents</p>'.repeat(600) + '<button>Final entry</button></main>');
+  const move = (direction, sessionKey="session") => page.evaluate(moveViewport, {origin,sessionKey,command:{direction}});
+  assert.equal((await move("bottom")).ok,false);
+  const first = await read();
+  assert.equal((await move("bottom","different")).ok,false);
+  assert.equal((await move("other")).ok,false);
+  const bottom = await move("bottom");
+  assert.equal(bottom.data.target,"panel");
+  assert.equal(bottom.data.atBottom,true);
+  assert.equal((await run("prepare",{op:"click",ref:first.controls[0].ref})).ok,false);
+  const view = (await run("viewport")).data;
+  assert.doesNotMatch(view.text,/Start here/);
+  assert.match(view.text,/Final entry/);
+  assert.deepEqual(view.controls.map(c=>c.label),["Final entry"]);
+  assert.equal((await move("top")).data.atTop,true);
+  await page.locator("main").evaluate(el => {
+    el.style.width = "45vw";
+    el.style.margin = "auto";
+    el.textContent = "Start here " + "wrapped text ".repeat(2000) + "Final paragraph";
+  });
+  await read();
+  assert.ok((await move("bottom")).data.atBottom);
+  const paragraph = (await run("viewport")).data.text;
+  assert.doesNotMatch(paragraph,/Start here/);
+  assert.match(paragraph,/Final paragraph/);
 });

@@ -54,7 +54,7 @@ class Execution:
         ):
             raise Refusal("CONTEXT_CHANGED")
 
-    def _propose(self, check, params):
+    def _propose(self, check, principal, params):
         if self._barrier():
             raise Refusal("UNCERTAIN_EFFECT_BLOCK")
         self._live(params["taskId"], params["tabId"])
@@ -119,7 +119,7 @@ class Execution:
         ):
             raise Refusal("PAYLOAD_TOO_LARGE")
         self.store.save(op, definition)
-        self.store.remember(check, operation=oid)
+        self.store.remember(check, principal, operation=oid)
         self.proposals[oid] = {
             "params": params,
             "steps": steps,
@@ -139,12 +139,12 @@ class Execution:
         self._expire(op)
         op = self.store.operation(oid)
         if op["lifecycle"] != "ready":
-            self.store.remember(check, operation=oid)
+            self.store.remember(check, principal, operation=oid)
             return {"result": op}
         if self.queue[principal] >= 8:
             raise Refusal("QUEUE_FULL")
         plan = self.proposals[oid]
-        self.store.remember(check, operation=oid)
+        self.store.remember(check, principal, operation=oid)
         if self._barrier():
             finish(op, "rejected")
             self.store.save(op)

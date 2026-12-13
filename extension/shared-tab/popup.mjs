@@ -18,13 +18,27 @@ async function refresh() {
     if (at !== revision) return;
     if (!state?.ok) throw Error();
     displayed = state;
+    element("host").textContent = state.hostReady ? "Local companion connected" : "Local companion reconnecting…";
     document.querySelector("h1").textContent = state.shared ? "Sharing this tab" : "Share this tab";
     element("origin").textContent = state.origin || "Select a regular HTTPS tab to share.";
     element("message").textContent = state.notice || (state.connecting ? "Connecting to Codex…" :
       state.pending ? "Codex is waiting for your decision." :
-      state.shared ? "Codex is connected. Keep this tab selected while you work." : "");
-    element("pair").hidden = !state.origin || state.shared || state.connecting;
-    element("stop").hidden = !(state.shared || state.connecting);
+      state.elsewhere ? "Return to the tab you shared to continue." :
+      state.shared ? "Codex can work on this tab." : "Select the code shown in your Codex chat.");
+    element("pair").hidden = !state.origin || state.shared || state.connecting || state.elsewhere;
+    element("stop").hidden = !(state.shared || state.connecting || state.elsewhere);
+    const choices = element("offers");
+    if (choices.dataset.codes !== state.offers.join()) {
+      choices.dataset.codes = state.offers.join();
+      choices.replaceChildren(...state.offers.map(code => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.dataset.code = code;
+        button.textContent = "Share with chat " + code;
+        button.addEventListener("click", () => share(code));
+        return button;
+      }));
+    }
     element("review").hidden = !state.pending;
     if (state.shared || state.connecting) element("code").value = "";
     element("details").replaceChildren();
@@ -54,8 +68,11 @@ async function submit(ui, extra = {}) {
 
 element("pair").addEventListener("submit", event => {
   event.preventDefault();
-  void submit("share", {code:element("code").value, follow:element("follow").checked});
+  share(element("code").value);
 });
+function share(code) {
+  void submit("share", {code, follow:element("follow").checked, keepPaired:element("keep").checked});
+}
 element("stop").addEventListener("click", () => void submit("stop"));
 for (const [id,allow] of [["allow",true],["deny",false]]) {
   element(id).addEventListener("click", () => {
@@ -66,3 +83,9 @@ chrome.runtime.onMessage.addListener(message => {
   if (message?.event === "shared-tab-updated") void refresh();
 });
 void refresh();
+function requestOffers() {
+  if (!displayed?.shared && !displayed?.connecting && !displayed?.elsewhere)
+    chrome.runtime.sendMessage({ui:"offers"}).catch(() => {});
+}
+requestOffers();
+setInterval(requestOffers, 300);

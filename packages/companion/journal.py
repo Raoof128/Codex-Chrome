@@ -47,7 +47,7 @@ class Journal:
             self.db.execute("PRAGMA foreign_keys=ON")
             self.db.execute("PRAGMA synchronous=FULL")
             version = self.db.execute("PRAGMA user_version").fetchone()[0]
-            if version not in (0, 1, 2, 3, 4):
+            if version not in (0, 1, 2, 3, 4, 5):
                 raise ValueError("Unknown journal version.")
             self.db.executescript("""
                 CREATE TABLE IF NOT EXISTS tasks (
@@ -57,9 +57,15 @@ class Journal:
                     id TEXT PRIMARY KEY, task TEXT NOT NULL REFERENCES tasks(id),
                     definition TEXT NOT NULL, state TEXT NOT NULL, receipt TEXT NOT NULL, terminal_at REAL);
                 CREATE INDEX IF NOT EXISTS by_task ON ops(task);
+                CREATE INDEX IF NOT EXISTS pending_ops ON ops(task)
+                    WHERE state IN ('awaiting_approval','ready');
                 CREATE TABLE IF NOT EXISTS requests (
                     id BLOB PRIMARY KEY, digest BLOB NOT NULL, operation TEXT,
                     receipt TEXT, receipt_expires REAL);
+                CREATE TABLE IF NOT EXISTS admissions (
+                    request BLOB PRIMARY KEY REFERENCES requests(id),
+                    principal TEXT NOT NULL, admitted REAL NOT NULL);
+                CREATE INDEX IF NOT EXISTS by_principal ON admissions(principal, admitted);
                 CREATE TABLE IF NOT EXISTS evidence (
                     id TEXT PRIMARY KEY, op TEXT NOT NULL REFERENCES ops(id),
                     step TEXT NOT NULL, kind TEXT NOT NULL, created REAL NOT NULL);
@@ -87,7 +93,7 @@ class Journal:
                     self.db.execute(
                         "ALTER TABLE requests ADD COLUMN receipt_expires REAL"
                     )
-                self.db.execute("PRAGMA user_version=4")
+                self.db.execute("PRAGMA user_version=5")
                 self.last_prune = 0.0
                 fingerprint = hmac.digest(
                     key, b"companion-installation-check-1", "sha256"
@@ -130,7 +136,12 @@ class Journal:
         return row["digest"] if row else None
 
     def remember(
-        self, check, *, operation: str | None = None, receipt: dict | None = None
+        self,
+        check,
+        principal: str,
+        *,
+        operation: str | None = None,
+        receipt: dict | None = None,
     ) -> None:
         expiry = (
             time.time() + 7 * 86400 if receipt and check.key.scope == "task" else None
@@ -144,6 +155,13 @@ class Journal:
                 encode(receipt) if receipt else None,
                 expiry,
             ),
+        )
+
+        # Admission is charged in the same transaction as the replay binding.
+        # Older journals have no trustworthy attribution for historical requests.
+        self.db.execute(
+            "INSERT INTO admissions(request,principal,admitted) VALUES(?,?,?)",
+            (self.opaque_key(check.key), principal, time.time()),
         )
 
     def task(self, task_id: str):
@@ -241,8 +259,11 @@ class Journal:
             "INSERT INTO evidence VALUES(?,?,?,?,?)", (ref, op, step, kind, time.time())
         )
 
-    def count(self) -> int:
-        return self.db.execute("SELECT count(*) FROM requests").fetchone()[0]
+    def active_count(self, principal: str) -> int:
+        return self.db.execute(
+            "SELECT COUNT(*) FROM admissions WHERE principal=? AND admitted>=?",
+            (principal, time.time() - 7 * 86400),
+        ).fetchone()[0]
 
     def prune(self) -> None:
         # Compact request HMACs always survive ordinary receipt retention.
@@ -263,6 +284,9 @@ class Journal:
         )
         self.db.execute("DELETE FROM ops WHERE terminal_at<?", (cutoff,))
         self.db.execute("DELETE FROM handoffs WHERE created<?", (cutoff,))
+        # Expire quota charges only. Requests and uncertain effects keep their
+        # original identities, even after an ownership transfer or restart.
+        self.db.execute("DELETE FROM admissions WHERE admitted<?", (cutoff,))
         self.last_prune = time.monotonic()
 
     def effect_ref(self, operation: str, step: str) -> str:

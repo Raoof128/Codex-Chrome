@@ -99,3 +99,24 @@ test('invalid origins and credentials rejected before Chrome launches', async t 
   }
   assert.equal(browsers.length, 0);
 });
+
+test('physical scroll returns the new viewport, fresh usable controls and boundaries', async t => {
+  const { reader, page } = isolatedReader(t);
+  const old = await reader.open();
+  await page().setContent('<h1>Beginning</h1>' + '<p>Earlier section</p>'.repeat(410) +
+    '<div style="width:300vw">Wide</div><a href="/privacy">End link</a>');
+  for (const args of [{}, { direction:'bottom', pixels:3 }, { direction:'down', pixels:0 }])
+    await assert.rejects(reader.scroll(args), /Invalid scroll/);
+  const down = await reader.scroll({ direction:'down', pixels:150 });
+  assert.equal(down.scroll.y, 150);
+  await assert.rejects(reader.follow({ ref:old.links[0].ref }), /fresh references/);
+  assert.equal((await reader.scroll({ direction:'up' })).scroll.atTop, true);
+  assert.equal((await reader.scroll({ direction:'right', pixels:120 })).scroll.x, 120);
+  assert.equal((await reader.scroll({ direction:'left' })).scroll.x, 0);
+  assert.equal((await reader.scroll({ direction:'bottom' })).scroll.atBottom, true);
+  const bottom = await reader.scroll({ direction:'down' });
+  assert.equal(bottom.scroll.moved, false);
+  assert.doesNotMatch(bottom.text, /Beginning/);
+  assert.match(bottom.text, /End link/);
+  assert.equal((await reader.follow({ ref:refFor(bottom.links, 'End link') })).title, 'Privacy notes');
+});

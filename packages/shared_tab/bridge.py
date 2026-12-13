@@ -5,13 +5,16 @@ import asyncio
 import contextlib
 from dataclasses import dataclass
 import errno
+import hashlib
 import os
 from pathlib import Path
+import re
 import secrets
 import signal
 import socket
 import stat
 import sys
+import time
 from typing import Any
 
 from .wire import (
@@ -62,10 +65,33 @@ class Offer:
                 self.path.unlink()
 
 
-def new_offer() -> Offer:
+def pairing_address(pair: dict[str, Any]) -> str:
+    """Keep recovery sockets out of the public list of eight-digit offers."""
+    if not is_origin(pair.get("origin")):
+        raise WireError("Invalid pairing origin.")
+    keys = {"type", "origin"}
+    token = pair.get("resumeKey")
+    if "resumeKey" in pair:
+        if not isinstance(token, str) or not re.fullmatch(r"[0-9a-f]{32}", token):
+            raise WireError("Invalid recovery key.")
+        keys.add("resumeKey")
+    if pair.get("type") == "resume" and token and set(pair) == keys:
+        return "r-" + hashlib.sha256(token.encode("ascii")).hexdigest()[:32]
+    code = pair.get("code")
+    if (
+        set(pair) != keys | {"code"}
+        or pair.get("type") != "pair"
+        or not isinstance(code, str)
+        or not CODE.fullmatch(code)
+    ):
+        raise WireError("Invalid pairing request.")
+    return code
+
+
+def new_offer(recovery_address: str | None = None) -> Offer:
     directory = rendezvous_dir()
     for _ in range(16):
-        code = f"{secrets.randbelow(100_000_000):08d}"
+        code = recovery_address or f"{secrets.randbelow(100_000_000):08d}"
         path = directory / code
         listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         try:
@@ -74,7 +100,7 @@ def new_offer() -> Offer:
             listener.bind(str(path))
         except OSError as exc:
             listener.close()
-            if exc.errno == errno.EADDRINUSE:
+            if exc.errno == errno.EADDRINUSE and not recovery_address:
                 continue
             raise
         offer = Offer(code, listener, path, path.lstat().st_ino)
@@ -100,12 +126,14 @@ class Session:
     def status(self, show_code: bool = False) -> dict[str, str]:
         if self.peer:
             return {"state": "paired", "origin": self.origin}
+        if self.offer and self.origin:
+            return {"state": "reconnecting", "origin": self.origin}
         if self.offer:
             status = {"state": "waiting"}
             if show_code:
                 status.update(
                     code=self.offer.code,
-                    message="Open the desired HTTPS tab, click the Codex extension, enter this code and share that tab. The code expires in five minutes.",
+                    message="On the intended HTTPS tab, press Command+Shift+Y on Mac if only this chat is waiting. Otherwise open Codex Shared Tab and select the matching code. Expires in five minutes.",
                 )
             return status
         return {"state": "idle"}
@@ -133,11 +161,11 @@ class Session:
                 future.set_result({"ok": False, "error": LOST})
             self.pending = None
 
-    async def watch(self, offer: Offer) -> None:
+    async def watch(self, offer: Offer, recovery: dict | None = None) -> None:
         writer = None
         loop = asyncio.get_running_loop()
         try:
-            async with asyncio.timeout(PAIR_SECONDS):
+            async with asyncio.timeout(5 if recovery else PAIR_SECONDS):
                 while self.offer is offer:
                     client, _ = await loop.sock_accept(offer.listener)
                     try:
@@ -145,11 +173,8 @@ class Session:
                             sock=client, limit=MAX_FRAME
                         )
                         pair = await asyncio.wait_for(receive(reader), timeout=5)
-                        if (
-                            set(pair) != {"type", "code", "origin"}
-                            or pair.get("type") != "pair"
-                            or pair.get("code") != offer.code
-                            or not is_origin(pair.get("origin"))
+                        if pairing_address(pair) != offer.code or (
+                            recovery and pair != recovery
                         ):
                             raise WireError("Invalid pairing request.")
                         break
@@ -167,7 +192,29 @@ class Session:
             self.origin = pair["origin"]
             await send(writer, {"type": "paired"})
             while True:
-                result = await receive(reader)
+                try:
+                    result = await receive(reader)
+                except (EOFError, ConnectionError):
+                    # Only an interrupted idle transport can resume. Stop,
+                    # malformed messages and interrupted commands stay final.
+                    if (
+                        not self.pending
+                        and self.monitor is asyncio.current_task()
+                        and "resumeKey" in pair
+                    ):
+                        resume = {
+                            "type": "resume",
+                            "origin": self.origin,
+                            "resumeKey": pair["resumeKey"],
+                        }
+                        self.offer = new_offer(pairing_address(resume))
+                        self.peer = None
+                        self.monitor = asyncio.create_task(
+                            self.watch(self.offer, resume)
+                        )
+                    return
+                if result == {"type": "stop"}:
+                    return
                 if (
                     not self.pending
                     or result.get("type") != "result"
@@ -213,7 +260,7 @@ class Session:
 
     async def action(self, request: dict[str, Any]) -> dict[str, Any]:
         op = request.get("op")
-        if op not in ("read", "click", "fill"):
+        if op not in ("read", "scroll", "click", "fill"):
             raise WireError("Unknown tab operation.")
         keys = {"id", "op"}
         if op == "read" and "query" in request:
@@ -221,7 +268,21 @@ class Session:
             query = request["query"]
             if not valid_text(query, 80) or not query.strip():
                 raise WireError("Use 1 to 80 printable characters for a tab search.")
-        if op != "read":
+        if op == "scroll":
+            keys.add("direction")
+            direction = request.get("direction")
+            if direction not in ("up", "down", "left", "right", "top", "bottom"):
+                raise WireError("Invalid scroll direction.")
+            if "pixels" in request:
+                keys.add("pixels")
+                pixels = request["pixels"]
+                if (
+                    direction in ("top", "bottom")
+                    or type(pixels) is not int
+                    or not 1 <= pixels <= 10000
+                ):
+                    raise WireError("Use 1 to 10000 pixels for relative scrolling.")
+        if op in ("click", "fill"):
             keys.add("ref")
             if not valid_id(request.get("ref")):
                 raise WireError("Use a reference from the latest tab read.")
@@ -231,6 +292,10 @@ class Session:
                 raise WireError("Enter 1 to 256 printable characters.")
         if set(request) != keys:
             raise WireError("Unexpected operation parameters.")
+        if self.offer and self.origin:
+            raise WireError(
+                "The same tab is reconnecting. Check tab_status and read again."
+            )
         if not self.peer:
             raise WireError("Share the desired tab with this chat first.")
         if self.pending:
@@ -242,7 +307,9 @@ class Session:
         try:
             command = {k: v for k, v in request.items() if k != "id"}
             await send(peer, {"type": "command", "id": command_id, **command})
-            return await asyncio.wait_for(future, timeout=15 if op == "read" else 90)
+            return await asyncio.wait_for(
+                future, timeout=15 if op in ("read", "scroll") else 90
+            )
         except IO_ERRORS:
             if self.peer is peer:
                 self.stop()
@@ -333,22 +400,58 @@ async def relay(
         await send(destination, await receive(source))
 
 
+def waiting_codes() -> list[str]:
+    codes = []
+    cutoff = time.time() - PAIR_SECONDS
+    for path in rendezvous_dir().iterdir():
+        if not CODE.fullmatch(path.name):
+            continue
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            continue  # Another chat consumed or retired its offer.
+        if (
+            stat.S_ISSOCK(info.st_mode)
+            and info.st_uid == os.getuid()
+            and not info.st_mode & 0o077
+            and info.st_mtime >= cutoff
+        ):
+            codes.append(path.name)
+        if len(codes) == 16:
+            break
+    return sorted(codes)
+
+
+async def standby(reader: asyncio.StreamReader, out: asyncio.StreamWriter) -> None:
+    # This port only advertises offers. A toolbar grant opens its own action channel.
+    await send(out, {"type": "ready"})
+    while True:
+        message = await receive(reader)
+        if message == {"type": "offers"}:
+            await send(out, {"type": "offers", "codes": waiting_codes()})
+        elif (
+            set(message) == {"type", "id"}
+            and message["type"] == "quick"
+            and valid_id(message["id"])
+        ):
+            await send(
+                out, {"type": "quick", "id": message["id"], "codes": waiting_codes()}
+            )
+        else:
+            return
+
+
 async def run_native(reader: asyncio.StreamReader, out: asyncio.StreamWriter) -> None:
     peer = None
     tasks: set[asyncio.Task] = set()
     paired = False
     try:
         pair = await asyncio.wait_for(receive(reader), timeout=10)
-        code = pair.get("code")
-        if (
-            set(pair) != {"type", "code", "origin"}
-            or pair.get("type") != "pair"
-            or not isinstance(code, str)
-            or not CODE.fullmatch(code)
-            or not is_origin(pair.get("origin"))
-        ):
-            raise WireError("Invalid pairing offer.")
-        path = rendezvous_dir() / code
+        if pair == {"type": "standby"}:
+            with contextlib.suppress(*IO_ERRORS):
+                await standby(reader, out)
+            return
+        path = rendezvous_dir() / pairing_address(pair)
         info = path.lstat()
         if (
             not stat.S_ISSOCK(info.st_mode)
@@ -364,11 +467,12 @@ async def run_native(reader: asyncio.StreamReader, out: asyncio.StreamWriter) ->
             raise WireError("Invalid pairing confirmation.")
         await send(out, {"type": "paired"})
         paired = True
-        tasks = {
-            asyncio.create_task(relay(remote, out)),
-            asyncio.create_task(relay(reader, peer)),
-        }
-        await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        from_chat = asyncio.create_task(relay(remote, out))
+        tasks = {from_chat, asyncio.create_task(relay(reader, peer))}
+        done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        # Distinguish a completed chat from a native process that vanished.
+        if from_chat in done and "resumeKey" in pair:
+            await send(out, {"type": "ended"})
     except IO_ERRORS:
         if not paired:
             with contextlib.suppress(*IO_ERRORS):

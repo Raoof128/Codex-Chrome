@@ -3,7 +3,7 @@
 import json
 
 HELP = """status | bind TASK | enable | stop | review TASK OPERATION | approve TASK OPERATION REVISION
-transfer TASK terminal|desktop | reconcile TASK OPERATION
+transfer TASK terminal|desktop | reconcile TASK OPERATION | dismiss TASK REVIEW_REF
 resolve TASK OPERATION stop_task|allow_new_plan | quit"""
 FIELDS = {
     "status": (),
@@ -12,6 +12,7 @@ FIELDS = {
     "heartbeat": (),
     "shutdown": (),
     "bind": ("taskId",),
+    "dismiss": ("taskId", "reviewRef"),
     "review": ("taskId", "operationId"),
     "reconcile": ("taskId", "operationId"),
     "approve": ("taskId", "operationId", "proposalRevision"),

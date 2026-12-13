@@ -60,6 +60,7 @@ async def exercise_browser(rpc, context: dict) -> tuple[list[str], int]:
         "browser_open_main",
         "browser_open",
         "browser_read",
+        "browser_scroll",
         "browser_follow",
         "browser_click",
         "browser_search",
@@ -107,6 +108,7 @@ async def exercise_browser(rpc, context: dict) -> tuple[list[str], int]:
     start = await call("browser_open")
     if start["url"] != "https://companion.test/":
         raise ValueError("Unexpected browser start page")
+    await call("browser_scroll", {"direction": "down"})
     read = await call("browser_read")
     guide = await call(
         "browser_follow", {"ref": target(read, "links", "Reading guide")}

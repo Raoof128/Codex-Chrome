@@ -185,3 +185,16 @@ class ChromeHostSetupTests(unittest.TestCase):
         os.chmod(member, 0o622)
         with self.assertRaises(PermissionError):
             self.configure(remove=True)
+
+    def test_upgrade_verified_pre_scroll_installation(self):
+        self.configure()
+        record = self.extension.parent / "installation.json"
+        previous = json.loads(record.read_bytes())
+        del previous["sha256"]["extension/scroll.mjs"]
+        record.write_text(json.dumps(previous))
+        (self.extension / "scroll.mjs").unlink()
+        self.configure()
+        self.assertEqual(
+            (self.extension / "scroll.mjs").read_bytes(),
+            (self.root / "extension/shared-tab/scroll.mjs").read_bytes(),
+        )

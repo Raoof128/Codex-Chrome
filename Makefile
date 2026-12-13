@@ -21,6 +21,7 @@ check:
 	node --check spikes/connection/host_fixture_handshake.mjs
 	node --check spikes/connection/model_trial_gateway.mjs
 	node --check spikes/connection/main_chrome_focus.js
+	node --check spikes/connection/main_chrome_decision.js
 
 smoke:
 	node spikes/connection/smoke.mjs

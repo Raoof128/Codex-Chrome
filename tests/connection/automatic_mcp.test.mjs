@@ -28,7 +28,7 @@ test('stdio discovery stays idle, clients own separate profiles, and disconnect 
   const first = await connect(t);
   const second = await connect(t);
   const catalog = (await first.client.listTools()).tools;
-  assert.equal(catalog.length, 8);
+  assert.equal(catalog.length, 9);
   const main = catalog.find(tool => tool.name === 'browser_open_main');
   assert.ok(main, 'Expected the main Chrome launcher in the catalog');
   assert.deepEqual(Object.keys(main.inputSchema.properties), ['url']);

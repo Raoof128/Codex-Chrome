@@ -28,10 +28,11 @@ from .journal import Journal, encode
 class Engine(Execution, Controls):
     """Transport authenticates the principal and exposes controls only on its private channel."""
 
-    max_bindings = 8192
+    # Per enrolled client. The terminal and desktop cannot use each other's share.
+    max_bindings = 4096
     max_task_operations = 256
     max_pending = 8
-    max_handoffs = 64
+    max_handoffs = 32
     lease_seconds = 5.0
     approval_seconds = 300.0
     wait_seconds = 10.0
@@ -222,7 +223,40 @@ class Engine(Execution, Controls):
         return validate_exchange(raw, encode(reply).encode())
 
     def _begin(self, check, principal, method, params):
-        if self.store.count() >= self.max_bindings:
+        # Pausing the current task must work even if both quotas are full.
+        if (
+            method == "handoff.request"
+            and params["intent"] == "pause"
+            and params["taskId"] == self.bound
+        ):
+            self._stop()
+        # Reserve one future resume for every admitted proposal. Only a valid
+        # resume of a ready proposal can spend its slot. Driver completion
+        # updates the same receipt without charging a second request.
+        if self.proposals:
+            for oid in list(self.proposals):
+                self._expire(self.store.operation(oid))
+        pending = self.store.db.execute(
+            """SELECT o.id, o.task, o.state FROM ops o JOIN tasks t ON t.id=o.task
+               WHERE t.owner=? AND o.state IN ('awaiting_approval','ready')""",
+            (principal,),
+        ).fetchall()
+        cost = 2 if method == "actions" else 1
+        if (
+            method == "operation.resume"
+            and params["proposalRevision"] == 1
+            and any(
+                row["id"] == params["operationId"]
+                and row["task"] == params["taskId"]
+                and row["state"] == "ready"
+                for row in pending
+            )
+        ):
+            if self.queue[principal] >= 8:
+                # A transient busy queue cannot consume the reserved slot.
+                raise Refusal("QUEUE_FULL")
+            cost = 0
+        if self.store.active_count(principal) + len(pending) + cost > self.max_bindings:
             if method in {"operation.status", "task.continuation", "diagnostics"}:
                 return {"result": self._local(method, params)}
             raise Refusal("QUEUE_FULL")
@@ -242,14 +276,14 @@ class Engine(Execution, Controls):
                     }
                 }
             elif method == "actions":
-                return self._propose(check, params)
+                return self._propose(check, principal, params)
             elif method == "operation.resume":
                 return self._resume(check, principal, params)
             elif method == "observe":
                 self._live(params["taskId"], params["tabId"])
                 if self.queue[principal] >= 8:
                     raise Refusal("QUEUE_FULL")
-                self.store.remember(check)
+                self.store.remember(check, principal)
                 self.queue[principal] += 1
                 job = self._job(
                     self._observe(
@@ -263,8 +297,6 @@ class Engine(Execution, Controls):
                 self.pending_reads[check.key] = job
                 return job
             elif method == "handoff.request":
-                if params["intent"] == "pause" and params["taskId"] == self.bound:
-                    self._stop()
                 prior = self.store.db.execute(
                     "SELECT id FROM handoffs WHERE task=? AND intent=?",
                     (params["taskId"], params["intent"]),
@@ -272,7 +304,8 @@ class Engine(Execution, Controls):
                 if (
                     not prior
                     and self.store.db.execute(
-                        "SELECT COUNT(*) FROM handoffs"
+                        "SELECT COUNT(*) FROM handoffs h JOIN tasks t ON t.id=h.task WHERE t.owner=?",
+                        (principal,),
                     ).fetchone()[0]
                     >= self.max_handoffs
                 ):
@@ -302,7 +335,7 @@ class Engine(Execution, Controls):
         except Refusal as exc:
             reply = failure(exc.code)
         durable = method in {"task.create", "handoff.request"} or "error" in reply
-        self.store.remember(check, receipt=reply if durable else None)
+        self.store.remember(check, principal, receipt=reply if durable else None)
         if not durable:
             self._cache(check.key, reply)
         return reply

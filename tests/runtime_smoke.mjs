@@ -207,6 +207,8 @@ async function run() {
     await stopPulse();
     const pause = await tool(terminal, 'handoff_request', { taskId, intent: 'pause', reason: 'Read back on desktop.' });
     assert.equal(pause.controlState, 'paused');
+    assert.equal((await control('dismiss', taskId, pause.reviewRef)).dismissed, true);
+    assert.deepEqual((await control('status')).handoffRequests, []);
     await tool(terminal, 'observe', { taskId, tabId, scope: 'relevant', maxBytes: 32768, maxNodes: 256 }, 'EXECUTION_PAUSED');
     await control('transfer', taskId, 'desktop');
     await tool(terminal, 'task_continuation', { taskId }, 'CALLER_SCOPE_MISMATCH');

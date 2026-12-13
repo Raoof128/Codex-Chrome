@@ -8,15 +8,22 @@
 </head>
 <body>
 <main>
-  <h1>Share this tab</h1>
-  <p id="origin"></p>
+  <header>
+    <h1>Share this tab</h1>
+    <p id="origin"></p>
+    <p id="host" role="status"></p>
+  </header>
   <p id="message" role="status" aria-live="polite"></p>
   <form id="pair" hidden>
-    <label for="code">Pairing code from Codex</label>
-    <input id="code" name="code" type="text" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" placeholder="8 digits" required>
+    <label class="option"><input id="keep" type="checkbox" checked> Stay paired when I switch tabs</label>
     <label class="option"><input id="follow" type="checkbox"> Follow links on this site without asking</label>
-    <p>Codex can read visible page text. Review each button click and text entry here.</p>
-    <button type="submit">Share with Codex</button>
+    <p>Codex can read and scroll this tab. Review each button click and text entry here.</p>
+    <div id="offers"></div>
+    <details><summary>Enter a chat code manually</summary>
+      <label for="code">Code from Codex</label>
+      <input id="code" name="code" type="text" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" placeholder="8 digits" required>
+      <button type="submit">Share with Codex</button>
+    </details>
   </form>
   <section id="review" hidden aria-labelledby="review-title">
     <h2 id="review-title">Review action</h2>

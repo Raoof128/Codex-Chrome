@@ -31,6 +31,7 @@ CONTROL = {
     "resolve",
     "review",
     "reconcile",
+    "dismiss",
 }
 
 

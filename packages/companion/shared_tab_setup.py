@@ -20,6 +20,7 @@ from packages.shared_tab import EXTENSION_ID, HOST_NAME
 EXTENSION_FILES = (
     "manifest.json",
     "page.mjs",
+    "scroll.mjs",
     "worker.mjs",
     "popup.html",
     "popup.css",
@@ -125,9 +126,14 @@ def _audit(target: Path, root: Path) -> dict[str, str]:
     """Refuse changes to any installation containing files we cannot identify."""
     _owned(target, directory=True)
     _owned(target / "extension", directory=True)
-    if {p.name for p in target.iterdir()} != {OWNER, "host.pyz", "extension"} or {
-        p.name for p in (target / "extension").iterdir()
-    } != set(EXTENSION_FILES):
+    installed = {p.name for p in (target / "extension").iterdir()}
+    # Before 0.5 the bundle did not ship the scroll helper. Require an exact
+    # match to the old inventory AND its ownership hashes before upgrading.
+    if {p.name for p in target.iterdir()} != {
+        OWNER,
+        "host.pyz",
+        "extension",
+    } or installed not in (set(EXTENSION_FILES), set(EXTENSION_FILES) - {"scroll.mjs"}):
         raise ValueError(
             "Unexpected files in the installed Chrome bundle. They have been preserved."
         )
@@ -136,7 +142,8 @@ def _audit(target: Path, root: Path) -> dict[str, str]:
         not isinstance(record, dict)
         or record.get("checkout") != str(root)
         or not isinstance(record.get("sha256"), dict)
-        or set(record["sha256"]) != INSTALLED_FILES
+        or set(record["sha256"])
+        != {"host.pyz", *(f"extension/{name}" for name in installed)}
     ):
         raise ValueError("Another checkout owns the Chrome installation.")
     for name, digest in record["sha256"].items():

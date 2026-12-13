@@ -8,7 +8,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PACK = ROOT / "codex-chrome-agent-pack-v3"
-ARTIFACT = ROOT / "dist" / "codex-chrome-companion-0.4.0.zip"
+ARTIFACT = ROOT / "dist" / "codex-chrome-companion-0.5.1.zip"
 
 
 def sources():
@@ -17,6 +17,15 @@ def sources():
         for name in ("README.md", "AGENTS.md", "Makefile", "companion", ".gitignore")
     )
     yield ROOT / "script/build_and_run.sh"
+    skill = ROOT / "skills/codex-chrome-companion"
+    for name in (
+        "SKILL.md",
+        "agents/openai.yaml",
+        "references/public-browsing.md",
+        "references/shared-tab.md",
+        "references/recovery.md",
+    ):
+        yield skill / name
     yield from (
         path
         for path in (ROOT / "extension/shared-tab").iterdir()
@@ -57,7 +66,7 @@ def sources():
     for p in (ROOT / "spikes/connection").iterdir():
         if p.is_file() and (
             p.suffix in {".md", ".mjs", ".py"}
-            or p.name in {"main_chrome_focus.js", "package.json", "package-lock.json"}
+            or p.name in {"main_chrome_focus.js", "main_chrome_decision.js", "package.json", "package-lock.json"}
         ):
             yield p
 

@@ -1,13 +1,15 @@
 """Serve one synthetic trial on IPv4 loopback. The grader and resetter stay offline."""
 import argparse
-from contextlib import closing
+from contextlib import closing, suppress
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import re
 import secrets
 import signal
+import socket
 import sqlite3
+import threading
 import sys
 from urllib.parse import parse_qs
 
@@ -32,10 +34,15 @@ class FixtureServer(ThreadingHTTPServer):
     # Chrome can pre-open idle sockets alongside an active tab. Serve the active
     # request immediately and join all handlers before the grader reads its ledger.
     daemon_threads = False
+    max_workers = 16
+    request_seconds = 5.0
 
     def __init__(self, state: Path, port: int, pairing_id: str | None = None):
         if pairing_id is not None and not re.fullmatch(r"[0-9a-f]{32}", pairing_id):
             raise ValueError("Invalid synthetic pairing ID")
+        self._guard = threading.Lock()
+        self._active: set[socket.socket] = set()
+        self._retiring = False
         self.pairing_id = pairing_id
         self.state = state
         with closing(connect(state)) as db:
@@ -45,6 +52,44 @@ class FixtureServer(ThreadingHTTPServer):
             self.nonce = trial["nonce"]
         super().__init__(("127.0.0.1", port), Handler)
         self.host = f"127.0.0.1:{self.server_port}"
+
+    @staticmethod
+    def _interrupt(request: socket.socket) -> None:
+        with suppress(OSError):
+            request.shutdown(socket.SHUT_RDWR)
+
+    def process_request(self, request, client_address):
+        # Check capacity before ThreadingMixIn creates a handler. The same
+        # lock prevents a new handler from racing retirement.
+        with self._guard:
+            if self._retiring or len(self._active) >= self.max_workers:
+                self.shutdown_request(request)
+                return
+            self._active.add(request)
+            try:
+                super().process_request(request, client_address)
+            except BaseException:
+                self._active.discard(request)
+                raise
+
+    def process_request_thread(self, request, client_address):
+        # Socket inactivity timeouts alone do not bound total request time.
+        deadline = threading.Timer(self.request_seconds, self._interrupt, (request,))
+        try:
+            deadline.start()
+            super().process_request_thread(request, client_address)
+        finally:
+            deadline.cancel()
+            request.close()
+            with self._guard:
+                self._active.discard(request)
+
+    def server_close(self):
+        with self._guard:
+            self._retiring = True
+            for request in self._active:
+                self._interrupt(request)
+        super().server_close()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -178,7 +223,10 @@ class Handler(BaseHTTPRequestHandler):
             self.page("Invalid form", "", 400)
             return
         try:
-            form = parse_qs(self.rfile.read(int(lengths[0])).decode("ascii"), keep_blank_values=True,
+            body = self.rfile.read(int(lengths[0]))
+            if len(body) != int(lengths[0]):
+                return
+            form = parse_qs(body.decode("ascii"), keep_blank_values=True,
                             strict_parsing=True, errors="strict", max_num_fields=3)
         except (UnicodeError, ValueError, OSError):
             self.page("Invalid form", "", 400)

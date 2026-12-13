@@ -2,10 +2,14 @@
 * { box-sizing: border-box; }
 body { margin: 0; min-width: 340px; background: Canvas; color: CanvasText; }
 main { padding: 19px; }
-h1, h2 { line-height: 1.25; margin: 0 0 8px; }
+h1, h2 { line-height: 1.25; margin: 0; }
+header { display: grid; gap: 4px; }
+header p { margin: 0; }
 h1 { font-size: 20px; }
 h2 { font-size: 16px; }
-p { margin: 8px 0 14px; line-height: 1.45; }
+p { margin: 10px 0; line-height: 1.45; }
+#message { margin: 12px 0 0; }
+#pair, #review { margin-top: 20px; }
 #origin { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
 #message:empty { display: none; }
 label, dt { font-weight: 600; }
@@ -17,6 +21,10 @@ button:disabled { opacity: .6; }
 .secondary { background: Canvas; color: CanvasText; border-color: GrayText; }
 .actions { display: flex; gap: 8px; }
 #stop { margin-top: 12px; }
+#offers { display: grid; gap: 6px; }
+#offers:not(:empty) + details { margin-top: 16px; }
+details[open] > summary { margin-bottom: 10px; }
+summary { cursor: pointer; }
 dl { padding: 8px 12px; border: 1px solid GrayText; border-radius: 6px; }
 dt, dd { line-height: 1.45; }
 dd { margin: 0 0 6px; overflow-wrap: anywhere; white-space: pre-wrap; unicode-bidi: plaintext; }

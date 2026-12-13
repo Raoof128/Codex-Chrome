@@ -51,7 +51,24 @@ class RegistrationTests(unittest.TestCase):
             )
             registered = registration.project_config(root, state)
             eight = registration.project_config(root, state, include_shared=False)
-            for legacy in (old, seven, eight):
+            previous = registration.project_config(
+                root,
+                state,
+                browser_tools=tuple(old_tools + ["browser_open_main"]),
+                shared_tools=(
+                    "tab_share",
+                    "tab_status",
+                    "tab_read",
+                    "tab_click",
+                    "tab_fill",
+                    "tab_stop",
+                ),
+            )
+            legacy_main = registered.replace(
+                'browser_open_main.approval_mode = "auto"',
+                'browser_open_main.approval_mode = "approve"',
+            )
+            for legacy in (old, seven, eight, previous, legacy_main):
                 config.write_text(legacy)
                 with config.open() as old_handle:
                     registration.register(root, state)
@@ -62,7 +79,8 @@ class RegistrationTests(unittest.TestCase):
             registration.register(root, state)
             self.assertEqual(config.stat().st_ino, inode)
             for modified in [
-                text + "# custom\n" for text in (old, seven, eight, registered)
+                text + "# custom\n"
+                for text in (old, seven, eight, previous, registered)
             ]:
                 config.write_text(modified)
                 for remove in [True, False]:
@@ -96,6 +114,7 @@ class RegistrationTests(unittest.TestCase):
                 "tab_status",
                 "tab_stop",
                 "tab_read",
+                "tab_scroll",
                 "tab_click",
                 "tab_fill",
             },
@@ -103,6 +122,7 @@ class RegistrationTests(unittest.TestCase):
         self.assertNotIn("tools", servers["chrome_companion"])
         browser = servers["codex_browser"]
         expected = {
+            "browser_scroll",
             "browser_open_main",
             "browser_open",
             "browser_click",
@@ -117,7 +137,15 @@ class RegistrationTests(unittest.TestCase):
         self.assertNotIn("default_tools_approval_mode", browser)
         self.assertEqual(set(browser["enabled_tools"]), expected)
         self.assertEqual(
-            browser["tools"], {name: {"approval_mode": "approve"} for name in expected}
+            browser["tools"],
+            {
+                name: {
+                    "approval_mode": "auto"
+                    if name == "browser_open_main"
+                    else "approve"
+                }
+                for name in expected
+            },
         )
 
     def test_codex_cli_keeps_host_options_with_sparse_path(self):

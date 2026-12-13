@@ -188,6 +188,7 @@ class Controls:
     def _control(self, command: str, params: dict) -> dict:
         expected = {
             "bind": {"taskId"},
+            "dismiss": {"taskId", "reviewRef"},
             "stop": set(),
             "enable": set(),
             "heartbeat": set(),
@@ -224,6 +225,16 @@ class Controls:
                     (self.bound,),
                 )
             return {"stopped": True, "busy": self._busy()}
+        if command == "dismiss":
+            # Dismissing a notice never grants or resumes a task.
+            with self.store.db:
+                changed = self.store.db.execute(
+                    "DELETE FROM handoffs WHERE task=? AND id=?",
+                    (task, params["reviewRef"]),
+                ).rowcount
+                if changed != 1:
+                    raise ValueError("No matching handoff notice.")
+            return {"dismissed": True}
         if command == "heartbeat":
             if not self._check_lease():
                 raise ValueError("Explicit operator enable is required.")

@@ -1,3 +1,4 @@
+import {moveViewport} from "./scroll.mjs";
 import {operatePage} from "./page.mjs";
 
 const hostName = "com.codex_chrome.shared_tab";
@@ -6,6 +7,69 @@ const loadingMessage = "The shared tab is still loading. Read again in a moment.
 class PageUnavailable extends Error {}
 let session = null;
 let lastNotice = "";
+const reconnectAlarm = "codex-standby-reconnect";
+let standby = null;
+let hostReady = false;
+let offers = [];
+let quick = null;
+let retryTimer, failures = 0;
+
+function retryStandby() {
+  // A worker timer is fast while awake. An alarm survives worker suspension.
+  if (failures < 6) {
+    retryTimer = setTimeout(connectStandby, 250 * 2 ** failures++);
+    retryTimer.unref?.();
+  }
+  chrome.alarms.create(reconnectAlarm, {delayInMinutes:0.5}).catch(() => {});
+}
+
+function connectStandby() {
+  if (standby) return;
+  clearTimeout(retryTimer);
+  let port;
+  try { port = chrome.runtime.connectNative(hostName); }
+  catch { retryStandby(); return; }
+  standby = port;
+  const timeout = setTimeout(() => {
+    if (standby === port && !hostReady) detach();
+  }, 10000);
+  function detach() {
+    if (standby !== port) return;
+    clearTimeout(timeout);
+    standby = null;
+    hostReady = false;
+    offers = [];
+    try { port.disconnect(); } catch {}
+    retryStandby();
+    notify();
+  }
+  port.onDisconnect.addListener(() => { void chrome.runtime.lastError; detach(); });
+  port.onMessage.addListener(message => {
+    if (standby !== port) return;
+    if (message?.type === "ready" && !hostReady) {
+      clearTimeout(timeout);
+      hostReady = true;
+      failures = 0;
+      chrome.alarms.clear(reconnectAlarm).catch(() => {});
+      if (quick) requestQuick();
+      port.postMessage({type:"offers"});
+      notify();
+    } else if (hostReady && ["offers","quick"].includes(message?.type) && Array.isArray(message.codes) &&
+        message.codes.length <= 16 && message.codes.every(code => typeof code === "string" && /^\d{8}$/.test(code))) {
+      if (message.type === "quick") {
+        if (quick?.id === message.id) void resolveQuick(quick, message.codes);
+        return;
+      }
+      if (offers.join() !== message.codes.join()) { offers = message.codes; notify(); }
+    } else detach();
+  });
+  try { port.postMessage({type:"standby"}); } catch { detach(); }
+}
+
+chrome.alarms.onAlarm.addListener(alarm => { if (alarm.name === reconnectAlarm) connectStandby(); });
+chrome.runtime.onStartup.addListener(connectStandby);
+chrome.runtime.onInstalled.addListener(connectStandby);
+connectStandby();
 
 function originOf(url) {
   try {
@@ -31,6 +95,7 @@ function stop(s, message) {
   clearTimeout(s.pending?.timer);
   s.pending = null;
   s.documentId = null;
+  try { s.port.postMessage({type:"stop"}); } catch {}
   try { s.port.disconnect(); } catch {}
   badge(s.tabId, "");
   notify();
@@ -83,13 +148,16 @@ async function inject(s, phase, command) {
   // Only this packaged function is injected. Untrusted arguments never become
   // executable source. Chrome pins reviewed actions to an exact document.
   const [answer] = await chrome.scripting.executeScript({
-    target, world:"ISOLATED", func:operatePage, args:[s.origin, s.key, phase, command]
+    target, world:"ISOLATED", func:phase === "scroll" ? moveViewport : operatePage, args:phase === "scroll" ?
+      [{origin:s.origin, sessionKey:s.key, command}] : [s.origin, s.key, phase, command]
   });
   if (session !== s || s.work !== command.id || !answer || answer.frameId !== 0 ||
       !answer.documentId || (doc && phase !== "read" && answer.documentId !== doc)) throw Error("Read the shared tab again.");
   if (!answer.result?.ok) return {ok:false,error:answer.result?.error || "This page is unavailable for sharing."};
-  if (phase === "read") {
+  if (phase === "read" || phase === "viewport") {
     await verify(s, true);
+    if (session !== s || s.work !== command.id || (phase === "viewport" && s.documentId !== doc))
+      throw Error("The shared document changed.");
     s.documentId = answer.documentId;
   }
   return answer.result;
@@ -104,6 +172,7 @@ async function apply(s, command) {
 
 async function receive(s, message) {
   if (session !== s || !message || typeof message !== "object") return;
+  if (message.type === "ended") { stop(s, "Codex disconnected."); return; }
   if (message.type === "error") {
     stop(s, "Pairing ended. Request a fresh code in the same Codex chat.");
     return;
@@ -118,20 +187,42 @@ async function receive(s, message) {
     return;
   }
   if (message.type !== "command" || typeof message.id !== "string" || !message.id || message.id.length > 128) return;
-  const {id, op, ref, text, query} = message;
+  const {id, op, ref, text, query, direction, pixels} = message;
   const ordinary = (value, max) => typeof value === "string" && value.length > 0 && value.length <= max &&
     value.isWellFormed() && !/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(value);
-  if (!["read","fill","click"].includes(op) ||
+  if (!["read","scroll","fill","click"].includes(op) ||
+      (op === "scroll" && (!["up","down","left","right","top","bottom"].includes(direction) ||
+       Object.keys(message).some(key => !["type","id","op","direction","pixels"].includes(key)) ||
+       (pixels !== undefined && (["top","bottom"].includes(direction) ||
+        !Number.isInteger(pixels) || pixels < 1 || pixels > 10000)))) ||
       (query !== undefined && (op !== "read" || !ordinary(query, 80) || !query.trim())) ||
-      (op !== "read" && (typeof ref !== "string" || !/^[\w-]{1,100}$/.test(ref))) ||
+      (["click","fill"].includes(op) && (typeof ref !== "string" || !/^[\w-]{1,100}$/.test(ref))) ||
       (op === "fill" && !ordinary(text, 256))) {
     send(s, {type:"result",id,ok:false,error:"Unsupported shared-tab request."});
     return;
   }
   if (s.work) { send(s,{type:"result",id,ok:false,error:"Another shared-tab request is pending."}); return; }
   s.work = id;
-  const command = {id,op,...(op !== "read" ? {ref} : {}),...(op === "fill" ? {text} : {}),...(query !== undefined ? {query} : {})};
+  const command = {id,op,...(["click","fill"].includes(op) ? {ref} : {}),...(op === "fill" ? {text} : {}),...(query !== undefined ? {query} : {})};
   try {
+    if (op === "scroll") {
+      const doc = s.documentId;
+      try {
+        command.direction = direction;
+        if (pixels !== undefined) command.pixels = pixels;
+        const movement = await inject(s, "scroll", command);
+        if (!movement.ok) { s.documentId = null; finish(s, id, movement); return; }
+        // Yield one turn for scroll listeners and virtualised lists. Never
+        // retry the movement, even if navigation interrupts the new view.
+        await new Promise(resolve => setTimeout(resolve, 32));
+        if (s.documentId !== doc) throw Error("The document changed.");
+        const view = await inject(s, "viewport", command);
+        if (view.ok) view.data.scroll = movement.data;
+        else s.documentId = null;
+        finish(s, id, view);
+      } catch (error) { s.documentId = null; throw error; }
+      return;
+    }
     if (op === "read") {
       s.documentId = null;
       let result = await inject(s, "read", command);
@@ -158,8 +249,88 @@ async function receive(s, message) {
   }
 }
 
+function attach(s, code) {
+  if (session !== s) return;
+  let port;
+  try { port = chrome.runtime.connectNative(hostName); }
+  catch { stop(s, "The local host is unavailable."); return; }
+  s.port = port;
+  port.onMessage.addListener(message => {
+    if (s.port === port) void receive(s, message).catch(() => stop(s, "The connection ended."));
+  });
+  port.onDisconnect.addListener(() => {
+    const error = chrome.runtime.lastError;
+    if (session !== s || s.port !== port) return;
+    if (!s.ready || s.work) {
+      stop(s, error && !s.ready ? "The local host is unavailable. Check the shared-tab installation." : "Codex disconnected.");
+      return;
+    }
+    // The bridge accepts this in-memory grant for five seconds after idle
+    // host loss. A stopped or different chat has no matching listener.
+    s.ready = false;
+    s.documentId = null;
+    s.key = crypto.randomUUID();
+    s.port = null;
+    badge(s.tabId, "…");
+    notify();
+    s.pairTimer = setTimeout(async () => {
+      try {
+        const tab = await chrome.tabs.get(s.tabId);
+        if (tab.windowId !== s.windowId || tab.discarded || tab.incognito || originOf(tab.url) !== s.origin ||
+            (tab.pendingUrl && originOf(tab.pendingUrl) !== s.origin)) throw Error();
+        attach(s);
+      } catch { stop(s, "The shared tab changed."); }
+    }, 150);
+  });
+  s.pairTimer = setTimeout(() => stop(s, "Pairing timed out. Request a fresh code in Codex."), code ? 12000 : 5000);
+  send(s, {type:code ? "pair" : "resume", ...(code ? {code} : {}), origin:s.origin, resumeKey:s.resumeKey});
+  notify();
+}
+
+function cancelQuick() {
+  clearTimeout(quick?.timer);
+  quick = null;
+}
+
+function requestQuick() {
+  try { standby.postMessage({type:"quick", id:quick.id}); }
+  catch { cancelQuick(); }
+}
+
+async function resolveQuick(attempt, codes) {
+  try {
+    const tab = await selected();
+    if (quick !== attempt || session || tab?.id !== attempt.tabId ||
+        tab.windowId !== attempt.windowId || originOf(tab.url) !== attempt.origin) return;
+    if (codes.length !== 1) {
+      lastNotice = codes.length ? "Several chats are waiting. Choose the matching code." : "Ask Codex to share a tab first.";
+      await chrome.action.openPopup({windowId:tab.windowId});
+      return;
+    }
+    // Only an explicit shortcut grants this tab. Never use cached offers or
+    // silently select between chats. Leave optional direct navigation off.
+    await popup({ui:"share", tabId:tab.id, origin:attempt.origin, code:codes[0], keepPaired:true, attempt});
+  } catch { /* The tab or popup may already have closed. */ }
+  finally { if (quick === attempt) cancelQuick(); }
+}
+
+chrome.commands.onCommand.addListener((name, tab) => {
+  if (name !== "share-selected-tab" || !tab?.id || tab.incognito || !tab.active || session) return;
+  const origin = originOf(tab.url);
+  if (!origin) return;
+  cancelQuick();
+  quick = {tabId:tab.id, windowId:tab.windowId, origin, id:crypto.randomUUID(), timer:setTimeout(cancelQuick, 2500)};
+  if (hostReady) requestQuick();
+  else connectStandby();
+});
+
 async function popup(request) {
+  if (request.ui === "offers") {
+    if (hostReady) standby.postMessage({type:"offers"});
+    return {ok:true};
+  }
   if (request.ui === "stop") {
+    cancelQuick();
     stop(session, "Sharing stopped.");
     return {ok:true};
   }
@@ -169,26 +340,24 @@ async function popup(request) {
     const s = session;
     const here = s && tab?.id === s.tabId && origin === s.origin;
     const pending = here && s.pending;
-    return {ok:true, tabId:tab?.id, origin, shared:Boolean(here && s.ready), connecting:Boolean(here && !s.ready), notice:lastNotice,
+    return {ok:true, tabId:tab?.id, origin, shared:Boolean(here && s.ready), connecting:Boolean(here && !s.ready),
+      elsewhere:Boolean(s && !here), hostReady, offers, notice:lastNotice,
       pending:pending ? {token:pending.token, op:pending.command.op, text:pending.command.text, ...pending.preview} : null};
   }
   if (!tab?.id || !origin || tab.incognito || tab.id !== request.tabId || origin !== request.origin) {
     return {ok:false,error:"Select the HTTPS tab you want to share, then open this popup again."};
   }
   if (request.ui === "share") {
+    if ((request.attempt && request.attempt !== quick) || tab.discarded || tab.pendingUrl)
+      return {ok:false,error:"The tab changed. Share it again."};
     if (session || typeof request.code !== "string" || !/^\d{8}$/.test(request.code)) return {ok:false,error:"Enter the eight-digit code from this Codex chat."};
-    const port = chrome.runtime.connectNative(hostName);
-    const s = {tabId:tab.id,windowId:tab.windowId,origin,key:crypto.randomUUID(),port,ready:false,follow:request.follow === true,documentId:null,work:null,pending:null};
+    cancelQuick();
+    const s = {tabId:tab.id, windowId:tab.windowId, origin, key:crypto.randomUUID(),
+      resumeKey:crypto.randomUUID().replaceAll("-",""), ready:false, follow:request.follow === true,
+      keepPaired:request.keepPaired === true, documentId:null, work:null, pending:null};
     session = s;
     lastNotice = "";
-    port.onMessage.addListener(message => { void receive(s, message).catch(() => stop(s, "The connection ended.")); });
-    port.onDisconnect.addListener(() => {
-      const error = chrome.runtime.lastError;
-      stop(s, error && !s.ready ? "The local host is unavailable. Run the shared-tab installer from your checkout." : "Codex disconnected.");
-    });
-    s.pairTimer = setTimeout(() => stop(s, "Pairing timed out. Request a fresh code in Codex."), 12000);
-    send(s, {type:"pair",code:request.code,origin});
-    notify();
+    attach(s, request.code);
     return {ok:true};
   }
   const s = session;
@@ -210,6 +379,7 @@ chrome.runtime.onMessage.addListener((request, sender, respond) => {
 });
 
 chrome.tabs.onRemoved.addListener(id => {
+  if (quick?.tabId === id) cancelQuick();
   if (session?.tabId === id) stop(session, "The shared tab closed.");
 });
 chrome.tabs.onReplaced.addListener((added, removed) => {
@@ -218,10 +388,21 @@ chrome.tabs.onReplaced.addListener((added, removed) => {
 chrome.tabs.onDetached.addListener(id => {
   if (session?.tabId === id) stop(session, "The shared tab moved to another window.");
 });
+function leaveTab(s) {
+  if (!s.keepPaired || !s.ready || s.work) {
+    stop(s, "Sharing ended when you switched away.");
+    return;
+  }
+  // verify() checks foreground tab and origin for every operation. Forget
+  // the document so returning to it requires a fresh read before any write.
+  s.documentId = null;
+}
 chrome.tabs.onActivated.addListener(({tabId,windowId}) => {
-  if (session && session.windowId === windowId && session.tabId !== tabId) stop(session, "Sharing stopped when the selected tab changed.");
+  if (quick && quick.windowId === windowId && quick.tabId !== tabId) cancelQuick();
+  if (session && session.windowId === windowId && session.tabId !== tabId) leaveTab(session);
 });
 chrome.tabs.onUpdated.addListener((id, change, tab) => {
+  if (quick?.tabId === id && (change.url || change.status === "loading")) cancelQuick();
   const s = session;
   if (!s || s.tabId !== id) return;
   // activeTab can hide the URL after cross-origin navigation. Treat missing
@@ -235,5 +416,6 @@ chrome.tabs.onUpdated.addListener((id, change, tab) => {
   }
 });
 chrome.windows.onFocusChanged.addListener(id => {
-  if (session && id !== chrome.windows.WINDOW_ID_NONE && id !== session.windowId) stop(session, "Sharing stopped when the Chrome window changed.");
+  if (quick && id !== quick.windowId) cancelQuick();
+  if (session && id !== chrome.windows.WINDOW_ID_NONE && id !== session.windowId) leaveTab(session);
 });
