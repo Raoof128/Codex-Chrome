@@ -1,6 +1,8 @@
 # Chrome Companion 0.6.0 verification
 
-14 December 2026 · macOS · Local build
+14 December 2026 · macOS · [Tested release source](https://github.com/Raoof128/Codex-Chrome/commit/22945aba6d759df1d9cb5b52f7e18015d90de43d)
+
+[Upgrade and activation](../../README.md#upgrade-an-existing-installation) · [Tool reference](../../skills/codex-chrome-companion/references/shared-tab.md) · [Recovery](../../skills/codex-chrome-companion/references/recovery.md)
 
 The shared reader now exposes 15 tools. Eight additions cover tool discovery, diagnosis, pane selection, scoped reads and scrolling, message rows, literal search and bounded waiting. The extension retains its existing permissions. The reader uses temporary references in the isolated extension world. A new share, new document, changed URL, replaced pane, changed identifying heading or expired reference requires fresh discovery. A website can reuse a pane without changing any observable identifier. Verify the intended conversation before interpreting a result.
 
@@ -16,6 +18,10 @@ The shared reader now exposes 15 tools. Eight additions cover tool discovery, di
 | Long entry | The real extension popup reviewed a bilingual multiline draft including Persian joining marks and emoji. The resulting textarea matched the draft exactly and subsequent reads omitted it. Separate reader and transport tests covered 32,000 UTF-16 units, oversize rejection and website limits changing during review. |
 | `make host-smoke` | Codex CLI 0.177.4 and desktop-bundled host 0.177.1 discovered all 15 shared tools and nine disposable/launch tools. This check used direct host calls with zero model turns. The desktop GUI was outside the test. |
 | Installation | Verified the 12 host and extension files against the build, the installed skill against the project copy and both Codex tool allowlists. The existing Chrome share was left running. Reload the extension after that share ends and start a fresh Codex chat. |
+
+## Catalog comparison follow-up
+
+After the initial build, checking `tab_capabilities` with all 15 names revealed that the SDK counted the array property and every name against an eight-element limit. The original call accepted only seven names. The shared server now reserves room for the property and up to 64 names, matching the input schema. A fresh local client supplied the complete catalog and received an empty `missingFromClient` array. [Comparison and boundary tests](../../tests/connection/shared_tab_mcp.test.mjs)
 
 ## Limits
 

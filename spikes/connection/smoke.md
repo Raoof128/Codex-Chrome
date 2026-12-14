@@ -1,5 +1,7 @@
 # Disposable Chrome smoke replay
 
+Use `make smoke` for the original fixture replays below. To test the current conversation reader, run `node tests/chat_reader_audit.mjs --strict`. For a real toolbar and native-host test with synthetic data, use `make shared-tab-smoke`. See [test prerequisites](../../README.md#verification).
+
 Run the following from the project root on a Mac with Google Chrome installed at its standard application path. Node 22 or later and Python 3 are required.
 
 ```sh

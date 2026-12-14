@@ -1,5 +1,7 @@
 # Read timeout and owned-driver retirement
 
+This test isolates a disposable driver timeout. To test native host restart and recovery of an idle shared tab, use [the separate reconnect test](../../README.md#verification).
+
 Run from the project root after installing the pinned probe dependencies.
 
 ```sh

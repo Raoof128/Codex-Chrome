@@ -2,6 +2,8 @@
 
 14 December 2026 · Companion 0.5.1 · commit `7945d36` · macOS · Chrome 158.0.8127.108
 
+**Historical baseline.** [Version 0.6.0](companion-0.6.0.md) implements pane selection and the new reading tools. The current audit passes the 17 scenarios. To examine the original behavior, use the [0.5.1 reader](https://github.com/Raoof128/Codex-Chrome/tree/7945d36a6d49ebd6e032412fbb50a540a8733798/extension/shared-tab) with the [audit harness](../../tests/chat_reader_audit.mjs) in an isolated copy. The findings below describe the earlier implementation.
+
 **Recommendation.** Give the shared reader a way to select one conversation pane, read what is actually visible inside it and scroll the same pane. Add explicit partial results and a tool availability check first. The existing transport can deliver a valid but incomplete view even when the extension is connected.
 
 ## Evidence and limits

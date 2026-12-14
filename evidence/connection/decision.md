@@ -1,5 +1,7 @@
 # Existing Chrome connection decision
 
+**Historical Playwright experiment.** This decision covers the original extension-mode adapter. Codex Shared Tab uses a separate native host and a user-selected HTTPS tab. See [current pairing instructions](../../README.md#use-your-signed-in-tab) and [the 0.6.0 results](../runtime/companion-0.6.0.md).
+
 **7 December 2026 · G1 failed the selected-tab test.** Keep the current permission scope and hold the personal-profile broker. The operator confirmed that they approved only **Case dashboard** in a fresh test profile. The pinned extension-mode driver's listing included **Review queue** and another entry. The final trial disabled automatic tab grouping and produced the same result. The probe stopped on the mismatch before issuing a snapshot or page action. The cause of the discrepancy has not been established.
 
 | Experiment | Observed result | Evidence |

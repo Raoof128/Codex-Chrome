@@ -1,4 +1,4 @@
 interface:
   display_name: "Codex Chrome Companion"
-  short_description: "Browse, scroll or use a shared Chrome tab on macOS"
-  default_prompt: "Use $codex-chrome-companion to scroll down one screen in my shared Chrome tab and summarize what is visible."
+  short_description: "Browse Chrome, read chat panes and review longer drafts"
+  default_prompt: "Use $codex-chrome-companion to summarize visible messages in the right pane of my shared Chrome tab without sending anything."

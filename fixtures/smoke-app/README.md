@@ -1,5 +1,7 @@
 # Synthetic Chrome smoke tasks
 
+This guide covers standalone loopback fixtures. Use [the fixture broker workflow](../../README.md#operate-a-fixture) for two-client approvals and handoffs. For conversation panes and reviewed drafts, use the separate [shared-tab test](../../tests/shared_tab_smoke.mjs) in a temporary Chrome for Testing profile.
+
 Each run creates two fictional cases. Start in the dashboard and give the browser operator the prompt printed by the resetter. Choose one of the three family names below and a variant from 1 through 4. The four variants per family vary the case IDs, target ordering, owner and counts.
 
 ```sh

@@ -1,5 +1,7 @@
 # Comparing the Chrome workflows
 
+This is the original comparison plan. See [runtime verification](../runtime/README.md) for versioned results and the [project guide](../../README.md) for current installation steps.
+
 The question is how quickly a person and Codex can resume a task and reach its independently verified outcome in the selected Chrome tab. This directory contains the G0 comparison design. A winning baseline, qualified connection and timing measurements require runs on the target Mac.
 
 ## Launch tasks

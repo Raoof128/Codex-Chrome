@@ -1,8 +1,12 @@
-# Runtime verification on the target Mac
+# Release history and verification
+
+For installation and activation, see the [current setup guide](../../README.md#upgrade-an-existing-installation). Each dated entry records its own tested version. Earlier tool counts, permissions and connection experiments describe those builds.
 
 ## 14 December 2026 · v0.6.0 conversation panes and longer fills
 
-The suite passed 289 tests and 17 chat scenarios. [Results, limits and sources](companion-0.6.0.md)
+The release added eight shared-tab tools, bringing the shared catalog to 15. Codex can select and scroll one conversation pane, read visible message rows, search, wait for updates and diagnose a partial view. Reviewed fills support up to 32,000 UTF-16 units subject to the site's field limit. The suite passed 289 tests and 17 separate chat scenarios.
+
+[Results, limits and sources](companion-0.6.0.md) · [Original release commit](https://github.com/Raoof128/Codex-Chrome/commit/22945aba6d759df1d9cb5b52f7e18015d90de43d) · [Shared-tab tools](../../skills/codex-chrome-companion/references/shared-tab.md)
 
 ## 14 December 2026 · v0.5.1 audit fixes
 
@@ -23,6 +27,12 @@ The clean install passed all 265 automated tests (126 protocol, 11 fixture, 68 P
 In Chrome for Testing 159, the extension and native host paired with a synthetic signed-in shop. The reader saw the member page and omitted the sibling tab marker and session cookie. Denying the basket click left the quantity at zero. Approving it once raised the quantity to one, and reusing its stale reference left it at one. Stop and switching tabs both revoked reads. The signed-out Amazon Australia probe returned **Server Busy**. Signed-in Amazon control through this MCP remains unverified. [Repeatable selected-tab test](../../tests/shared_tab_smoke.mjs)
 
 On the configured Mac, the CLI and the desktop-bundled host discovered eight disposable/main-browser tools and six shared-tab tools outside the checkout. Two fresh CLI chats exercised the user-wide default. One opened the disposable start page, read “Companion library” and closed it. The other returned the matching pairing code and performed no personal-page actions. The user-wide skill and preferences are local installation settings.
+
+## 7 December 2026 · v0.3.0 regular Chrome launcher
+
+The clean package installation passed all nine verification targets. All 225 automated tests passed with no errors or skips. All 24 browser replays passed without retries and each of eight intended fixture updates was saved once. Two public browsing workflows passed. A model request brought the existing main Chrome process forward. This verified foregrounding only.
+
+The assessment at that revision recorded four medium and two low findings. Its dependency check found no published advisory matches across 101 locked versions on that date. See the [v0.5.1 remediation record](companion-fixes-0.5.1.md) for the subsequent fixes.
 
 ## Earlier releases
 
