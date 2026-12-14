@@ -24,6 +24,13 @@ test('stdio client can discover the fifteen tools without sharing any tab', asyn
   const capabilities = (await call(client, 'tab_capabilities', {clientTools:['tab_read']})).structuredContent;
   assert.equal(capabilities.missingFromClient.length, 14);
   assert.ok(capabilities.missingFromClient.includes('tab_scroll'));
+  const clientTools = catalog.map(tool => tool.name);
+  const complete = await call(client, 'tab_capabilities', {clientTools});
+  assert.deepEqual(complete.structuredContent?.missingFromClient, []);
+  assert.equal(complete.structuredContent.maxFillUtf16, 32000);
+  const atLimit = Array(64).fill('tab_read');
+  assert.ok(!(await call(client, 'tab_capabilities', {clientTools:atLimit})).isError);
+  assert.ok((await call(client, 'tab_capabilities', {clientTools:[...atLimit,'tab_find']})).isError);
   assert.ok(catalog.every(tool => tool.inputSchema.additionalProperties === false));
   assert.deepEqual((await call(client, 'tab_status')).structuredContent, { state: 'idle' });
   assert.deepEqual((await call(client, 'tab_stop')).structuredContent, { state: 'idle' });
