@@ -6,6 +6,12 @@ For installation and activation, see the [current setup guide](../../README.md#u
 
 All 320 tests passed with zero failures, errors, cancellations or skips. The [tool inventory](tool-coverage-0.7.2.json) covers 47 shared Chrome tools, nine browser tools and nine fixture tools. Switching profiles now preserves the requested connection when an old tab reference is rejected. The regular Chrome launcher passed the live Mac confirmation check without opening a URL. See the [full report](e2e-0.7.2.md) for the 17 reader scenarios, 22 UI screens, 24 replays, model checks, native controller and test limits.
 
+### Source archive verified on 15 December 2026
+
+Rebuilding the 436-file source ZIP from [release commit `2ed9693`](https://github.com/Raoof128/Codex-Chrome/commit/2ed96935a6016bc52bd64bb28a25654380036dbf) produced a byte-for-byte match. Every file and executable mode matched the checkout. All 23 installed host and extension files and the five installed skill files also matched that revision.
+
+To verify the original package, run `make package` in a clean checkout of `2ed9693`, then run `shasum -a 256 dist/codex-chrome-companion-0.7.2.zip`. The expected SHA-256 is `6bd41af653847304536ba1a57618ad5b81a4906ba0db5235fd2da96bf4710bd3`. Later documentation changes affect the ZIP because it includes this release history.
+
 ## 14 December 2026 · v0.7.1 interface audit
 
 The side panel, action review popup, offline library and native operator controls have updated layouts. All 318 tests passed with zero failures, errors or skips. The 17 reader scenarios, both host checks and the manual and automatic Chrome workflows passed. The [interface audit](ui-audit-0.7.1.md) covers 22 screen states. The extension retains the v0.7.0 permissions and tool catalog.
