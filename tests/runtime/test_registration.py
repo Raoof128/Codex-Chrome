@@ -68,8 +68,13 @@ class RegistrationTests(unittest.TestCase):
                 'browser_open_main.approval_mode = "auto"',
                 'browser_open_main.approval_mode = "approve"',
             )
-            scrolling = registration.project_config(root, state, shared_tools=registration.SCROLL_SHARED_TOOLS)
-            for legacy in (old, seven, eight, previous, scrolling, legacy_main):
+            scrolling = registration.project_config(
+                root, state, shared_tools=registration.SCROLL_SHARED_TOOLS
+            )
+            panes = registration.project_config(
+                root, state, shared_tools=registration.PANE_SHARED_TOOLS
+            )
+            for legacy in (old, seven, eight, previous, scrolling, panes, legacy_main):
                 config.write_text(legacy)
                 with config.open() as old_handle:
                     registration.register(root, state)
@@ -124,6 +129,38 @@ class RegistrationTests(unittest.TestCase):
                 "tab_read_messages",
                 "tab_find",
                 "tab_wait",
+                "tab_list",
+                "tab_select",
+                "tab_open",
+                "tab_navigate",
+                "tab_back",
+                "tab_forward",
+                "tab_reload",
+                "tab_close",
+                "tab_tables",
+                "tab_performance",
+                "tab_select_option",
+                "tab_screenshot",
+                "tab_browsers",
+                "tab_select_browser",
+                "tab_switch_browser",
+                "tab_page",
+                "tab_text",
+                "tab_locate",
+                "tab_group",
+                "tab_group_read",
+                "tab_debug",
+                "tab_console",
+                "tab_network",
+                "tab_javascript",
+                "tab_resize",
+                "tab_computer",
+                "tab_upload",
+                "tab_download",
+                "tab_gif",
+                "tab_shortcuts",
+                "tab_shortcut_run",
+                "tab_batch",
                 "tab_click",
                 "tab_fill",
             },

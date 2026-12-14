@@ -1,4 +1,4 @@
-"""Pair Chrome's native host with the requesting MCP process for one toolbar grant."""
+"""Route Chrome requests over an automatic channel or one manual toolbar grant."""
 
 import argparse
 import asyncio
@@ -17,6 +17,7 @@ import sys
 import time
 from typing import Any
 
+from . import automatic, commands
 from .wire import (
     CODE,
     EXTENSION_ORIGIN,
@@ -118,6 +119,7 @@ def new_offer(recovery_address: str | None = None) -> Offer:
 
 class Session:
     def __init__(self) -> None:
+        self.auto = automatic.AutomaticClient()
         self.offer: Offer | None = None
         self.monitor: asyncio.Task | None = None
         self.peer: asyncio.StreamWriter | None = None
@@ -146,6 +148,7 @@ class Session:
         return self.status(show_code=True)
 
     def stop(self) -> None:
+        self.auto.close()
         if self.monitor and self.monitor is not asyncio.current_task():
             self.monitor.cancel()
         self.monitor = None
@@ -216,38 +219,10 @@ class Session:
                     return
                 if result == {"type": "stop"}:
                     return
-                if (
-                    not self.pending
-                    or result.get("type") != "result"
-                    or result.get("id") != self.pending[0]
-                    or type(result.get("ok")) is not bool
-                ):
+                if not self.pending or self.pending[1].done():
                     raise WireError("Unexpected Chrome response.")
-                _, future = self.pending
-                if future.done():
-                    raise WireError(
-                        "Chrome response arrived after the operation ended."
-                    )
-                if result["ok"]:
-                    if (
-                        set(result) != {"type", "id", "ok", "data"}
-                        or type(result.get("data")) is not dict
-                    ):
-                        raise WireError("Invalid Chrome result.")
-                    reply = {"ok": True, "data": result["data"]}
-                    # Reserve space for the request envelope before sending to Node.
-                    if len(encode(reply)) > MAX_FRAME - 256:
-                        raise WireError("Chrome result exceeded the limit.")
-                else:
-                    error = result.get("error")
-                    if (
-                        set(result) != {"type", "id", "ok", "error"}
-                        or not isinstance(error, str)
-                        or not 0 < len(error) <= 240
-                        or not error.isprintable()
-                    ):
-                        raise WireError("Invalid Chrome error.")
-                    reply = {"ok": False, "error": error}
+                expected, future = self.pending
+                reply = automatic.checked_result(result, expected)
                 self.pending = None
                 future.set_result(reply)
         except IO_ERRORS:
@@ -262,14 +237,92 @@ class Session:
     async def action(self, request: dict[str, Any]) -> dict[str, Any]:
         op = request.get("op")
         scoped = ("read_region", "read_messages", "scroll_region", "find", "wait")
-        if op not in ("read", "scroll", "click", "fill", "regions", "diagnose", *scoped):
+        manage = (
+            "list",
+            "group",
+            "select",
+            "open",
+            "navigate",
+            "back",
+            "forward",
+            "reload",
+            "close",
+        )
+        if op not in (
+            "start",
+            "status",
+            "read",
+            "scroll",
+            "click",
+            "fill",
+            "regions",
+            "diagnose",
+            "select_option",
+            "screenshot",
+            "performance",
+            "tables",
+            *commands.OPTIONS,
+            *manage,
+            *scoped,
+        ):
             raise WireError("Unknown tab operation.")
         keys = {"id", "op"}
+        if op in commands.OPTIONS:
+            commands.validate(request)
+            keys.update(request)
+        if op in ("browsers", "switch_browser", "select_browser"):
+            if op != "browsers" and (self.peer or self.offer):
+                raise WireError("Stop the manual share first.")
+            browsers = await self.auto.connect(rendezvous_dir(), discover=True)
+            current = self.auto.browser if self.auto.connected else None
+            if op == "browsers":
+                return {"ok": True, "data": {"browsers": browsers, "current": current}}
+            choice = request.get("browser")
+            if op == "switch_browser":
+                other = [b for b in browsers if b != current]
+                if len(other) != 1:
+                    raise WireError(
+                        "Choose a browser with tab_browsers and tab_select_browser."
+                    )
+                choice = other[0]
+            if choice not in browsers or not await self.auto.connect(
+                rendezvous_dir(), choice=choice
+            ):
+                raise WireError("Choose a connected browser from tab_browsers.")
+            return {"ok": True, "data": {"browser": choice, "state": "connected"}}
+        if op == "start" and "manual" in request:
+            keys.add("manual")
+            if type(request["manual"]) is not bool:
+                raise WireError("Invalid pairing mode.")
+        if op == "list" and "origin" in request:
+            keys.add("origin")
+            if not is_origin(request["origin"]):
+                raise WireError("Use an HTTPS origin without a path.")
+        if op == "select":
+            keys.add("tab")
+            if not valid_id(request.get("tab")):
+                raise WireError("Use a tab reference from tab_list.")
+        if op in ("open", "navigate"):
+            keys.add("url")
+            url = request.get("url")
+            if (
+                not valid_text(url, 4096)
+                or not url.startswith("https://")
+                or " " in url
+                or "\\" in url
+                or not is_origin("https://" + re.split("[/?#]", url[8:], maxsplit=1)[0])
+            ):
+                raise WireError("Use a valid HTTPS URL without credentials.")
+        if op == "select_option":
+            keys.add("option")
+            if not valid_text(request.get("option"), 140):
+                raise WireError("Choose an exact option label.")
         if op in scoped:
             keys.add("region")
             region = request.get("region")
             if not isinstance(region, str) or not re.fullmatch(
-                r"[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}", region
+                r"[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}",
+                region,
             ):
                 raise WireError("Choose a pane from tab_regions.")
         if op == "wait" and "timeoutMs" in request:
@@ -296,7 +349,7 @@ class Session:
                     or not 1 <= pixels <= 10000
                 ):
                     raise WireError("Use 1 to 10000 pixels for relative scrolling.")
-        if op in ("click", "fill"):
+        if op in ("click", "fill", "select_option"):
             keys.add("ref")
             if not valid_id(request.get("ref")):
                 raise WireError("Use a reference from the latest tab read.")
@@ -306,6 +359,45 @@ class Session:
                 raise WireError("Enter 1 to 32,000 UTF-16 units of ordinary text.")
         if set(request) != keys:
             raise WireError("Unexpected operation parameters.")
+        if op == "start" and (self.origin or self.peer or request.get("manual")):
+            if self.auto.connected:
+                raise WireError(
+                    "Stop automatic access in this chat before sharing manually."
+                )
+            return {"ok": True, "data": self.start()}
+        if op in ("start", "open", "list", "shortcuts", "shortcut_run") and not (
+            self.origin or self.peer
+        ):
+            # An outstanding code may predate the one-time Chrome setup. If
+            # pairing wins this race, keep its grant and retire the new socket.
+            preferred = (
+                None if self.auto.connected else os.getenv("CODEX_CHROME_PROFILE")
+            )
+            if preferred == "manual":
+                if op == "start":
+                    return {"ok": True, "data": self.start()}
+                raise WireError(automatic.OFFLINE)
+            if not await self.auto.connect(rendezvous_dir(), choice=preferred):
+                if op == "start":
+                    return {"ok": True, "data": self.start()}
+                raise WireError(automatic.OFFLINE)
+            if self.origin or self.peer:
+                self.auto.close()
+                if op == "start":
+                    return {"ok": True, "data": self.status()}
+            elif self.offer:
+                self.monitor.cancel()
+                self.monitor = None
+                self.offer.close()
+                self.offer = None
+        if self.auto.connected:
+            return await self.auto.execute(request)
+        if op == "status":
+            return {"ok": True, "data": self.status()}
+        if op in manage:
+            raise WireError(
+                "Use automatic access for tab management. Stop any manual share first."
+            )
         if self.offer and self.origin:
             raise WireError(
                 "The same tab is reconnecting. Check tab_status and read again."
@@ -322,7 +414,8 @@ class Session:
             command = {k: v for k, v in request.items() if k != "id"}
             await send(peer, {"type": "command", "id": command_id, **command})
             return await asyncio.wait_for(
-                future, timeout=90 if op in ("click", "fill") else 15
+                future,
+                timeout=90 if op in commands.REVIEW else 15,
             )
         except IO_ERRORS:
             if self.peer is peer:
@@ -353,6 +446,10 @@ async def run_session(reader: asyncio.StreamReader, out: asyncio.StreamWriter) -
     async def action(request: dict[str, Any]) -> None:
         try:
             body = await session.action(request)
+        except asyncio.CancelledError:
+            body = {"ok": False, "error": LOST}
+        except OSError:
+            body = {"ok": False, "error": "Private Chrome connection is unavailable."}
         except WireError as exc:
             body = {"ok": False, "error": str(exc)}
         await reply(request["id"], body)
@@ -372,26 +469,19 @@ async def run_session(reader: asyncio.StreamReader, out: asyncio.StreamWriter) -
                 await active
                 active = None
             op = request.get("op")
-            if op in ("start", "status", "stop"):
+            if op == "stop":
                 if set(request) != {"id", "op"}:
                     await reply(
                         req_id,
                         {"ok": False, "error": "Unexpected operation parameters."},
                     )
                     continue
-                try:
-                    if op == "stop":
-                        session.stop()
-                    data = session.start() if op == "start" else session.status()
-                    await reply(req_id, {"ok": True, "data": data})
-                except (OSError, WireError):
-                    await reply(
-                        req_id,
-                        {
-                            "ok": False,
-                            "error": "Private Chrome pairing is unavailable.",
-                        },
-                    )
+                session.stop()
+                if active:
+                    active.cancel()
+                    await asyncio.gather(active, return_exceptions=True)
+                    active = None
+                await reply(req_id, {"ok": True, "data": session.status()})
             elif active:
                 await reply(
                     req_id, {"ok": False, "error": "Another tab operation is pending."}
@@ -461,6 +551,25 @@ async def run_native(reader: asyncio.StreamReader, out: asyncio.StreamWriter) ->
     paired = False
     try:
         pair = await asyncio.wait_for(receive(reader), timeout=10)
+        if pair.get("type") == "panel":
+            from .panel import run_task
+
+            try:
+                await run_task(pair, reader, out)
+            except (*IO_ERRORS, ValueError):
+                with contextlib.suppress(*IO_ERRORS):
+                    await send(
+                        out,
+                        {
+                            "type": "error",
+                            "error": "Codex task unavailable. Check CLI sign-in, registration and access.",
+                        },
+                    )
+            return
+        if pair == {"type": "automatic"}:
+            with contextlib.suppress(*IO_ERRORS):
+                await automatic.serve(reader, out, rendezvous_dir())
+            return
         if pair == {"type": "standby"}:
             with contextlib.suppress(*IO_ERRORS):
                 await standby(reader, out)

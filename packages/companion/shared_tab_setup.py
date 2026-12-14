@@ -9,6 +9,7 @@ import io
 import json
 import os
 from pathlib import Path
+import secrets
 import shlex
 import stat
 import sys
@@ -16,12 +17,25 @@ import tempfile
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from packages.shared_tab import EXTENSION_ID, HOST_NAME
+from packages.shared_tab.automatic import installation_key
+from packages.shared_tab.wire import WireError
 
 EXTENSION_FILES = (
     "manifest.json",
     "page.mjs",
     "scroll.mjs",
     "worker.mjs",
+    "automatic.mjs",
+    "inspector.mjs",
+    "panel.html",
+    "panel.css",
+    "panel.mjs",
+    "workflows.mjs",
+    "policy.json",
+    "gif.mjs",
+    "flight.svg",
+    "ui.css",
+    "ui.mjs",
     "popup.html",
     "popup.css",
     "popup.mjs",
@@ -107,7 +121,14 @@ raise SystemExit(main())
 """
     with ZipFile(stream, "a") as archive:
         sources = {"__main__.py": entry, "packages/__init__.py": b""}
-        for name in ("__init__.py", "bridge.py", "wire.py"):
+        for name in (
+            "__init__.py",
+            "bridge.py",
+            "wire.py",
+            "automatic.py",
+            "commands.py",
+            "panel.py",
+        ):
             member = "packages/shared_tab/" + name
             sources[member] = (root / member).read_bytes()
         for name, data in sorted(sources.items()):
@@ -127,13 +148,24 @@ def _audit(target: Path, root: Path) -> dict[str, str]:
     _owned(target, directory=True)
     _owned(target / "extension", directory=True)
     installed = {p.name for p in (target / "extension").iterdir()}
+    v070 = set(EXTENSION_FILES) - {"flight.svg", "ui.css", "ui.mjs"}
+    legacy = v070 - {
+        "automatic.mjs",
+        "inspector.mjs",
+        "panel.html",
+        "panel.css",
+        "panel.mjs",
+        "workflows.mjs",
+        "policy.json",
+        "gif.mjs",
+    }
     # Before 0.5 the bundle did not ship the scroll helper. Require an exact
     # match to the old inventory AND its ownership hashes before upgrading.
     if {p.name for p in target.iterdir()} != {
         OWNER,
         "host.pyz",
         "extension",
-    } or installed not in (set(EXTENSION_FILES), set(EXTENSION_FILES) - {"scroll.mjs"}):
+    } or installed not in (set(EXTENSION_FILES), v070, legacy, legacy - {"scroll.mjs"}):
         raise ValueError(
             "Unexpected files in the installed Chrome bundle. They have been preserved."
         )
@@ -192,7 +224,12 @@ def _swap_installs(stage: Path, target: Path) -> None:
 def _install(target: Path, root: Path, previous: dict[str, str] | None) -> None:
     files = _payload(root)
     digests = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
-    if previous == digests and os.access(target / "host.pyz", os.X_OK):
+    # Preserve the key while a verified previous host may still be running.
+    try:
+        key = installation_key(target, root).hex() if previous else None
+    except WireError:
+        key = None
+    if key and previous == digests and os.access(target / "host.pyz", os.X_OK):
         return
     stage = Path(tempfile.mkdtemp(dir=target.parent, prefix=".codex-tab-stage-"))
     try:
@@ -203,7 +240,14 @@ def _install(target: Path, root: Path, previous: dict[str, str] | None) -> None:
             item.chmod(0o700 if name == "host.pyz" else 0o600)
         owner = stage / OWNER
         owner.write_text(
-            json.dumps({"checkout": str(root), "sha256": digests}, sort_keys=True)
+            json.dumps(
+                {
+                    "checkout": str(root),
+                    "sha256": digests,
+                    "autoKey": key or secrets.token_hex(32),
+                },
+                sort_keys=True,
+            )
         )
         owner.chmod(0o600)
         if previous is None:

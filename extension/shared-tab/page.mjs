@@ -2,7 +2,7 @@
 // world. Page scripts cannot reach the reference map or pass code to this API.
 export async function operatePage(origin, sessionKey, phase, command = {}) {
   const fail = error => ({ok: false, error});
-  if (window !== window.top || document.visibilityState !== "visible" ||
+  if (window !== window.top || (document.visibilityState !== "visible" && command.op !== "group") ||
       location.protocol !== "https:" || location.origin !== origin) {
     return fail("Open the shared tab and try again.");
   }
@@ -132,13 +132,13 @@ export async function operatePage(origin, sessionKey, phase, command = {}) {
     const label = caption(element);
     if (!label || sensitive.test(label) || purchase.test(label)) return null;
 
-    let kind = "button", destination = "";
+    let kind = "button", destination = "", choices, selection;
     if (element instanceof HTMLAnchorElement) {
-      if (!element.hasAttribute("href") || element.hasAttribute("download") ||
+      if (!element.hasAttribute("href") ||
           (element.target && !["_self","_top"].includes(element.target.toLowerCase()))) return null;
       const url = urlOf(element.href);
       if (!url || url.protocol !== "https:" || url.origin !== origin || url.username || url.password) return null;
-      kind = "link";
+      kind = element.hasAttribute("download") ? "download" : "link";
       destination = url.href;
     } else if ((element instanceof HTMLInputElement && ["search","text"].includes(element.type)) ||
                element instanceof HTMLTextAreaElement) {
@@ -147,6 +147,23 @@ export async function operatePage(origin, sessionKey, phase, command = {}) {
           /\b(?:email|username|address|phone|postal|account|iban|pin|card|expiry|ssn|birth|numeric|transaction)\b/i.test(semantics) ||
           (element.autocomplete && !["on","off"].includes(element.autocomplete))) return null;
       kind = "field";
+    } else if (element instanceof HTMLInputElement && element.type === "file") {
+      if (element.webkitdirectory || sensitive.test(element.name+" "+element.id)) return null;
+      kind = "upload";
+    } else if (element instanceof HTMLSelectElement) {
+      if (element.multiple || element.options.length > 100 ||
+          sensitive.test([element.name,element.id,element.autocomplete].join(" ")) ||
+          (element.autocomplete && !["on","off"].includes(element.autocomplete))) return null;
+      kind = "select";
+      selection = Array.from(element.options, option => [
+        clean(option.label,140), option.value, option.matches(":disabled") || option.label.length > 140 || option.value.length > 512 || Boolean(option.closest("[hidden]"))
+      ]);
+      if (selection.some(([,value]) => value.length > 512)) return null;
+      choices = selection.filter(([name,,disabled]) => name && !disabled && !sensitive.test(name)).map(([name]) => name);
+    } else if (element instanceof HTMLInputElement && ["checkbox","radio"].includes(element.type)) {
+      if (sensitive.test(element.name+" "+element.id)) return null;
+      kind = element.type;
+      selection = element.checked;
     } else if (!(element instanceof HTMLButtonElement ||
                  (element instanceof HTMLInputElement && ["submit","button"].includes(element.type)) ||
                  element.matches('[role="button"],summary'))) return null;
@@ -172,8 +189,8 @@ export async function operatePage(origin, sessionKey, phase, command = {}) {
       context = item.summary;
     }
     const submitValue = element.matches('input[type=submit],button[type=submit]') ? element.value : "";
-    const signature = JSON.stringify([kind,label,context,shopping,destination,action,element.id,element.name,element.type,submitValue,element.getAttribute("formmethod"),form?.method]);
-    return {kind,label,context,destination,signature};
+    const signature = JSON.stringify([kind,label,context,shopping,destination,action,selection,element.selectedIndex,element.id,element.name,element.type,submitValue,element.getAttribute("formmethod"),form?.method]);
+    return {kind,label,context,destination,signature,choices,selection};
   }
 
   // A pane grant only lives in the isolated world of this document. The caller
@@ -181,6 +198,113 @@ export async function operatePage(origin, sessionKey, phase, command = {}) {
   const stale = () => fail("The pane changed. Run tab_regions again.");
   if (viewport && (current?.sessionKey !== sessionKey || current.href !== location.href ||
       Date.now() >= current.expiresAt)) return stale();
+  const protectedField = el => el.matches("input,textarea") && visible(el) &&
+    (el.type === "password" || /otp/i.test([el.name,el.id,el.autocomplete].join(" ")) ||
+     sensitive.test([el.id,el.name,el.autocomplete,el.getAttribute("aria-label")].join(" ")));
+  function guard(container) {
+    const fields = container.querySelectorAll("input,textarea");
+    if (fields.length > 2000) return false;
+    for (const field of fields) if (protectedField(field)) return false;
+    return true;
+  }
+  const fieldError = () => fail("This page contains a protected field.");
+  // Recheck even for a prepared action. A sign-in overlay can appear during review.
+  if (!guard(document)) return fieldError();
+
+  if (command.op === "javascript") {
+    // Parse an explicit read-only subset. The caller cannot supply executable
+    // source, read arbitrary input values or reach page storage.
+    const expression = command.expression.trim();
+    const basic = new Map([["document.title",clean(document.title,180)],["location.origin",location.origin],
+      ["innerWidth",innerWidth],["innerHeight",innerHeight]]);
+    const match = /^document\.(querySelectorAll|querySelector)\((["'])([a-zA-Z0-9_#. >-]{1,180})\2\)\.(length|getBoundingClientRect\(\))$/.exec(expression);
+    if (!basic.has(expression) && (!match || (match[1] === "querySelectorAll") !== (match[4] === "length")))
+      return fail("Use a supported read-only expression with a simple selector.");
+    if (phase === "prepare") return {ok:true,data:{label:expression}};
+    if (phase !== "apply") return fail("Review the expression first.");
+    if (basic.has(expression)) return {ok:true,data:{value:basic.get(expression)}};
+    try {
+      const value = match[4] === "length" ? document.querySelectorAll(match[3]).length :
+        document.querySelector(match[3])?.getBoundingClientRect().toJSON() ?? null;
+      return {ok:true,data:{value}};
+    } catch { return fail("Invalid selector."); }
+  }
+  if (command.op === "screenshot") {
+    if (phase !== "prepare" || current?.sessionKey !== sessionKey || current.href !== location.href ||
+        Date.now() >= current.expiresAt) return fail("Read the shared tab again.");
+    for (const el of document.querySelectorAll("input,textarea,iframe,object,embed,[contenteditable]")) {
+      if (visible(el) && intersects(el.getBoundingClientRect()) &&
+          (el.matches("iframe,object,embed,[contenteditable]") ||
+          (!el.matches("input[type=submit],input[type=button],input[type=checkbox],input[type=radio]") && el.value)))
+        return fail("Hide embedded content and filled fields before sharing a screenshot.");
+    }
+    return {ok:true,data:{viewport:[innerWidth,innerHeight],label:"Visible area of this tab",context:"The image can include private information. Check the whole viewport before sharing."}};
+  }
+
+  if (phase === "read" && ["group","text"].includes(command.op)) {
+    const grouped=command.op === "group";
+    if (!grouped) {
+      current?.references.clear();
+      current?.regions?.clear();
+    }
+    const offset=command.offset ?? 0, limit=grouped ? 1600 : (command.limit ?? 12000);
+    const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+    let text="",visited=0;
+    const query=command.query?.toLowerCase();
+    for (let node; (node=walker.nextNode()) && visited++ < 18000 && text.length<=offset+limit;) {
+      const parent=node.parentElement;
+      if (!parent || parent.closest(excluded+",input") || !renderedText(node)) continue;
+      const raw=clean(node.data,125000);
+      if (raw && !sensitive.test(raw) && (!query || raw.toLowerCase().includes(query)))
+        text+=(text?" ":"")+raw;
+    }
+    const end=offset+limit;
+    const data={origin,title:clean(document.title,180),text:text.slice(offset,end).toWellFormed(),
+      truncated:text.length>end || visited>=18000};
+    if (!grouped && text.length>end && end<=100000) data.nextOffset=end;
+    return {ok:true,data};
+  }
+  if (phase === "read" && ["tables","performance"].includes(command.op)) {
+    current?.references.clear();
+    current?.regions?.clear();
+    if (command.op === "performance") {
+      const [navigation] = performance.getEntriesByType("navigation");
+      const resources = performance.getEntriesByType("resource");
+      const counts = {};
+      for (const entry of resources.slice(0,2000)) {
+        const type = ["script","img","fetch","xmlhttprequest","css","link","iframe"].includes(entry.initiatorType) ?
+          entry.initiatorType : "other";
+        counts[type] = (counts[type] || 0) + 1;
+      }
+      const milliseconds = value => value > 0 ? Math.round(value) : null;
+      return {ok:true,data:{responseStartMs:milliseconds(navigation?.responseStart),
+        domReadyMs:milliseconds(navigation?.domContentLoadedEventEnd), loadMs:milliseconds(navigation?.loadEventEnd),
+        resourceCounts:counts, truncated:resources.length > 2000}};
+    }
+    const tables = [];
+    let cells = 0, length = 0, truncated = false;
+    const candidates = document.querySelectorAll("table");
+    outer: for (const table of Array.from(candidates).slice(0,40)) {
+      if (table.closest(excluded) || !visible(table)) continue;
+      const rows = [];
+      tables.push(rows);
+      for (let i=0; i<table.rows.length; i++) {
+        if (i >= 100) { truncated = true; break outer; }
+        const row = table.rows[i];
+        if (!visible(row)) continue;
+        const values = [];
+        rows.push(values);
+        for (const cell of row.cells) {
+          if (++cells > 500 || length >= 10000) { truncated = true; break outer; }
+          const text = visibleWords(cell,241);
+          if (text.length > 240 || sensitive.test(text)) truncated = true;
+          values.push(sensitive.test(text) ? "" : text.slice(0,240).toWellFormed());
+          length += text.length;
+        }
+      }
+    }
+    return {ok:true,data:{tables,truncated:truncated || candidates.length > 40}};
+  }
   if (phase === "read" || viewport) {
     const scoped = command.region !== undefined;
     const saved = scoped && current?.regions?.get(command.region);
@@ -189,7 +313,8 @@ export async function operatePage(origin, sessionKey, phase, command = {}) {
     const reasons = new Set();
     const regions = scoped ? current.regions : new Map();
     const references = new Map();
-    const controls = [], links = [], panes = [], rows = [];
+    const controls = [], links = [], panes = [], rows = [], structure = [];
+    const terms = command.op === "locate" ? clean(command.query,80).toLowerCase().split(/\s+/).filter(Boolean) : [];
     const encoder = new TextEncoder();
     const query = clean(command.query, 80).normalize("NFC").toLowerCase();
     let visited = 0, length = 0, pending = false, shadows = 0, frames = 0;
@@ -203,18 +328,7 @@ export async function operatePage(origin, sessionKey, phase, command = {}) {
       }
       return false;
     };
-    const protectedField = el => el.matches("input,textarea") && visible(el) &&
-      (el.type === "password" || /otp/i.test([el.name,el.id,el.autocomplete].join(" ")) || sensitive.test([el.id,el.name,el.autocomplete,el.getAttribute("aria-label")].join(" ")));
-    // Check the whole document even if the selected pane precedes a sign-in
-    // prompt or a text budget has already been reached.
-    function guard(container) {
-      const fields = container.querySelectorAll("input,textarea");
-      if (fields.length > 2000) return false;
-      for (const field of fields) if (protectedField(field)) return false;
-      return true;
-    }
-    const fieldError = () => fail("This page contains a protected field.");
-    if (!guard(document) || (root.getRootNode() !== document && !guard(root.getRootNode()))) return fieldError();
+    if (root.getRootNode() !== document && !guard(root.getRootNode())) return fieldError();
 
     // Do not infer readiness from document.readyState on virtualised pages.
     // Wait only on request or after a scoped scroll. Keep a hard deadline
@@ -352,15 +466,22 @@ export async function operatePage(origin, sessionKey, phase, command = {}) {
       buffered += raw.length;
     }
     function inspectControl(node) {
-      if (scoped || discovery || !node.matches('a[href],button,input,textarea,summary,[role="button"]')) return;
+      if (scoped || discovery || !node.matches('a[href],button,input,textarea,select,summary,[role="button"]')) return;
       if (viewport && !hit(node,node.getBoundingClientRect(),bounds(node))) return;
       const item = describe(node);
-      if (!item || (query && !(item.label+" "+item.context).toLowerCase().includes(query))) return;
+      if (!item) return;
+      const haystack=(item.label+" "+item.context+" "+item.kind).toLowerCase();
+      if (terms.length ? !terms.every(term => haystack.includes(term)) : query && !haystack.includes(query)) return;
       const list = item.kind === "link" ? links : controls;
       if (list.length >= (list === links ? 140 : 100)) { reasons.add("control_limit"); return; }
       const ref = crypto.randomUUID();
       references.set(ref,{element:node,signature:item.signature});
-      list.push({ref,kind:item.kind,label:item.label,...(item.context ? {context:item.context} : {})});
+      const box = node.getBoundingClientRect();
+      list.push({ref,kind:item.kind,label:item.label,
+        ...(command.op === "page" ? {box:[box.x,box.y,box.width,box.height].map(Math.round)} : {}),
+        ...(item.choices ? {options:item.choices} : {}),
+        ...(typeof item.selection === "boolean" ? {checked:item.selection} : {}),
+        ...(item.context ? {context:item.context} : {})});
     }
 
     // Visit semantic conversation regions before sidebar previews. Use a
@@ -382,6 +503,15 @@ export async function operatePage(origin, sessionKey, phase, command = {}) {
         if (node.matches("iframe")) frames++;
         if (node.matches("canvas")) canvases++;
         if (node.matches('textarea,[contenteditable]:not([contenteditable="false"])')) draftAreas++;
+        if (command.op === "page" && node.matches("h1,h2,h3,h4,section,main,nav,aside,article,form,table,[role]") &&
+            !node.closest(excluded) && visible(node)) {
+          let depth=0;
+          for (let el=node; el && el!==document.body && depth<13; el=el.parentElement) depth++;
+          if (depth <= (command.depth ?? 8) && structure.length < (command.limit ?? 100))
+            structure.push({depth,role:clean(node.getAttribute("role") || node.localName,36),
+              name:clean(node.getAttribute("aria-label") || (/^H[1-4]$/.test(node.tagName) ? visibleWords(node,80) : ""),80)});
+          else reasons.add("structure_limit");
+        }
         if (node.getRootNode() === document) inspectControl(node);
         if (node.matches(skip)) continue;
         if (discovery) offer(node);
@@ -420,6 +550,14 @@ export async function operatePage(origin, sessionKey, phase, command = {}) {
       data.rowCount = rows.length;
       if (viewport) data.pending = pending;
     }
+    if (command.op === "page") {
+      data.viewport=[innerWidth,innerHeight];
+      data.structure=[];
+      for (const row of structure) {
+        if (encoder.encode(JSON.stringify(data)).length > 24000) { reasons.add("byte_limit"); break; }
+        data.structure.push(row);
+      }
+    }
     let bytes = encoder.encode(JSON.stringify(data)).length + 512;
     const output = data.messages ? rows : [];
     for (const item of [...output,...controls,...links]) {
@@ -448,7 +586,28 @@ export async function operatePage(origin, sessionKey, phase, command = {}) {
   if (!element?.isConnected) return fail("Read the shared tab again.");
   const item = describe(element);
   if (!item || entry.signature !== item.signature) return fail("The target changed. Read the shared tab again.");
-  if (!((command.op === "click" && item.kind !== "field") || (command.op === "fill" && item.kind === "field" &&
+  let choice;
+  if (command.op === "select_option" && item.kind === "select") {
+    const matches = item.selection.flatMap(([label,,disabled], index) =>
+      !disabled && label === command.option && item.choices.includes(label) ? [index] : []);
+    if (matches.length !== 1) return fail("Choose one unambiguous enabled option from tab_read.");
+    choice = matches[0];
+  }
+  const pointer=command.op === "computer" && !["upload","download"].includes(item.kind);
+  // Check the hit target at review and again at dispatch. A moving page must
+  // never turn an approved position into an action on a different control.
+  const precise=pointer && command.x !== undefined;
+  if (precise && !element.contains(document.elementFromPoint(command.x,command.y)))
+    return fail("The chosen point is outside the control. Check tab_page again.");
+  const downloading=command.op === "download" && ["link","download"].includes(item.kind);
+  const uploading=command.op === "upload" && item.kind === "upload";
+  let end;
+  if (pointer && command.action === "drag") {
+    const target=current.references.get(command.to);
+    if (!target || target.signature !== describe(target.element)?.signature) return fail("Read the drag target again.");
+    end=target.element;
+  }
+  if (!(pointer || uploading || downloading || choice !== undefined || (command.op === "click" && !["field","select","upload","download"].includes(item.kind)) || (command.op === "fill" && item.kind === "field" &&
       typeof command.text === "string" && command.text.length >= 1 && command.text.length <= 32000 &&
       command.text.isWellFormed() && !/[\p{C}\p{Z}]/u.test(command.text.replace(/[ \n\u200c\u200d]/g, "")))))
     return fail("This control does not support that action.");
@@ -462,13 +621,25 @@ export async function operatePage(origin, sessionKey, phase, command = {}) {
     const url = item.destination ? new URL(item.destination) : null;
     // Only simple navigation is eligible for the optional link grant. A
     // query or action-like path goes through the ordinary popup review.
-    const autoLink = url && !url.search && !url.hash && !/cart|basket|add|remove|delete|save|logout|signout|order|checkout|subscribe|cancel|pay|confirm|purchase/i.test(url.pathname + " " + item.label);
-    return {ok:true,data:{kind:item.kind,label:item.label,context:item.context,autoLink:Boolean(autoLink),
+    const autoLink = command.op === "click" && url && !url.search && !url.hash && !url.pathname.includes("%") && !/cart|basket|add|remove|delete|save|logout|signout|order|checkout|subscribe|cancel|pay|confirm|purchase|authorize|auth|token|verify|submit|send|approve|accept|connect|revoke|reset/i.test(url.pathname + " " + item.label);
+    return {ok:true,data:{kind:item.kind,label:item.label,
+      context:pointer ? [command.action,command.shift && "Shift",command.key,command.repeat && "×"+command.repeat,
+        precise && [command.x,command.y].join(", "),end && caption(end),item.context].filter(Boolean).join(" · ") :
+        uploading ? "The site may upload your selected file immediately." : item.context,
+      needsDownload:downloading, disclosure:command.op === "click" && element.matches("summary"),
+      autoLink:Boolean(autoLink),
+      ...(choice !== undefined ? {option:command.option} : {}),
       ...(url ? {destination:url.origin + url.pathname} : {})}};
   }
   if (phase !== "apply") return fail("Unknown action.");
   current.references.clear();
-  if (item.kind !== "link") {
+  if (downloading) {
+    const address = new URL(item.destination);
+    if (address.origin !== origin || !/\.(pdf|csv|xlsx?|docx?|pptx?|txt|jpe?g|png|webp|gif|zip)$/i.test(address.pathname))
+      return fail("Use a supported same-site file link.");
+    return {ok:true,data:{url:address.href}};
+  }
+  if (!precise && (item.kind !== "link" || pointer)) {
     element.scrollIntoView({block:"center", inline:"nearest", behavior:"instant"});
     const r = element.getBoundingClientRect();
     const x = (Math.max(r.left, 0) + Math.min(r.right, innerWidth)) / 2;
@@ -476,7 +647,65 @@ export async function operatePage(origin, sessionKey, phase, command = {}) {
     const hit = document.elementFromPoint(x, y);
     if (!hit || !element.contains(hit)) return fail("The control is covered. Reveal it and read the shared tab again.");
   }
-  if (command.op === "fill") {
+  if (uploading) {
+    const {name,type,data} = command.file || {};
+    if (!name || name.length>180 || name.startsWith(".") || /[\\/\p{C}]/u.test(name) ||
+        !/\.(png|jpe?g|webp|gif|pdf|txt|csv|xlsx|docx|pptx)$/i.test(name) ||
+        (command.imagesOnly && !/\.(png|jpe?g|webp|gif)$/i.test(name)) || typeof data !== "string" || data.length>13981016)
+      return fail("Choose a supported document or image up to 10 MB.");
+    const bytes=Uint8Array.from(atob(data),ch=>ch.charCodeAt(0));
+    if (bytes.length>10485760) return fail("The file exceeds 10 MB.");
+    const transfer=new DataTransfer();
+    transfer.items.add(new File([bytes],name,{type}));
+    element.files=transfer.files;
+    element.dispatchEvent(new Event("input",{bubbles:true}));
+    element.dispatchEvent(new Event("change",{bubbles:true}));
+    return {ok:true,data:{status:"attached",bytes:bytes.length}};
+  } else if (pointer) {
+    const point=el=>{
+      const r=el.getBoundingClientRect();
+      const x=Math.round(r.left+r.width/2), y=Math.round(r.top+r.height/2);
+      return el.contains(document.elementFromPoint(x,y)) ? {clientX:x,clientY:y} : null;
+    };
+    const xy=precise ? {clientX:command.x,clientY:command.y} : point(element);
+    if (!xy) return fail("Reveal the target and read the page again.");
+    const shiftKey=command.shift===true;
+    const mouse=(type,detail=1)=>element.dispatchEvent(new MouseEvent(type,{...xy,shiftKey,button:type==="contextmenu"?2:0,bubbles:true,cancelable:true,detail}));
+    if (command.action === "hover") { mouse("mouseover"); mouse("mouseenter"); mouse("mousemove"); }
+    else if (command.action === "key") {
+      if (!["Enter","Escape","Tab","ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Home","End","PageUp","PageDown","Space"].includes(command.key))
+        return fail("Unsupported key.");
+      element.focus();
+      const key=command.key === "Space" ? " " : command.key;
+      for (let i=0; i<(command.repeat ?? 1); i++) {
+        if (!element.isConnected || document.activeElement!==element) return fail("Keyboard focus changed. Check the result.");
+        element.dispatchEvent(new KeyboardEvent("keydown",{key,shiftKey,repeat:i>0,code:command.key,bubbles:true,cancelable:true}));
+      }
+      element.dispatchEvent(new KeyboardEvent("keyup",{key,shiftKey,code:command.key,bubbles:true,cancelable:true}));
+    } else if (command.action === "drag") {
+      const dest=point(end);
+      if (!dest) return fail("Reveal both controls and read again.");
+      const dataTransfer=new DataTransfer();
+      for (const type of ["dragstart","dragover","drop","dragend"]) {
+        const source=type==="dragstart" || type==="dragend";
+        (source ? element : end).dispatchEvent(new DragEvent(type,{...(source?xy:dest),shiftKey,dataTransfer,bubbles:true,cancelable:true}));
+      }
+    } else if (command.action === "right_click") mouse("contextmenu");
+    else if (command.action === "left_click") mouse("click");
+    else if (["double_click","triple_click"].includes(command.action)) {
+      if (!["field","link"].includes(item.kind)) return fail("Multiple clicks require a text target.");
+      if (item.kind === "link") return fail("Use one click for navigation.");
+      mouse("dblclick",2);
+      if (command.action === "triple_click") mouse("click",3);
+    } else if (command.action !== "scroll_to") return fail("Unsupported action.");
+  } else if (choice !== undefined) {
+    const option = element.options[choice];
+    element.selectedIndex = choice;
+    element.dispatchEvent(new Event("input", {bubbles:true}));
+    element.dispatchEvent(new Event("change", {bubbles:true}));
+    if (!element.isConnected || element.selectedOptions[0] !== option)
+      return fail("The site changed the selection. Verify the result before another action.");
+  } else if (command.op === "fill") {
     const prototype = element instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
     Object.getOwnPropertyDescriptor(prototype, "value").set.call(element, command.text);
     element.dispatchEvent(new Event("input", {bubbles:true}));

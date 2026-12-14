@@ -1,4 +1,4 @@
-# Browser tools in v0.6.0
+# Browser tools in v0.7.2
 
 Use the `codex_browser` server. The first `browser_open` starts a visible disposable profile. Keep the same connection for follow-ups. Only `browser_open_main` targets the user's regular Chrome. For page access there, follow [signed-in workflows](shared-tab.md).
 
@@ -19,3 +19,7 @@ A question mark marks an optional argument. Use an empty object when there are n
 For `up`, `down`, `left` or `right`, specify 1 to 10,000 whole CSS pixels or omit the distance for 85% of the viewport. Omit `pixels` with `top` and `bottom`. Read the returned `scroll` object before moving again.
 
 Website JavaScript is disabled in the disposable profile. An empty view on a script-heavy site leaves its contents uncertain. Do not infer anything about the user's account from a disposable profile.
+
+## Regular Chrome confirmation
+
+An interactive Codex session may ask for tool approval before macOS shows **Allow once**. In a noninteractive CLI session the request can stop at that first step. Explain which step blocked the launch. Leave both decisions to the user. A cancelled or expired prompt ends that request. For an explicitly requested launcher check, `make main-chrome-smoke` in the Companion checkout calls the installed CLI host without a URL and checks which process came forward.

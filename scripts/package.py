@@ -8,7 +8,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PACK = ROOT / "codex-chrome-agent-pack-v3"
-ARTIFACT = ROOT / "dist" / "codex-chrome-companion-0.6.0.zip"
+ARTIFACT = ROOT / "dist" / "codex-chrome-companion-0.7.2.zip"
 
 
 def sources():
@@ -17,6 +17,7 @@ def sources():
         for name in ("README.md", "AGENTS.md", "Makefile", "companion", ".gitignore")
     )
     yield ROOT / "script/build_and_run.sh"
+    yield ROOT / ".impeccable/config.json"
     skill = ROOT / "skills/codex-chrome-companion"
     for name in (
         "SKILL.md",
@@ -31,10 +32,11 @@ def sources():
         for path in (ROOT / "extension/shared-tab").iterdir()
         if path.is_file()
         and not path.name.startswith(".")
-        and path.suffix in {".json", ".mjs", ".js", ".html", ".css", ".png"}
+        and path.suffix in {".json", ".mjs", ".js", ".html", ".css", ".png", ".svg"}
     )
     yield ROOT / ".codex/environments/environment.toml"
     yield ROOT / "native/Package.swift"
+    yield ROOT / "native/Tests/PanelSmoke.swift"
     yield from (ROOT / "native/Sources").rglob("*.swift")
     manifest = json.loads((PACK / "release-manifest.json").read_bytes())
     yield PACK / "release-manifest.json"
@@ -66,7 +68,13 @@ def sources():
     for p in (ROOT / "spikes/connection").iterdir():
         if p.is_file() and (
             p.suffix in {".md", ".mjs", ".py"}
-            or p.name in {"main_chrome_focus.js", "main_chrome_decision.js", "package.json", "package-lock.json"}
+            or p.name
+            in {
+                "main_chrome_focus.js",
+                "main_chrome_decision.js",
+                "package.json",
+                "package-lock.json",
+            }
         ):
             yield p
 
@@ -86,7 +94,9 @@ def main():
                 )
                 entry.create_system = 3
                 entry.external_attr = (
-                    0o100755 if name in {"companion", "script/build_and_run.sh"} else 0o100644
+                    0o100755
+                    if name in {"companion", "script/build_and_run.sh"}
+                    else 0o100644
                 ) << 16
                 archive.writestr(
                     entry, path.read_bytes(), zipfile.ZIP_DEFLATED, compresslevel=9

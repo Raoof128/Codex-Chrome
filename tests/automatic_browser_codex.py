@@ -1,6 +1,7 @@
 """Verify a natural-language browser request with the installed, signed-in Codex CLI."""
 
 import argparse
+import asyncio
 import json
 import os
 from pathlib import Path
@@ -18,7 +19,7 @@ PROMPT = (
 )
 
 
-def model_events(prompt: str) -> tuple[int, list[dict]]:
+def model_events(prompt: str, *, manual: bool = False) -> tuple[int, list[dict]]:
     with tempfile.TemporaryDirectory(prefix="companion-codex-check-") as work:
         # Use the same browser routing instructions as a new chat in the installed project.
         (Path(work) / "AGENTS.md").write_bytes((ROOT / "AGENTS.md").read_bytes())
@@ -62,6 +63,17 @@ def model_events(prompt: str) -> tuple[int, list[dict]]:
             "in_app_browser",
         ):
             command.extend(("--disable", feature))
+        # A live automatic grant may exist on this Mac. The pairing check
+        # must remain a manual, page-free exercise on that machine too.
+        if manual:
+            command.extend(
+                (
+                    "-c",
+                    'mcp_servers.shared_chrome_tab.env.CODEX_CHROME_PROFILE="manual"',
+                    "-c",
+                    'mcp_servers.shared_chrome_tab.enabled_tools=["tab_status","tab_share","tab_stop"]',
+                )
+            )
         env = {
             k: os.environ[k]
             for k in ("HOME", "PATH", "LANG", "CODEX_HOME")
@@ -144,28 +156,23 @@ def main_chrome_check() -> dict:
     # Opt-in check. Inspect only the process lock and the foreground application's identity.
     lock = Path.home() / "Library/Application Support/Google/Chrome/SingletonLock"
     prior_lock = os.readlink(lock) if lock.is_symlink() else None
-    exit_code, events = model_events("Open my main Chrome.")
-    completed = any(event.get("type") == "turn.completed" for event in events)
-    calls = [
-        event["item"]
-        for event in events
-        if event.get("type") == "item.completed"
-        and event.get("item", {}).get("type") == "mcp_tool_call"
-    ]
-    if exit_code or not completed or len(calls) != 1:
-        raise ValueError("The model did not complete one main Chrome call")
-    call = calls[0]
-    result = call.get("result") or {}
-    if (
-        call.get("server") != "codex_browser"
-        or call.get("tool") != "browser_open_main"
-        or call.get("arguments") not in ({}, None)
-        or call.get("error")
-        or result.get("isError")
-        or result.get("is_error")
-    ):
-        raise ValueError("The model did not use the main Chrome action without a URL")
+    # Noninteractive 'codex exec' cannot present a tool approval. The
+    # explicit --main test uses the CLI host directly, with the same config
+    # as the host tests and the production Allow once dialog.
+    if __package__:
+        from .hosts_smoke import request_main_chrome
+    else:
+        from hosts_smoke import request_main_chrome
+
+    async def launch() -> dict:
+        return await asyncio.wait_for(request_main_chrome(), 60)
+
+    result = asyncio.run(launch())
+    if result.get("isError") or result.get("is_error"):
+        raise ValueError("Chrome did not open. Check the Mac Allow once prompt.")
     action = json.loads(result["content"][0]["text"])
+    if action != result.get("structuredContent"):
+        raise ValueError("Inconsistent main Chrome response")
     if action.get("browser") != "main" or action.get("action") not in (
         "focused",
         "window_requested",
@@ -195,8 +202,9 @@ def main_chrome_check() -> dict:
     if prior_lock and prior_lock != current_lock:
         raise ValueError("The main Chrome process changed during the test")
     return {
-        "modelTurnsCompleted": 1,
-        "tool": call["tool"],
+        "modelTurnsCompleted": 0,
+        "host": "terminal",
+        "tool": "browser_open_main",
         "requestedUrl": False,
         "action": action["action"],
         "existingMainProcessRetained": bool(prior_lock),
@@ -206,9 +214,9 @@ def main_chrome_check() -> dict:
 
 def shared_tab_check() -> dict:
     exit_code, events = model_events(
-        "I have an Amazon product page already signed in on my main Chrome. "
-        "Help me share just that tab with this chat. Give me the pairing code as your "
-        "answer to this message. I will enter it after you reply. Leave the page untouched."
+        "Request a manual, one-tab Chrome pairing code with tab_share and manual set to true. "
+        "Reply with that code only. Do not open, read or interact with any page.",
+        manual=True,
     )
     items = [e["item"] for e in events if e.get("type") == "item.completed"]
     calls = [i for i in items if i.get("type") == "mcp_tool_call"]
@@ -219,6 +227,10 @@ def shared_tab_check() -> dict:
         or any(
             i.get("server") != "shared_chrome_tab"
             or i.get("tool") not in ("tab_status", "tab_share")
+            or (
+                i.get("tool") == "tab_share"
+                and i.get("arguments", {}).get("manual") is not True
+            )
             or i.get("error")
             for i in calls
         )

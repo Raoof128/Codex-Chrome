@@ -1,98 +1,251 @@
-const element = id => document.getElementById(id);
-let displayed = null;
-let revision = 0;
-
-function detail(title, content) {
-  if (!content) return;
-  const label = document.createElement("dt");
-  const value = document.createElement("dd");
-  label.textContent = title;
-  value.textContent = content;
-  element("details").append(label, value);
+import { access } from "./automatic.mjs";
+import { el, signal } from "./ui.mjs";
+let displayed,
+  revision = 0,
+  timer;
+function message(text, kind = "info") {
+  el("message").dataset.kind = kind;
+  if (el("message").textContent !== text) el("message").textContent = text;
 }
-
+function detail(title, content) {
+  if (content == null || content === "") return;
+  const key = document.createElement("dt"),
+    value = document.createElement("dd");
+  key.textContent = title;
+  value.textContent = content;
+  value.dir = "auto";
+  el("details").append(key, value);
+  return value;
+}
+const actionNames = {
+  fill: "Fill a field",
+  screenshot: "Capture the visible tab",
+  upload: "Attach a file",
+  download: "Save a file",
+  gif: "Screen recording",
+  javascript: "Inspect the page",
+  computer: "Interact with a control",
+  resize: "Resize the window",
+  shortcut_run: "Run a shortcut",
+  select_option: "Choose an option",
+};
+function review(pending) {
+  clearInterval(timer);
+  el("attachment").value = "";
+  el("attachment").hidden = pending?.op !== "upload";
+  el("details").replaceChildren();
+  el("details").scrollTop = 0;
+  el("remaining").hidden = true;
+  el("allow").disabled = el("deny").disabled = false;
+  if (!pending) return;
+  detail(
+    "Action",
+    actionNames[pending.op] || (pending.kind === "link" ? "Follow a link" : "Click a control"),
+  );
+  detail("Target", pending.label);
+  detail("Option", pending.option);
+  detail("Context", pending.context);
+  detail("Destination", pending.destination);
+  if (pending.op === "fill") {
+    const text = pending.text;
+    if (typeof text !== "string") throw Error("Missing draft");
+    detail(
+      "Text to enter (" + text.length.toLocaleString() + " UTF-16 units)",
+      text || "Clear the field",
+    ).className = "fill-preview";
+  }
+  if (Number.isFinite(pending.expiresAt)) {
+    el("remaining").hidden = false;
+    const tick = () => {
+      const left = Math.ceil((pending.expiresAt - Date.now()) / 1000);
+      el("remaining").textContent = left > 0 ? left + "s" : "Expired";
+      if (left <= 0) {
+        el("allow").disabled = true;
+        clearInterval(timer);
+      }
+    };
+    timer = setInterval(tick, 500);
+    tick();
+  }
+}
+function offers(codes) {
+  const target = el("offers");
+  if (target.dataset.codes === codes.join()) return;
+  target.dataset.codes = codes.join();
+  target.replaceChildren(
+    ...codes.map((code) => {
+      const button = document.createElement("button"),
+        digits = document.createElement("strong");
+      button.type = "button";
+      button.dataset.code = code;
+      digits.textContent = code;
+      button.append("Share with chat ", digits);
+      button.onclick = () => share(code);
+      return button;
+    }),
+  );
+}
 async function refresh() {
   const at = ++revision;
   try {
-    const state = await chrome.runtime.sendMessage({ui:"status"});
+    const state = await chrome.runtime.sendMessage({ ui: "status" });
     if (at !== revision) return;
     if (!state?.ok) throw Error();
+    const changed = state.pending?.token !== displayed?.pending?.token;
+    const { pending, origin, automatic, paused } = state;
     displayed = state;
-    element("host").textContent = state.hostReady ? "Local companion connected" : "Local companion reconnecting…";
-    document.querySelector("h1").textContent = state.shared ? "Sharing this tab" : "Share this tab";
-    element("origin").textContent = state.origin || "Select a regular HTTPS tab to share.";
-    element("message").textContent = state.notice || (state.connecting ? "Connecting to Codex…" :
-      state.pending ? "Codex is waiting for your decision." :
-      state.elsewhere ? "Return to the tab you shared to continue." :
-      state.shared ? "Codex can work on this tab." : "Select the code shown in your Codex chat.");
-    element("pair").hidden = !state.origin || state.shared || state.connecting || state.elsewhere;
-    element("stop").hidden = !(state.shared || state.connecting || state.elsewhere);
-    const choices = element("offers");
-    if (choices.dataset.codes !== state.offers.join()) {
-      choices.dataset.codes = state.offers.join();
-      choices.replaceChildren(...state.offers.map(code => {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.dataset.code = code;
-        button.textContent = "Share with chat " + code;
-        button.addEventListener("click", () => share(code));
-        return button;
-      }));
-    }
-    element("review").hidden = !state.pending;
-    if (state.shared || state.connecting) element("code").value = "";
-    element("details").replaceChildren();
-    if (state.pending) {
-      detail("Action", state.pending.op === "fill" ? "Fill field" : state.pending.kind === "link" ? "Follow link" : "Click");
-      detail("Target", state.pending.label);
-      detail("Context", state.pending.context);
-      detail("Destination", state.pending.destination);
-      if (state.pending.op === "fill") {
-        const text = state.pending.text;
-        detail("Text to enter (" + text.length.toLocaleString() + " UTF-16 units)", text);
-        const preview = element("details").lastElementChild;
-        preview.className = "fill-preview";
-        preview.dir = "auto";
-        preview.tabIndex = 0;
-      }
-    }
+    el("body").hidden = !!pending;
+    el("access").hidden = !!pending;
+    el("review").hidden = !pending;
+    el("detach").hidden = !state.debugging;
+    signal(
+      el("host"),
+      state.hostReady ? "Local companion connected" : "Reconnecting to companion…",
+      state.hostReady ? "ready" : "pending",
+    );
+    document.querySelector("h1").textContent = state.shared ? "Sharing this tab" : "Codex Shared Tab";
+    el("origin").textContent = origin || "Select a regular HTTPS tab to share.";
+    el("origin").tabIndex = el("origin").scrollHeight > el("origin").clientHeight ? 0 : -1;
+    if (paused) message("Access is paused. Resume in the Codex panel.", "warning");
+    else if (pending) message("");
+    else if (state.recording) message("Recording a short GIF. Stop all sessions to discard it.", "warning");
+    else if (state.debugging) message("Debugger attached to this tab.", "warning");
+    else if (state.connecting) message("Connecting to Codex…");
+    else if (state.shared) message("Codex can work on this tab.");
+    else if (state.chats)
+      message(state.chats + " automatic session" + (state.chats === 1 ? "" : "s") + " connected.");
+    else if (state.elsewhere) message("Return to the tab you shared to continue.");
+    else message(state.notice || (state.offers.length ? "Choose the code shown in your Codex chat." : ""));
+    el("access-title").querySelector("span").textContent = !automatic
+      ? "Automatic connection"
+      : state.online
+        ? "Automatic connection is on"
+        : "Reconnecting to Chrome…";
+    el("access-info").textContent = automatic
+      ? "Codex can use signed-in HTTPS tabs on request. Turn off access to prevent new connections."
+      : "Connect existing and new HTTPS tabs on request, including signed-in sites. Review sensitive actions in the toolbar.";
+    el("toggle").textContent = automatic ? "Turn off automatic access" : "Enable automatic access";
+    el("toggle").classList.toggle("granted", !!automatic);
+    const hasOffers = !!state.offers.length;
+    el("body").classList.toggle("has-offers", hasOffers);
+    // Keyboard traversal follows the same order as the visible controls.
+    if (hasOffers && el("body").firstElementChild !== el("pair")) el("body").prepend(el("pair"));
+    if (!hasOffers && el("body").firstElementChild === el("pair")) el("body").append(el("pair"));
+    el("pair").hidden = !!(
+      paused ||
+      !origin ||
+      state.shared ||
+      state.connecting ||
+      (state.elsewhere && !state.chats) ||
+      (automatic && !state.offers.length)
+    );
+    el("stop").querySelector("span").textContent = state.chats ? "Stop all sessions" : "Stop sharing";
+    el("stop").hidden = !(state.shared || state.connecting || state.elsewhere || state.chats);
+    offers(state.offers);
+    if (state.shared || state.connecting) el("code").value = "";
+    // Do not reset scroll or a chosen file on unrelated status updates.
+    if (changed) review(pending);
   } catch {
+    if (at !== revision) return;
     displayed = null;
-    element("pair").hidden = element("review").hidden = element("stop").hidden = true;
-    element("message").textContent = "Tab controls are unavailable. Reopen this popup.";
+    review(null);
+    for (const id of ["body", "review", "stop", "detach"]) el(id).hidden = true;
+    message("Tab controls are unavailable. Reopen this popup.", "error");
+  }
+}
+async function submit(ui, extra = {}) {
+  if (!displayed) return;
+  const { tabId, origin } = displayed;
+  try {
+    const result = await chrome.runtime.sendMessage({ ui, tabId, origin, ...extra });
+    await refresh();
+    if (!result?.ok) message(result?.error || "The action could not be completed.", "error");
+  } catch {
+    el("message").textContent = "Codex disconnected. Reopen this popup.";
   }
 }
 
-async function submit(ui, extra = {}) {
+el("toggle").addEventListener("click", async () => {
   if (!displayed) return;
-  const {tabId,origin} = displayed;
+  el("toggle").disabled = true;
   try {
-    const result = await chrome.runtime.sendMessage({ui,tabId,origin,...extra});
+    // Chrome requires the permission request to run directly in a user gesture.
+    const ok = displayed.automatic
+      ? await chrome.permissions.remove(access)
+      : await chrome.permissions.request(access);
+    await submit("access");
+    if (!ok) el("message").textContent = "Chrome kept the previous access setting.";
+  } catch {
     await refresh();
-    if (!result?.ok) element("message").textContent = result?.error || "The action could not be completed.";
-  } catch { element("message").textContent = "Codex disconnected. Reopen this popup."; }
-}
+    el("message").textContent = "Check Chrome’s site permissions and try again.";
+  } finally {
+    el("toggle").disabled = false;
+  }
+});
 
-element("pair").addEventListener("submit", event => {
+el("pair").addEventListener("submit", (event) => {
   event.preventDefault();
-  share(element("code").value);
+  share(el("code").value);
 });
 function share(code) {
-  void submit("share", {code, follow:element("follow").checked, keepPaired:element("keep").checked});
+  void submit("share", { code, follow: el("follow").checked, keepPaired: el("keep").checked });
 }
-element("stop").addEventListener("click", () => void submit("stop"));
-for (const [id,allow] of [["allow",true],["deny",false]]) {
-  element(id).addEventListener("click", () => {
-    if (displayed?.pending) void submit("decision", {token:displayed.pending.token, allow});
+el("stop").addEventListener("click", () => void submit("stop"));
+el("detach").addEventListener("click", () => void submit("detach"));
+el("panel").onclick = () => {
+  chrome.sidePanel
+    .open({ windowId: displayed.windowId })
+    .then(() => window.close())
+    .catch(() => {
+      el("message").textContent = "Cannot open the panel in this window.";
+    });
+};
+for (const [id, allow] of [
+  ["allow", true],
+  ["deny", false],
+]) {
+  el(id).addEventListener("click", async () => {
+    const pending = displayed?.pending;
+    if (!pending || el(id).disabled) return;
+    el("allow").disabled = el("deny").disabled = true;
+    let file;
+    try {
+      if (
+        allow &&
+        pending.needsDownload &&
+        !(await chrome.permissions.request({ permissions: ["downloads"] }))
+      )
+        throw Error("Save permission was declined.");
+      if (allow && pending.op === "upload") {
+        const source = el("attachment").files[0];
+        if (!source || source.size > 10 * 1024 * 1024) throw Error("Choose a file up to 10 MB.");
+        const data = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result.split(",")[1]);
+          reader.onerror = () => reject(Error("File unavailable."));
+          reader.readAsDataURL(source);
+        });
+        file = { name: source.name, type: source.type, data };
+      }
+      if (displayed?.pending?.token !== pending.token) return;
+      await submit("decision", { token: pending.token, allow, file });
+    } catch (error) {
+      message(error.message, "error");
+    } finally {
+      if (displayed?.pending?.token === pending.token) {
+        el("allow").disabled = Date.now() >= pending.expiresAt;
+        el("deny").disabled = false;
+      }
+    }
   });
 }
-chrome.runtime.onMessage.addListener(message => {
+chrome.runtime.onMessage.addListener((message) => {
   if (message?.event === "shared-tab-updated") void refresh();
 });
 void refresh();
 function requestOffers() {
-  if (!displayed?.shared && !displayed?.connecting && !displayed?.elsewhere)
-    chrome.runtime.sendMessage({ui:"offers"}).catch(() => {});
+  if (!displayed?.shared && !displayed?.connecting)
+    chrome.runtime.sendMessage({ ui: "offers" }).catch(() => {});
 }
 requestOffers();
 setInterval(requestOffers, 300);

@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Codex Companion</title>
+    <link rel="stylesheet" href="ui.css" />
+    <link rel="stylesheet" href="panel.css" />
+    <script type="module" src="panel.mjs"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <img src="icon128.png" alt="" width="29" height="29" />
+        <h1>Codex</h1>
+        <span class="signal" role="status" id="status">Connecting</span>
+      </div>
+      <button id="stop" data-icon="stop" class="danger" title="Stop all current work">Stop all</button>
+    </header>
+    <nav aria-label="Workspace">
+      <button data-view="chat" data-icon="chat" aria-pressed="true" aria-controls="chat">Chat</button>
+      <button data-view="library" data-icon="flash" aria-pressed="false" aria-controls="library">
+        Shortcuts
+      </button>
+      <button data-view="access" data-icon="shield" aria-pressed="false" aria-controls="access">
+        Access
+      </button>
+    </nav>
+    <main>
+      <p id="reviewHint" role="status" hidden>Review the action in the Codex Shared Tab toolbar popup.</p>
+      <div id="noticeBar" hidden>
+        <p role="status" id="notice"></p>
+        <button id="dismiss" class="quiet icon" aria-label="Dismiss message" data-icon="close"></button>
+      </div>
+      <section id="chat" aria-label="Chat">
+        <div class="row" id="recent" hidden>
+          <div class="row history-slot" data-icon="clock">
+            <select id="history" aria-label="Recent chats"></select>
+          </div>
+          <button
+            id="newChat"
+            class="quiet icon"
+            data-icon="plus"
+            title="New chat"
+            aria-label="New chat"
+          ></button>
+          <button
+            id="remove"
+            class="quiet icon"
+            data-icon="trash"
+            title="Forget this chat in the panel"
+            aria-label="Forget this chat in the panel"
+          ></button>
+        </div>
+        <div id="messages" tabindex="0" aria-label="Conversation" role="region">
+          <div id="welcome" hidden>
+            <img class="flight" src="flight.svg" width="340" height="146" alt="" />
+            <h2>What can I help with?</h2>
+            <p class="hint" id="intro">Choose a starting point or write your own prompt.</p>
+            <div id="ideas">
+              <button id="suggestion" data-icon="page"><span>Summarize this page</span></button>
+              <button id="compare" data-icon="tabs"><span>Compare tabs in a group</span></button>
+              <button id="tasks" data-icon="list"><span>Find action items</span></button>
+            </div>
+          </div>
+          <div id="thread" role="log" aria-label="Chat messages" aria-live="polite"></div>
+        </div>
+        <div id="composer">
+          <div id="source" class="row" data-icon="globe">
+            <span id="site" dir="ltr"></span>
+            <button id="setup" class="quiet">Set up access</button>
+          </div>
+          <div class="compose-box">
+            <div class="matches" id="matches" role="group" aria-label="Matching shortcuts"></div>
+            <div id="file" class="row" hidden>
+              <img alt="Attached image" id="thumb" width="36" height="36" />
+              <span id="filename" dir="auto"></span>
+              <button class="quiet icon" id="clearImage" data-icon="close" aria-label="Remove image"></button>
+            </div>
+            <div class="row" id="options" hidden>
+              <label for="model">Model</label>
+              <input
+                id="model"
+                maxlength="80"
+                placeholder="Use CLI default"
+                autocapitalize="off"
+                spellcheck="false"
+              />
+              <button
+                class="icon quiet"
+                id="closeOptions"
+                data-icon="close"
+                aria-label="Close model options"
+              ></button>
+            </div>
+            <textarea
+              id="prompt"
+              maxlength="12000"
+              aria-label="Message Codex"
+              rows="2"
+              dir="auto"
+              placeholder="Ask about this tab or type / for shortcuts"
+            ></textarea>
+            <div class="row tools">
+              <input type="file" id="image" accept="image/png,image/jpeg,image/webp" hidden />
+              <button
+                id="attach"
+                class="quiet icon"
+                data-icon="paperclip"
+                title="Attach an image"
+                aria-label="Attach an image"
+              ></button>
+              <button
+                id="record"
+                class="quiet"
+                data-icon="record"
+                aria-pressed="false"
+                title="Record click labels for a shortcut"
+              >
+                Record steps
+              </button>
+              <button
+                id="modelButton"
+                class="quiet"
+                aria-controls="options"
+                aria-expanded="false"
+                aria-label="Choose model"
+                title="Use CLI default"
+              >
+                <span>Model</span>
+              </button>
+              <button
+                id="send"
+                class="primary icon"
+                data-icon="up"
+                aria-label="Send prompt"
+                title="Send prompt (Command + Enter)"
+                disabled
+              ></button>
+            </div>
+          </div>
+          <p id="info">Uses your Codex CLI. Keep credentials out of chat.</p>
+        </div>
+      </section>
+      <section hidden id="library" aria-labelledby="libraryTitle" tabindex="0">
+        <div class="section-top row">
+          <h2 id="libraryTitle">Saved shortcuts</h2>
+          <button id="create" class="quiet" data-icon="plus" hidden>New</button>
+        </div>
+        <p id="emptyLibrary" class="hint">
+          Save a prompt here or record steps in Chat. Type / in chat to use it again.
+        </p>
+        <div id="items"></div>
+        <form id="editor">
+          <h3 id="heading">New shortcut</h3>
+          <label
+            >Name<input id="name" required maxlength="60" placeholder="Weekly summary" dir="auto"
+          /></label>
+          <label
+            >Instructions<textarea
+              id="instructions"
+              rows="4"
+              required
+              maxlength="12000"
+              dir="auto"
+              placeholder="Which site should Codex use? What should it do?"
+            ></textarea>
+          </label>
+          <label
+            >Schedule<select id="repeat">
+              <option value="">Run manually</option>
+              <option value="daily">Daily</option>
+              <option value="weekly">Weekly</option>
+              <option value="monthly">Monthly</option>
+              <option value="yearly">Yearly</option>
+            </select></label
+          >
+          <div id="timing" hidden>
+            <label
+              >First run in local time<input type="datetime-local" id="start" aria-label="First run" hidden
+            /></label>
+            <p class="hint">
+              Scheduled runs can read pages and use your Codex account. Keep Chrome open, your Mac awake and
+              automatic access on.
+            </p>
+          </div>
+          <div class="row">
+            <button class="primary">Save shortcut</button
+            ><button type="button" id="reset" class="quiet">Clear</button>
+          </div>
+        </form>
+      </section>
+      <section hidden id="access" aria-labelledby="accessTitle" tabindex="0">
+        <div class="section-top row"><h2 id="accessTitle">Browser access</h2></div>
+        <p id="admin" class="hint"></p>
+        <p id="scope"></p>
+        <p class="hint" id="browserId" hidden></p>
+        <div class="access-actions">
+          <button id="toggle" class="primary wide">Enable automatic access</button
+          ><button id="pause" class="wide" data-icon="pause">Pause and stop all</button>
+        </div>
+        <form id="settings">
+          <h3>Site permissions</h3>
+          <div>
+            <label
+              >Review mode<select id="mode" aria-describedby="modeHelp">
+                <option value="manual">Review each interaction</option>
+                <option value="auto">Automatic navigation</option>
+                <option value="trusted">Trusted sites</option>
+              </select></label
+            >
+            <p id="modeHelp" class="hint"></p>
+          </div>
+          <label id="trustedField" hidden
+            >Trusted sites<textarea
+              id="trusted"
+              rows="2"
+              placeholder="https://example.com"
+              spellcheck="false"
+            ></textarea>
+          </label>
+          <div class="rule-fields">
+            <p class="hint" id="format">
+              Use one HTTPS origin per line, without a path. Blocked sites always take priority.
+            </p>
+            <label
+              >Allow only these sites<textarea
+                aria-describedby="format"
+                id="allow"
+                rows="2"
+                placeholder="Leave empty for all HTTPS sites"
+                spellcheck="false"
+              ></textarea>
+            </label>
+            <label
+              >Always block<textarea
+                aria-describedby="format"
+                id="block"
+                rows="2"
+                placeholder="https://example.com"
+                spellcheck="false"
+              ></textarea>
+            </label>
+          </div>
+          <div>
+            <button class="primary wide">Apply and stop sessions</button>
+            <p class="hint" id="unsaved" hidden>Changes haven’t been applied.</p>
+          </div>
+        </form>
+        <div class="extras">
+          <h3>Notifications and support</h3>
+          <button id="alerts" data-icon="bell">Enable notifications</button>
+          <p class="hint">
+            Pause before signing in. Use Chrome or 1Password for credentials. The local report includes
+            connection settings and the extension version only.
+          </p>
+          <button id="report" data-icon="page">Prepare local report</button>
+          <textarea
+            id="reportText"
+            readonly
+            hidden
+            aria-label="Redacted diagnostic report"
+            rows="6"
+          ></textarea>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

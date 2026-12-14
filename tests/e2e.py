@@ -1,0 +1,144 @@
+"""Exercise all three registered tool catalogs against isolated Chrome profiles."""
+
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+from packages.companion.mcp_catalog import METHODS
+from packages.companion.registration import BROWSER_TOOLS, SHARED_TAB_TOOLS
+from scripts.panel import running
+
+ROOT = Path(__file__).resolve().parents[1]
+LOG = ROOT / ".local" / "e2e"
+
+
+def run(name: str, *command: str, timeout: int = 180) -> str:
+    # Write raw diagnostics to a private local directory. Only tool names,
+    # counts and checks on synthetic results go into the release report.
+    print(f"Running {name}", flush=True)
+    path = LOG / (name + ".log")
+    with path.open("w") as output:
+        result = subprocess.run(
+            command,
+            cwd=ROOT,
+            timeout=timeout,
+            stdout=output,
+            stderr=subprocess.STDOUT,
+            env={**os.environ, "NO_COLOR": "1"},
+        )
+    if result.returncode:
+        raise RuntimeError(f"{name} failed. See {path.relative_to(ROOT)}")
+    return path.read_text()
+
+
+def exact(catalog, passed, name: str) -> list[str]:
+    delta = set(catalog) ^ set(passed)
+    if delta:
+        raise AssertionError(f"{name} tool coverage mismatch {sorted(delta)}")
+    return sorted(set(passed))
+
+
+def main() -> None:
+    LOG.mkdir(parents=True, exist_ok=True, mode=0o700)
+    report = LOG / "coverage.json"
+    report.unlink(missing_ok=True)
+    # All headed exercises share the Mac foreground. Always run serially.
+    suite = run("check", "make", "check", timeout=480)
+    if not re.search(r"^✔ browser_open_main focuses and routes", suite, re.M):
+        raise AssertionError("Main launcher integration must pass, including on macOS")
+    if not re.search(r"^ℹ skipped 0$", suite, re.M) or re.search(
+        r"skipped=[1-9]", suite
+    ):
+        raise AssertionError("A suite was skipped")
+    py = list(map(int, re.findall(r"^Ran (\d+) tests", suite, re.M)))
+    node = int(re.search(r"^ℹ pass (\d+)", suite, re.M)[1])
+    assert len(py) == 3
+    print(f"Passed {sum(py) + node} tests", flush=True)
+    run("screens", "make", "ui-audit")
+    hosts = json.loads(run("hosts", sys.executable, "-B", "tests/hosts_smoke.py"))[
+        "hosts"
+    ]
+    assert set(hosts) == {"terminal", "desktop"}
+    for host in hosts.values():
+        # The host test rejects invalid main Chrome input. Only the separate
+        # positive two-browser test above counts toward launcher coverage.
+        public = exact(
+            BROWSER_TOOLS,
+            host["successfulBrowserTools"] + ["browser_open_main"],
+            "public",
+        )
+    invoked = set()
+    families = {}
+    for family in [
+        "structured_record_update",
+        "dashboard_lookup",
+        "semantic_ui_regression",
+    ]:
+        data = json.loads(
+            run(family, "node", "tests/runtime_smoke.mjs", "--family", family)
+        )
+        assert data["status"] == "passed" and not data["duplicateEffects"]
+        invoked.update(data["successfulTools"])
+        families[family] = data["mcpCalls"]
+    if not (ROOT / "dist/Companion Control.app").exists():
+        if list(running()):
+            raise RuntimeError("An operator window is in use")
+        run("compile", "make", "panel")
+    native = json.loads(
+        run(
+            "swift-panel",
+            "node",
+            "tests/runtime_smoke.mjs",
+            "--panel",
+            "--family",
+            "dashboard_lookup",
+        )
+    )
+    assert (
+        native["status"] == "passed"
+        and native["native"]
+        and native["verifiedSteps"] > 0
+    )
+    fixtures = exact(METHODS, invoked, "fixture")
+    calls = {}
+    for mode, flags in [
+        ("manual", ["--reconnect"]),
+        ("automatic", ["--automatic", "--full"]),
+    ]:
+        log = run(mode, "node", "tests/shared_tab_smoke.mjs", *flags)
+        data = json.loads(log.strip().splitlines()[-1])
+        assert data["mode"] == mode
+        exact(SHARED_TAB_TOOLS, data["catalog"], mode)
+        calls[mode] = data["passed"]
+    shared = exact(SHARED_TAB_TOOLS, calls["manual"] + calls["automatic"], "shared")
+    results = {
+        "version": json.loads(
+            (ROOT / "extension/shared-tab/manifest.json").read_text()
+        )["version"],
+        "python": py,
+        "node": node,
+        "shared": shared,
+        "byMode": calls,
+        "browser": public,
+        "fixture": fixtures,
+        "fixtureCalls": families,
+        "nativePanelCalls": native["mcpCalls"],
+        "hosts": sorted(hosts),
+        "axe": bool(os.getenv("AXE")),
+        "limitations": [
+            "Temporary Chrome profiles",
+            "Synthetic launcher decision and file chooser",
+            "Synthetic panel CLI responses",
+        ],
+    }
+    report.write_text(json.dumps(results, indent=2) + "\n")
+    print(
+        f"Passed {len(shared)} shared, {len(public)} browser and {len(fixtures)} fixture tools. See {report.relative_to(ROOT)}"
+    )
+
+
+if __name__ == "__main__":
+    main()

@@ -1,6 +1,7 @@
 """Exercise the actual native and MCP bridge processes with synthetic tab data."""
 
 import asyncio
+import os
 from pathlib import Path
 import signal
 import sys
@@ -14,6 +15,12 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class BridgeTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        # An installed profile must never be considered by a synthetic chat.
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        self.home = home.name
+
     async def proc(self, *args):
         process = await asyncio.create_subprocess_exec(
             sys.executable,
@@ -25,6 +32,7 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             cwd=ROOT,
+            env={**os.environ, "HOME": self.home},
         )
 
         async def cleanup():
@@ -256,12 +264,20 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
             {"op": "wait", "region": region, "timeoutMs": 5001},
             {"op": "read_region", "region": "main"},
             {"op": "find", "region": region},
-            {"op": "scroll_region", "region": region, "direction": "down", "selector": "main"},
+            {
+                "op": "scroll_region",
+                "region": region,
+                "direction": "down",
+                "selector": "main",
+            },
             {"op": "regions", "region": region},
             {"op": "fill", "ref": "r", "text": "x\u202ey"},
             {"op": "fill", "ref": "r", "text": "👋" * 16001},
         ]:
-            with self.subTest(op=extra["op"]), self.assertRaises(wire.WireError) as error:
+            with (
+                self.subTest(op=extra["op"]),
+                self.assertRaises(wire.WireError) as error,
+            ):
                 await session.action({"id": "c", **extra})
             self.assertNotIn("Share the desired", str(error.exception))
 

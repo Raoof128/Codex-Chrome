@@ -131,7 +131,8 @@ def main(argv=None) -> int:
         help="serve isolated browsing and the main Chrome launcher on stdio",
     )
     commands.add_parser(
-        "shared-tab-mcp", help="serve explicitly shared Chrome tabs on stdio"
+        "shared-tab-mcp",
+        help="serve automatic and manually shared Chrome tabs on stdio",
     )
     share_setup = commands.add_parser(
         "shared-tab-setup", help="install the local Chrome native messaging host"
@@ -192,7 +193,8 @@ def main(argv=None) -> int:
                     "Local Chrome host ready. In chrome://extensions enable Developer mode,"
                 )
                 print(
-                    f"choose Load unpacked, and select {folder}."
+                    f"choose Load unpacked, and select {folder}. On upgrade, reload after shares end. "
+                    "For automatic connections, choose Enable automatic access in Codex Shared Tab."
                 )
                 if args.open:
                     subprocess.run(

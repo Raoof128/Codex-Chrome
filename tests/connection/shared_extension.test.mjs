@@ -20,10 +20,12 @@ async function fixture(t, html) {
   return {page,run, read:async () => (await run("read")).data};
 }
 
-test("manifest stays tab-scoped and has the native host's fixed extension ID", async () => {
+test("manifest defaults to tab-scoped access and has the native host's fixed extension ID", async () => {
   const manifest = JSON.parse(await readFile(new URL("../../extension/shared-tab/manifest.json",import.meta.url),"utf8"));
-  assert.deepEqual(manifest.permissions.toSorted(), ["activeTab","alarms","nativeMessaging","scripting"]);
+  assert.deepEqual(manifest.permissions.toSorted(), ["activeTab","alarms","debugger","nativeMessaging","scripting","sidePanel","storage"]);
   assert.equal(manifest.host_permissions, undefined);
+  assert.deepEqual(manifest.optional_host_permissions, ["https://*/*"]);
+  assert.deepEqual(manifest.optional_permissions, ["tabGroups","notifications","downloads"]);
   assert.equal(manifest.content_scripts, undefined);
   const hash = createHash("sha256").update(Buffer.from(manifest.key,"base64")).digest("hex").slice(0,32);
   assert.equal([...hash].map(c => "abcdefghijklmnop"[parseInt(c,16)]).join(""), "napjlmnohemcckhlcdjamdppcpheajaa");
@@ -233,4 +235,96 @@ test("fill supports 32k units, joining marks and multiline text, respecting the 
   await page.locator("input").evaluate(el => el.maxLength=4);
   assert.match((await run("apply",short)).error,/limits/);
   assert.equal(await page.locator("input").inputValue(),"");
+});
+
+test("select options and toggles are reviewable, values private and stale choices refused", async t => {
+  const {page,run,read} = await fixture(t, '<label>Format<select><option>Text</option><option value="PRIVATE">PDF</option>' +
+    '<option disabled>Image</option><option>Other</option><option>Other</option></select></label>' +
+    '<label><input type="checkbox">Include notes</label><label><input type="radio">Preview</label>');
+  const controls = (await read()).controls;
+  assert.equal(JSON.stringify(controls).includes("PRIVATE"),false);
+  const menu = controls.find(control => control.kind === "select");
+  assert.deepEqual(menu.options,["Text","PDF","Other","Other"]);
+  for (const option of ["Image","Other","pdf"]) {
+    assert.equal((await run("prepare",{op:"select_option",ref:menu.ref,option})).ok,false);
+  }
+  const select = {op:"select_option",ref:menu.ref,option:"PDF"};
+  assert.equal((await run("prepare",select)).data.option,"PDF");
+  assert.equal(await page.locator("select").inputValue(),"Text");
+  await page.locator("option").nth(1).evaluate(el => el.value="changed");
+  assert.equal((await run("apply",select)).ok,false);
+  select.ref = (await read()).controls.find(c => c.kind === "select").ref;
+  assert.ok((await run("apply",select)).ok);
+  assert.equal(await page.locator("select").inputValue(),"changed");
+  for (const kind of ["checkbox","radio"]) {
+    const control = (await read()).controls.find(c => c.kind === kind);
+    assert.equal(control.checked,false);
+    assert.ok((await run("apply",{op:"click",ref:control.ref})).ok);
+    assert.equal((await read()).controls.find(c => c.kind === kind).checked,true);
+  }
+});
+
+test("tables omit field contents and hidden rows, timings return no addresses, capture gates filled fields", async t => {
+  const {page,run,read} = await fixture(t, '<table><tr><th>Name</th></tr><tr hidden><td>Hidden</td></tr>' +
+    '<tr><td>Ink <input value="PRIVATE"></td></tr></table><button>Details</button>');
+  const view = await run("read",{op:"tables"});
+  assert.deepEqual(view.data.tables,[[["Name"],["Ink"]]]);
+  assert.doesNotMatch(JSON.stringify((await run("read",{op:"performance"})).data),/https:|PRIVATE/);
+  const control = (await read()).controls.find(c => c.kind === "button");
+  assert.equal((await run("prepare",{op:"screenshot"})).ok,false);
+  await page.locator("input").fill("");
+  assert.equal((await run("prepare",{op:"screenshot"})).ok,true);
+  await page.locator("input").evaluate(el => el.type="password");
+  for (const [phase,command] of [["read",{op:"tables"}],["prepare",{op:"screenshot"}],["apply",{op:"click",ref:control.ref}]]) {
+    assert.equal((await run(phase,command)).ok,false);
+  }
+});
+
+test("reviewed file controls, page inspection and pointer movement stay bound to fresh references", async t=>{
+  const {run,page,read}=await fixture(t,'<h1>Report</h1><button>Preview</button><input aria-label="Attach" type="file">'+
+    '<a href="/notes.pdf" download>Notes PDF</a><input aria-label="Draft" type="text">');
+  const ref=async kind=>(await read()).controls.find(control=>control.kind===kind).ref;
+  const upload={op:"upload",ref:await ref("upload")};
+  assert.ok((await run("prepare",upload)).ok);
+  assert.ok((await run("apply",{...upload,file:{name:"notes.txt",type:"text/plain",data:btoa("sample")}})).ok);
+  assert.equal(await page.locator('input[type=file]').evaluate(el=>el.files[0].size),6);
+  for(const name of [".env","private.key","../notes.txt"]) {
+    assert.equal((await run("apply",{op:"upload",ref:await ref("upload"),file:{name,type:"text/plain",data:"QQ=="}})).ok,false);
+  }
+  const download={op:"download",ref:await ref("download")};
+  assert.ok((await run("prepare",download)).data.needsDownload);
+  assert.equal((await run("apply",download)).data.url,origin+"/notes.pdf");
+  const js={op:"javascript",expression:'document.querySelectorAll("button").length'};
+  assert.equal((await run("apply",js)).data.value,1);
+  for (const expression of ["document.cookie","window.localStorage","fetch('https://host')","document.querySelector('input').value"]) {
+    assert.equal((await run("prepare",{op:"javascript",expression})).ok,false);
+  }
+  const button=page.locator("button");
+  await button.evaluate(node=>node.onmouseover=()=>node.textContent="Hover worked");
+  assert.ok((await run("apply",{op:"computer",ref:await ref("button"),action:"hover"})).ok);
+  assert.equal(await button.innerText(),"Hover worked");
+});
+
+test("precise clicks stay inside a reviewed control and keyboard repetition stays on focus", async t => {
+  const {page,read,run}=await fixture(t, '<button>One</button><button>Two</button>');
+  const control=page.locator('button').first();
+  await control.evaluate(el=>{
+    window.actions=[];
+    el.onclick=e=>window.actions.push([e.clientX,e.clientY,e.shiftKey]);
+    el.onkeydown=e=>window.actions.push([e.key,e.repeat]);
+  });
+  const first=async ()=>(await read()).controls.find(row=>row.label==="One").ref;
+  const box=await control.boundingBox();
+  const click={op:"computer",action:"left_click",ref:await first(),shift:true,
+    x:Math.round(box.x+4),y:Math.round(box.y+5)};
+  assert.equal((await run("prepare",click)).ok,true);
+  await control.evaluate(node=>node.style.marginLeft="180px");
+  assert.equal((await run("apply",click)).ok,false);
+  await control.evaluate(node=>node.style.marginLeft="0");
+  assert.equal((await run("apply",{...click,ref:await first()})).ok,true);
+  assert.equal((await run("apply",{op:"computer",action:"key",key:"ArrowDown",repeat:2,ref:await first()})).ok,true);
+  assert.deepEqual(await page.evaluate(()=>window.actions),[[click.x,click.y,true],["ArrowDown",false],["ArrowDown",true]]);
+  const old=await first();
+  await run("read",{op:"text"});
+  assert.equal((await run("apply",{op:"click",ref:old})).ok,false);
 });

@@ -1,36 +1,74 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<title>Codex Shared Tab</title>
-<link rel="stylesheet" href="popup.css">
-<script type="module" src="popup.mjs"></script>
-</head>
-<body>
-<main>
-  <header>
-    <h1>Share this tab</h1>
-    <p id="origin"></p>
-    <p id="host" role="status"></p>
-  </header>
-  <p id="message" role="status" aria-live="polite"></p>
-  <form id="pair" hidden>
-    <label class="option"><input id="keep" type="checkbox" checked> Stay paired when I switch tabs</label>
-    <label class="option"><input id="follow" type="checkbox"> Follow links on this site without asking</label>
-    <p>Codex can read and scroll this tab. Review each button click and text entry here.</p>
-    <div id="offers"></div>
-    <details><summary>Enter a chat code manually</summary>
-      <label for="code">Code from Codex</label>
-      <input id="code" name="code" type="text" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" placeholder="8 digits" required>
-      <button type="submit">Share with Codex</button>
-    </details>
-  </form>
-  <section id="review" hidden aria-labelledby="review-title">
-    <h2 id="review-title">Review action</h2>
-    <dl id="details"></dl>
-    <div class="actions"><button id="allow">Allow once</button><button id="deny" class="secondary">Deny</button></div>
-  </section>
-  <button id="stop" class="secondary" hidden>Stop sharing</button>
-</main>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Codex Shared Tab</title>
+    <link rel="stylesheet" href="ui.css" />
+    <link rel="stylesheet" href="popup.css" />
+    <script type="module" src="popup.mjs"></script>
+  </head>
+  <body>
+    <main>
+      <header class="row">
+        <img src="icon128.png" alt="" width="34" height="34" />
+        <div>
+          <h1>Codex Shared Tab</h1>
+          <p class="signal" id="host" role="status">Connecting</p>
+        </div>
+        <span id="remaining" role="timer" hidden></span>
+      </header>
+      <div class="row" id="selected" data-icon="globe"><p id="origin" dir="ltr"></p></div>
+      <p id="message" role="status" aria-live="polite"></p>
+      <div id="body">
+        <button id="panel" class="primary wide" data-icon="panel">Open Codex panel</button>
+        <section id="access" hidden aria-labelledby="access-title">
+          <h2 id="access-title" class="row" data-icon="shield"><span>Automatic connection</span></h2>
+          <p id="access-info"></p>
+          <button id="toggle" type="button" class="wide"></button>
+        </section>
+        <form id="pair" hidden>
+          <h2>Share just this tab</h2>
+          <p>Codex can read and scroll this tab. Review actions in this popup.</p>
+          <label class="option"
+            ><input id="keep" type="checkbox" checked /> Stay paired when I switch tabs</label
+          >
+          <label class="option"
+            ><input id="follow" type="checkbox" /> Follow simple same-site links without review</label
+          >
+          <div id="offers"></div>
+          <details>
+            <summary>Enter a chat code manually</summary>
+            <label for="code">Eight-digit code from Codex</label>
+            <div class="row">
+              <input
+                id="code"
+                name="code"
+                type="text"
+                inputmode="numeric"
+                pattern="[0-9]{8}"
+                maxlength="8"
+                autocomplete="off"
+                placeholder="00000000"
+                required
+              />
+              <button type="submit" class="primary">Share tab</button>
+            </div>
+          </details>
+        </form>
+      </div>
+      <section id="review" hidden aria-labelledby="review-title">
+        <h2 id="review-title" data-icon="shield" class="row">Review action</h2>
+        <dl id="details" tabindex="0" aria-label="Action preview"></dl>
+        <input type="file" id="attachment" hidden aria-label="File to attach" />
+        <div class="row actions">
+          <button id="deny">Deny</button><button id="allow" class="primary">Allow once</button>
+        </div>
+      </section>
+      <footer>
+        <button id="detach" class="wide" hidden>Stop debugger</button>
+        <button id="stop" class="danger wide" data-icon="stop" hidden><span>Stop sharing</span></button>
+      </footer>
+    </main>
+  </body>
 </html>

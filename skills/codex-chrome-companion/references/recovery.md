@@ -2,10 +2,12 @@
 
 ## Check each layer
 
-1. **Codex chat.** Discover `codex_browser` and `shared_chrome_tab` in the current host. For v0.6.0 expect nine browser tools and 15 shared tools. A previously opened chat can retain an older catalog.
+1. **Codex chat.** Discover `codex_browser` and `shared_chrome_tab` in the current host. For v0.7.2 expect nine browser tools and 47 shared tools. A previously opened chat can retain an older catalog.
 2. **Server.** Call `tab_capabilities({})` before pairing. Check `serverVersion`, `tools` and `maxFillUtf16`. To compare, pass the shared tool names actually exposed to this chat as `clientTools`, omitting any MCP prefix. An omitted list returns `missingFromClient: null`. An empty result array after comparison means every advertised tool was present. If the call itself is missing, check the registration below.
 3. **Extension.** After pairing, use `tab_diagnose({})` for the running version, pane and frame counts, loading state and scan limits. It returns no page text. If an older extension cannot diagnose, check its version on `chrome://extensions`. Installing new files and loading them into Chrome are separate steps.
 4. **Page.** After diagnosis request fresh `tab_regions` or `tab_read` results. Check the selected pane and page state before assuming the page is empty.
+
+If `tab_browsers` returns an empty list, check **Enable automatic access** in Chrome. A manual offer is still available. The panel distinguishes **Manual**, **Connecting**, **Connected** and **Paused**. A local companion connection by itself does not grant page access. The user can resume from **Access**. For several connections use the ID shown under Access. Refresh the list after a Chrome restart. After switching profiles, the old tab references expire. If one is rejected, call `tab_list` on the chosen profile. If a new action returns a site restriction, respect the policy. A popup review requires the intended tab to be selected. Click the toolbar icon for capture and attachment review.
 
 ## Registration and updates
 
@@ -32,6 +34,7 @@ Reloading **Codex Shared Tab** ends an active share. Leave an active share runni
 
 ## Interrupted work
 
+- **No Mac prompt.** If Codex reports that interactive approval is unavailable, the launcher never received the request. Use an interactive session for regular Chrome. If the Mac prompt was declined or expired, wait for a new user request. See [regular Chrome confirmation](public-browsing.md#regular-chrome-confirmation).
 - **Lost share.** Check `tab_status` in the original chat. Allow up to five seconds for idle recovery. Return to the selected tab and follow the [pairing state](shared-tab.md#follow-the-pairing-state).
 - **Stale pane or wrong panel moved.** Stop scrolling. Use `tab_regions` again, identify the intended scrollable pane by role and box, then read before deciding whether to move.
 - **Text refused.** Check the running tool limit and extension version, the field type and the website's own maximum. Multiline drafts need an ordinary textarea. A reviewed fill replaces the field value. Splitting it into repeated fills would overwrite earlier text.

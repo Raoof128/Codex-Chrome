@@ -3,16 +3,28 @@ import SwiftUI
 struct PanelView: View {
     @ObservedObject var model: PanelModel
     @State private var resolving: String?
+    @State private var detailsVisible = false
+
+    private var canBind: Bool {
+        model.usable && model.validTask && model.status?.busy == false
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Image(systemName: "switch.2").font(.title2).accessibilityHidden(true)
-                VStack(alignment: .leading) {
-                    Text("Operator control").font(.title3.bold())
+            HStack(spacing: 12) {
+                Image(systemName: "terminal").font(.title2.weight(.medium))
+                    .foregroundStyle(Color.white).frame(width: 38, height: 38)
+                    .background(Color(red: 0.07, green: 0.38, blue: 0.30), in: RoundedRectangle(cornerRadius: 10))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Operator control").font(.title2.bold()).accessibilityAddTraits(.isHeader)
                     let enabled = model.status?.latchEnabled == true
-                    Text(model.stopping ? "Stopping…" : enabled ? "Execution enabled" : model.status == nil ? "Broker unavailable" : "Execution paused")
-                        .font(.callout).foregroundStyle(.secondary)
+                    HStack(spacing: 6) {
+                        Circle().fill(enabled && !model.stopping ? Color.green : Color.secondary)
+                            .frame(width: 7, height: 7).accessibilityHidden(true)
+                        Text(model.stopping ? "Stopping…" : enabled ? "Execution enabled" : model.status == nil ? "Broker unavailable" : "Execution paused")
+                            .font(.callout).foregroundStyle(.secondary)
+                    }
                 }
                 Spacer()
                 Button(role: .destructive) { model.stop() } label: {
@@ -22,14 +34,10 @@ struct PanelView: View {
                 .keyboardShortcut(".", modifiers: .command)
                 .accessibilityHint("Revokes the current execution lease")
             }
-            .padding()
+            .padding(.horizontal, 20).padding(.vertical, 16)
             Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    binding
-                    ownership
-                    proposals
-                    if let frozen = model.reviewed { frozenReview(frozen) }
                     if let effects = model.status?.unresolvedEffects, !effects.isEmpty {
                         GroupBox("Unresolved effects") {
                             VStack(alignment: .leading, spacing: 12) {
@@ -37,11 +45,21 @@ struct PanelView: View {
                             }.frame(maxWidth: .infinity, alignment: .leading).padding(6)
                         }
                     }
-                }.padding()
+                    binding
+                    if let frozen = model.reviewed { frozenReview(frozen) }
+                    proposals
+                    ownership
+                }.padding(20)
             }
             Divider()
-            Text(verbatim: model.message).font(.callout).foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading).padding(12)
+            HStack(spacing: 9) {
+                if model.working || model.stopping {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: "info.circle").foregroundStyle(.secondary).accessibilityHidden(true)
+                }
+                Text(verbatim: model.message).font(.callout).textSelection(.enabled)
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 13)
         }
         .frame(minWidth: 565, minHeight: 460)
         .onAppear { model.opened() }
@@ -51,7 +69,8 @@ struct PanelView: View {
     private func field(_ label: String, _ value: String?) -> some View {
         GridRow {
             Text(verbatim: label).foregroundStyle(.secondary).gridColumnAlignment(.trailing)
-            Text(verbatim: displayValue(value)).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+            Text(verbatim: displayValue(value)).font(.system(.body, design: .monospaced))
+                .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
         }
     }
 
@@ -61,19 +80,28 @@ struct PanelView: View {
                 Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 5) {
                     field("Task", model.status?.boundTaskId)
                     field("Trusted browser origin", model.status?.origin)
-                    field("Profile", model.status?.profileId)
-                    field("Tab", model.status?.tabId)
-                    field("Last operation", model.status?.lastOperation?.operationId)
-                    field("Operation state", model.status?.lastOperation?.lifecycle)
                     field("Activity", model.status.map { $0.busy ? "Busy" : "Idle" })
                 }
+                DisclosureGroup("Profile and operation details", isExpanded: $detailsVisible) {
+                    Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 5) {
+                        field("Profile", model.status?.profileId)
+                        field("Tab", model.status?.tabId)
+                        field("Last operation", model.status?.lastOperation?.operationId)
+                        field("Operation state", model.status?.lastOperation?.lifecycle)
+                    }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
+                }
+                Divider()
                 HStack {
                     TextField("Task ID", text: $model.taskInput).textFieldStyle(.roundedBorder)
-                        .accessibilityLabel("Task ID to bind").onSubmit { model.bind() }
+                        .accessibilityLabel("Task ID to bind").onSubmit { if canBind { model.bind() } }
                     Button("Bind task") { model.bind() }
-                        .disabled(!model.usable || !model.validTask || model.status?.busy == true)
+                        .disabled(!canBind)
                     Button("Enable") { model.enable() }
                         .disabled(!model.usable || model.renewing || model.status?.boundTaskId == nil || model.status?.busy == true)
+                }.controlSize(.large)
+                if !model.taskInput.isEmpty && !model.validTask {
+                    Text("Start with a letter or digit. Use up to 128 letters, digits, periods, colons, hyphens or underscores.")
+                        .font(.callout).foregroundStyle(.secondary)
                 }
             }.frame(maxWidth: .infinity, alignment: .leading).padding(6)
         }
@@ -122,11 +150,11 @@ struct PanelView: View {
                 Text(verbatim: "Trusted browser origin · " + displayValue(model.status?.origin)).font(.subheadline.bold())
                 Text("The following JSON contains the proposed steps and page-supplied target descriptions.")
                     .font(.callout).foregroundStyle(.secondary)
-                ScrollView([.horizontal, .vertical]) {
+                ScrollView {
                     Text(verbatim: frozen.payload).font(.system(.callout, design: .monospaced))
-                        .fixedSize(horizontal: true, vertical: true).textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(8)
-                }.frame(height: 230).background(Color(nsColor: .textBackgroundColor))
+                }.frame(height: 230).background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 7))
                 Button("Approve revision \(frozen.proposal.proposalRevision)") { model.approve(frozen) }
                     .disabled(!model.canApprove(frozen.proposal))
             }.frame(maxWidth: .infinity, alignment: .leading).padding(6)

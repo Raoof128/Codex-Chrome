@@ -1,3 +1,6 @@
+import { Client } from '../../spikes/connection/node_modules/@modelcontextprotocol/sdk/dist/esm/client/index.js';
+import { InMemoryTransport } from '../../spikes/connection/node_modules/@modelcontextprotocol/sdk/dist/esm/inMemory.js';
+import { createBrowserServer } from '../../spikes/connection/automatic_browser.mjs';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash, createPublicKey } from 'node:crypto';
@@ -65,7 +68,7 @@ test('rejects invalid URL, unknown args and unsafe host selection before process
 
 const mac = { skip: process.platform !== 'darwin' };
 
-test('two real disposable Chrome instances have distinct singleton socket owners and AppKit identities', mac, async t => {
+test('browser_open_main focuses and routes to one of two real disposable Chrome instances through MCP', mac, async t => {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'companion-main-test-'));
   const first = path.join(directory, 'first'), second = path.join(directory, 'second');
   const contexts = [];
@@ -116,7 +119,17 @@ test('two real disposable Chrome instances have distinct singleton socket owners
   // executable owns two other possible application identities.
   const otherPages = contexts[1].pages().map(page => page.url());
   const openFirst = mainChromeLauncher({ directory: () => first, confirmMain: async request => request.id });
-  const receipt = await openFirst({ url: requested });
+  const {server} = createBrowserServer(openFirst);
+  const client = new Client({name:'fixture-main-chrome',version:'1'});
+  const [local,remote] = InMemoryTransport.createLinkedPair();
+  t.after(async () => { await client.close(); await server.close(); });
+  await server.connect(remote);
+  await client.connect(local);
+  const focus = await client.callTool({name:'browser_open_main',arguments:{}});
+  assert.deepEqual(focus.structuredContent,{browser:'main',action:'focused'});
+  const delivered = await client.callTool({name:'browser_open_main',arguments:{url:requested}});
+  assert.ok(!delivered.isError);
+  const receipt = delivered.structuredContent;
   assert.deepEqual(receipt, { browser: 'main', action: 'url_requested' });
   const deadline = Date.now() + 8000;
   let destination;

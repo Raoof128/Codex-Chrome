@@ -2,6 +2,18 @@
 
 For installation and activation, see the [current setup guide](../../README.md#upgrade-an-existing-installation). Each dated entry records its own tested version. Earlier tool counts, permissions and connection experiments describe those builds.
 
+## 14 December 2026 · v0.7.2 end-to-end verification
+
+All 320 tests passed with zero failures, errors, cancellations or skips. The [tool inventory](tool-coverage-0.7.2.json) covers 47 shared Chrome tools, nine browser tools and nine fixture tools. Switching profiles now preserves the requested connection when an old tab reference is rejected. The regular Chrome launcher passed the live Mac confirmation check without opening a URL. See the [full report](e2e-0.7.2.md) for the 17 reader scenarios, 22 UI screens, 24 replays, model checks, native controller and test limits.
+
+## 14 December 2026 · v0.7.1 interface audit
+
+The side panel, action review popup, offline library and native operator controls have updated layouts. All 318 tests passed with zero failures, errors or skips. The 17 reader scenarios, both host checks and the manual and automatic Chrome workflows passed. The [interface audit](ui-audit-0.7.1.md) covers 22 screen states. The extension retains the v0.7.0 permissions and tool catalog.
+
+## 14 December 2026 · v0.7.0 automatic HTTPS access and the Codex panel
+
+The signed-in server exposes 47 tools. The full suite passed 311 tests with zero failures, errors or skips. All 17 reader scenarios, both Codex host checks and the two Chrome for Testing workflows passed. [One-by-one Claude Chrome comparison, tests and remaining limits](companion-0.7.0.md) · [Tool reference](../../skills/codex-chrome-companion/references/shared-tab.md)
+
 ## 14 December 2026 · v0.6.0 conversation panes and longer fills
 
 The release added eight shared-tab tools, bringing the shared catalog to 15. Codex can select and scroll one conversation pane, read visible message rows, search, wait for updates and diagnose a partial view. Reviewed fills support up to 32,000 UTF-16 units subject to the site's field limit. The suite passed 289 tests and 17 separate chat scenarios.

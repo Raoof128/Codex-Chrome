@@ -1,0 +1,320 @@
+/* Both Chrome surfaces follow the operating system. The foreground, focus
+   and control borders stay distinct even without shadows or transparency. */
+:root {
+  color-scheme: light dark;
+  --paper: light-dark(#fbfcfa, #171c1b);
+  --surface: light-dark(#fff, #202725);
+  --soft: light-dark(#f0f3ef, #28302e);
+  --hover: light-dark(#e9efea, #313c39);
+  --ink: light-dark(#192a26, #f2f6f3);
+  --quiet: light-dark(#536660, #afc1ba);
+  --line: light-dark(#dfe6e1, #38443f);
+  --border: light-dark(#84948d, #788e85);
+  --green: light-dark(#10614e, #91e0c1);
+  --green-hover: light-dark(#0b503f, #b3efd6);
+  --wash: light-dark(#e5f3ec, #1e3c32);
+  --on-green: light-dark(#fff, #102b22);
+  --red: light-dark(#a0332d, #ffaba0);
+  --rose: light-dark(#fff0ed, #462825);
+  --amber: light-dark(#845015, #f3c882);
+  --honey: light-dark(#fff4dc, #403322);
+  --shadow: 0 4px 16px -5px light-dark(#13342525, #0006);
+  --pad: clamp(14px, 5vw, 22px);
+  font:
+    14px/1.5 -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
+}
+* {
+  box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+[hidden],
+:empty:is(#notice, #message, #matches, #admin, #offers) {
+  display: none !important;
+}
+::selection {
+  background: var(--green);
+  color: var(--on-green);
+}
+body {
+  margin: 0;
+  color: var(--ink);
+  background: var(--paper);
+}
+h1,
+h2,
+h3,
+p,
+dl,
+dd {
+  margin: 0;
+}
+h1,
+h2,
+h3 {
+  line-height: 1.22;
+  font-weight: 650;
+  letter-spacing: -0.024em;
+  text-wrap: balance;
+}
+h1 {
+  font-size: 1.32rem;
+}
+h2 {
+  font-size: 1.22rem;
+}
+h3 {
+  font-size: 1rem;
+}
+strong,
+b {
+  font-weight: 620;
+}
+small,
+.hint {
+  font-size: 0.89rem;
+  line-height: 1.46;
+  color: var(--quiet);
+}
+p,
+small,
+dd,
+article,
+strong {
+  overflow-wrap: anywhere;
+}
+a {
+  color: var(--green);
+  text-underline-offset: 0.18em;
+}
+:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+  min-width: 0;
+}
+button,
+summary,
+select,
+label:has(input[type="checkbox"]) {
+  cursor: pointer;
+}
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 8px 12px;
+  text-align: center;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  font-size: 0.93rem;
+  line-height: 1.25;
+  font-weight: 570;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+button:hover:not(:disabled),
+summary:hover {
+  background: var(--hover);
+}
+button:active:not(:disabled) {
+  background: var(--line);
+}
+button:disabled {
+  cursor: default;
+  color: var(--quiet);
+  background: var(--soft);
+  border-color: transparent;
+}
+button.primary:not(:disabled) {
+  color: var(--on-green);
+  background: var(--green);
+  border-color: transparent;
+}
+button.primary:hover:not(:disabled) {
+  background: var(--green-hover);
+}
+button.quiet {
+  background: transparent;
+  border-color: transparent;
+  color: var(--quiet);
+}
+button.danger {
+  color: var(--red);
+}
+button.danger:hover:not(:disabled) {
+  background: var(--rose);
+  color: var(--red);
+}
+button.icon {
+  height: 36px;
+  width: 36px;
+  flex: none;
+  padding: 0;
+}
+button.wide {
+  width: 100%;
+  min-height: 40px;
+}
+svg.glyph {
+  height: 17px;
+  width: 17px;
+  flex: none;
+  pointer-events: none;
+}
+textarea,
+select,
+input:not([type="checkbox"]) {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 8px 10px;
+  min-height: 38px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 400;
+  caret-color: var(--green);
+}
+textarea {
+  resize: vertical;
+  overflow-wrap: anywhere;
+}
+::placeholder {
+  color: var(--quiet);
+  opacity: 1;
+}
+input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--green);
+  flex: none;
+  cursor: pointer;
+}
+label {
+  font-weight: 560;
+  font-size: 0.94rem;
+}
+label :is(input, textarea, select):not([type="checkbox"]) {
+  margin-top: 6px;
+}
+[aria-invalid="true"]:is(input, textarea, select) {
+  border-color: var(--red);
+}
+.row,
+.brand,
+.signal {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.brand {
+  gap: 9px;
+  flex: 1;
+}
+.brand img {
+  width: 29px;
+  height: 29px;
+  flex: none;
+}
+.signal {
+  color: var(--quiet);
+  gap: 6px;
+  font-size: 0.88rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+.signal::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+.signal[data-state="ready"],
+.signal[data-state="working"] {
+  color: var(--green);
+}
+.signal[data-state="paused"],
+.signal[data-state="pending"] {
+  color: var(--amber);
+}
+.signal[data-state="error"] {
+  color: var(--red);
+}
+summary {
+  color: var(--quiet);
+  font-weight: 550;
+  font-size: 0.94rem;
+  padding: 8px 4px;
+  border-radius: 6px;
+}
+summary::marker {
+  color: var(--green);
+}
+hr {
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+#notice,
+#message {
+  font-size: 0.92rem;
+  line-height: 1.42;
+  background: var(--wash);
+  color: var(--green);
+}
+:is(#notice, #message)[data-kind="error"] {
+  color: var(--red);
+  background: var(--rose);
+}
+:is(#notice, #message)[data-kind="warning"] {
+  color: var(--amber);
+  background: var(--honey);
+}
+#stop svg {
+  width: 13px;
+  height: 13px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  button,
+  summary {
+    transition:
+      background-color 130ms ease,
+      color 130ms ease,
+      border-color 130ms ease;
+  }
+}
+@media (forced-colors: active) {
+  button,
+  button.quiet,
+  select,
+  textarea {
+    border: 1px solid ButtonText;
+  }
+  :focus-visible {
+    outline-color: Highlight;
+  }
+  .signal::before {
+    border: 2px solid currentColor;
+  }
+}

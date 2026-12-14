@@ -82,7 +82,7 @@ class ChromeHostSetupTests(unittest.TestCase):
             cwd=ROOT,
         ) as session:
             try:
-                session.stdin.write(b'{"id":"r1","op":"start"}\n')
+                session.stdin.write(b'{"id":"r1","op":"start","manual":true}\n')
                 session.stdin.flush()
                 code = json.loads(session.stdout.readline())["data"]["code"]
                 data = json.dumps(
@@ -186,10 +186,43 @@ class ChromeHostSetupTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             self.configure(remove=True)
 
+    def test_upgrade_panel_preserves_the_profile_key_and_installs_local_art(self):
+        self.configure()
+        record = self.extension.parent / "installation.json"
+        old = json.loads(record.read_bytes())
+        assets = ("ui.mjs", "ui.css", "flight.svg")
+        for name in assets:
+            del old["sha256"]["extension/" + name]
+            (self.extension / name).unlink()
+        record.write_text(json.dumps(old))
+        self.configure()
+        self.assertTrue(json.loads(record.read_bytes())["autoKey"] == old["autoKey"])
+        for name in assets:
+            self.assertEqual(
+                (self.extension / name).read_bytes(),
+                (self.root / "extension/shared-tab" / name).read_bytes(),
+            )
+
     def test_upgrade_verified_pre_scroll_installation(self):
         self.configure()
         record = self.extension.parent / "installation.json"
         previous = json.loads(record.read_bytes())
+        for name in (
+            "flight.svg",
+            "ui.mjs",
+            "ui.css",
+            "automatic.mjs",
+            "inspector.mjs",
+            "panel.html",
+            "panel.css",
+            "panel.mjs",
+            "workflows.mjs",
+            "policy.json",
+            "gif.mjs",
+        ):
+            del previous["sha256"]["extension/" + name]
+            (self.extension / name).unlink()
+        previous.pop("autoKey")
         del previous["sha256"]["extension/scroll.mjs"]
         record.write_text(json.dumps(previous))
         (self.extension / "scroll.mjs").unlink()

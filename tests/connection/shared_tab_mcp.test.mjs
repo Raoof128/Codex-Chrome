@@ -12,7 +12,7 @@ const serverFile = fileURLToPath(new URL('../../spikes/connection/shared_tab_mcp
 const clientInfo = { name: 'selected-tab-check', version: '1' };
 const call = (client, name, args = {}) => client.callTool({ name, arguments: args });
 
-test('stdio client can discover the fifteen tools without sharing any tab', async t => {
+test('stdio client can discover the 47 tools without sharing any tab', async t => {
   const client = new Client(clientInfo);
   t.after(() => client.close());
   await client.connect(new StdioClientTransport({ command: process.execPath, args: [serverFile] }));
@@ -20,9 +20,11 @@ test('stdio client can discover the fifteen tools without sharing any tab', asyn
   const catalog = (await client.listTools()).tools;
   assert.deepEqual(catalog.map(x => x.name).sort(),
     ['tab_click', 'tab_fill', 'tab_read', 'tab_scroll', 'tab_share', 'tab_status', 'tab_stop',
-      'tab_capabilities', 'tab_diagnose', 'tab_regions', 'tab_read_region', 'tab_scroll_region', 'tab_read_messages', 'tab_find', 'tab_wait'].sort());
+      'tab_capabilities', 'tab_diagnose', 'tab_regions', 'tab_read_region', 'tab_scroll_region', 'tab_read_messages', 'tab_find', 'tab_wait',
+      'tab_list', 'tab_select', 'tab_open', 'tab_navigate', 'tab_back', 'tab_forward', 'tab_reload', 'tab_close', 'tab_tables', 'tab_performance', 'tab_select_option', 'tab_screenshot',
+      'tab_browsers', 'tab_select_browser', 'tab_switch_browser', 'tab_page', 'tab_text', 'tab_locate', 'tab_group', 'tab_group_read', 'tab_debug', 'tab_console', 'tab_network', 'tab_javascript', 'tab_resize', 'tab_computer', 'tab_upload', 'tab_download', 'tab_gif', 'tab_shortcuts', 'tab_shortcut_run', 'tab_batch'].sort());
   const capabilities = (await call(client, 'tab_capabilities', {clientTools:['tab_read']})).structuredContent;
-  assert.equal(capabilities.missingFromClient.length, 14);
+  assert.equal(capabilities.missingFromClient.length, 46);
   assert.ok(capabilities.missingFromClient.includes('tab_scroll'));
   const clientTools = catalog.map(tool => tool.name);
   const complete = await call(client, 'tab_capabilities', {clientTools});
@@ -79,6 +81,9 @@ test('SDK validates inputs before dispatch and opaque references round-trip thro
     ['tab_find', {region:'bad', query:'test'}], ['tab_wait', {region:crypto.randomUUID(), timeoutMs:5001}],
     ['tab_read_region', {region:crypto.randomUUID(), selector:'div'}],
     ['tab_scroll_region', {region:crypto.randomUUID(), direction:'top', pixels:1}],
+    ['tab_open', {url:'http://example.org'}], ['tab_navigate', {url:'https://u:p@example.org/'}],
+    ['tab_select', {tab:12}], ['tab_list',{origin:'https://example.com/path'}], ['tab_share',{manual:'yes'}],
+    ['tab_select_option',{ref:'item',option:''}], ['tab_screenshot',{windowId:12}],
     ['tab_share', { profile: 'main' }], ['tab_read', { tabId: 1 }], ['tab_read', { query: ' '.repeat(4) }],
     ['tab_read', { query: 'x'.repeat(81) }], ['tab_click', { ref: 'button > a' }],
     ['tab_click', { ref: 'x', js: 'unused' }], ['tab_fill', { ref: 'x', text: 'x'.repeat(32001) }],

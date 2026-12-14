@@ -1,0 +1,8 @@
+{
+  "type": "object",
+  "properties": {
+    "Enabled": {"type":"boolean"},
+    "Allow": {"type":"array","items":{"type":"string"}},
+    "Block": {"type":"array","items":{"type":"string"}}
+  }
+}

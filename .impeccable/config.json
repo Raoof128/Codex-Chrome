@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "extension/shared-tab/panel.html"
+        ],
+        "createdAt": "2026-12-14T11:19:47.565Z",
+        "reason": "Codex: #thumb is hidden until panel.mjs assigns a selected file's object URL. Chrome decoded all visible images before selection, with an attachment, and after removal."
+      }
+    ]
+  }
+}

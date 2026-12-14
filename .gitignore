@@ -9,3 +9,4 @@ dist/
 .codex/config.toml
 native/.build/
 /Codex-Chrome-Companion-Complete-Deliverables-v3.zip
+/.impeccable/hook.cache.json

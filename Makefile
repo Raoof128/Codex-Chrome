@@ -1,7 +1,7 @@
 PYTHON ?= .venv/bin/python
 PACK = codex-chrome-agent-pack-v3
 
-.PHONY: check smoke fixture-probes mcp-smoke host-smoke browser-smoke browser-model-smoke main-chrome-smoke shared-tab-smoke shared-tab-model-smoke package panel
+.PHONY: check e2e ui-audit smoke fixture-probes mcp-smoke host-smoke browser-smoke browser-model-smoke main-chrome-smoke shared-tab-smoke automatic-tab-smoke shared-tab-model-smoke package panel
 
 check:
 	$(PYTHON) -B $(PACK)/validate_pack.py --check-integrity
@@ -15,6 +15,7 @@ check:
 	# The headed suites share the macOS foreground application.
 	node --test --test-concurrency=1 tests/connection/*.test.mjs tests/runtime/test_mcp_sdk.mjs
 	node tests/chat_reader_audit.mjs --strict
+	for script in extension/shared-tab/*.mjs; do node --check "$$script" || exit 1; done
 	node --check spikes/connection/selected_tab.mjs
 	node --check spikes/connection/index_reuse.mjs
 	node --check spikes/connection/smoke.mjs
@@ -23,6 +24,12 @@ check:
 	node --check spikes/connection/model_trial_gateway.mjs
 	node --check spikes/connection/main_chrome_focus.js
 	node --check spikes/connection/main_chrome_decision.js
+
+e2e:
+	$(PYTHON) -B -m tests.e2e
+
+ui-audit:
+	node tests/companion_ui_audit.mjs
 
 smoke:
 	node spikes/connection/smoke.mjs
@@ -52,6 +59,9 @@ main-chrome-smoke:
 
 shared-tab-smoke:
 	node tests/shared_tab_smoke.mjs
+
+automatic-tab-smoke:
+	node tests/shared_tab_smoke.mjs --automatic
 
 shared-tab-model-smoke:
 	$(PYTHON) -B tests/automatic_browser_codex.py --share

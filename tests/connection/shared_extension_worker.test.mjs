@@ -7,7 +7,7 @@ function event() {
   return {addListener: fn => listeners.push(fn), emit: (...args) => listeners.map(fn => fn(...args))};
 }
 
-async function controls(t) {
+async function controls(t,{automatic=false,shortcuts}={}) {
   const origin = "https://shop.example";
   const tab = {id:1,windowId:5,active:true,url:origin+"/pens",status:"complete"};
   const port = {onMessage:event(), onDisconnect:event(), sent:[], ended:false,
@@ -31,6 +31,12 @@ async function controls(t) {
       return [{documentId:"doc1",frameId:0,result:{ok:true,data}}];
     }}
   };
+  if (automatic) chrome.permissions = {onAdded:event(),onRemoved:event(),enabled:false,
+    contains:async () => chrome.permissions.enabled};
+  if (shortcuts) chrome.storage = {
+    local:{get:async key=>key==="shortcuts"?{shortcuts}:{},set:async()=>{}},
+    managed:{get:async()=>({})}, onChanged:event()
+  };
   const previous=globalThis.chrome;
   globalThis.chrome=chrome;
   await import("../../extension/shared-tab/worker.mjs?instance="+crypto.randomUUID());
@@ -38,7 +44,7 @@ async function controls(t) {
   const sender = {id:chrome.runtime.id,url:prefix+"popup.html"};
   const ui = request => new Promise(resolve=>onMessage.emit({tabId:tab.id,origin,...request},sender,resolve));
   t.after(async () => {
-    try { await ui({ui:"stop"}); }
+    try { await ui({ui:"stop"}); if (automatic) { chrome.permissions.enabled=false; await ui({ui:"access"}); } }
     finally { if (previous) globalThis.chrome=previous; else delete globalThis.chrome; }
   });
   const pair = async (follow=false,keepPaired=false) => {
@@ -223,4 +229,104 @@ test("scroll requires a fresh document, rejects invalid distances and never foll
   await command("s","scroll",{direction:"top"});
   assert.equal(port.sent.at(-1).ok,false);
   assert.equal(scripts.length,1);
+});
+
+test("automatic access waits for permission, binds on request and revokes pending work when turned off",async t => {
+  const {chrome,tab,port,scripts,ui,command} = await controls(t,{automatic:true});
+  assert.equal(port.sent.length,0);
+  chrome.permissions.enabled = true;
+  chrome.permissions.onAdded.emit();
+  await turn();
+  assert.deepEqual(port.sent,[{type:"automatic"}]);
+  port.onMessage.emit({type:"ready"});
+  assert.equal((await ui({ui:"status"})).online,true);
+  assert.equal(scripts.length,0);
+  const channel = "a".repeat(32);
+  await command("first","start",{channel});
+  assert.equal(port.sent.at(-1).data.mode,"automatic");
+  assert.equal(port.sent.at(-1).data.origin,new URL(tab.url).origin);
+  assert.equal(scripts.length,0);
+  await command("read","read",{channel});
+  await command("change","click",{channel,ref:"item"});
+  const pending = (await ui({ui:"status"})).pending;
+  assert.ok(pending);
+  chrome.permissions.enabled = false;
+  chrome.permissions.onRemoved.emit();
+  await turn();
+  assert.equal((await ui({ui:"status"})).online,false);
+  assert.equal(port.ended,true);
+  assert.equal((await ui({ui:"decision",token:pending.token,allow:true})).ok,false);
+  await command("late","read",{channel});
+  assert.equal(scripts.length,2);
+  assert.equal(scripts.some(item => item.phase === "apply"),false);
+});
+
+test("automatic channels restrict tab metadata, URLs and close authority",async t => {
+  const {chrome,tab,port,ui,command} = await controls(t,{automatic:true});
+  chrome.permissions.enabled = true;
+  await ui({ui:"access"});
+  port.onMessage.emit({type:"ready"});
+  const channel = "b".repeat(32);
+  let opened = 0, closed = 0;
+  chrome.tabs.create = async () => { opened++; };
+  chrome.tabs.remove = async () => { closed++; };
+  chrome.tabs.query = async () => [tab,{...tab,id:2,incognito:true},{...tab,id:3,url:"file:///private"},
+    {...tab,id:4,url:"http://insecure.example/"},{...tab,id:5,url:"https://user:pw@site.example"}];
+  tab.title = "private title";
+  await command("list","list",{channel});
+  const inventory = port.sent.at(-1).data;
+  assert.equal(inventory.tabs.length,1);
+  assert.ok(!JSON.stringify(inventory).includes("private title"));
+  assert.ok(!JSON.stringify(inventory).includes("/pens"));
+  await command("start","start",{channel});
+  await command("close","close",{channel});
+  assert.equal(port.sent.at(-1).ok,false);
+  for (const url of ["file:///file","https://u:p@example.org","javascript:alert(1)","chrome://settings","http://site"]) {
+    await command("open","open",{channel,url});
+    assert.equal(port.sent.at(-1).ok,false);
+  }
+  assert.equal(opened+closed,0);
+  await ui({ui:"stop"});
+  assert.equal((await ui({ui:"status"})).chats,0);
+});
+
+test("reviewed shortcut hands the selected tab to the panel and passes its profile",async t=>{
+  const shortcuts=[{id:"one",name:"Inspect",prompt:"Read this page"}];
+  const {chrome,port,ui,command}=await controls(t,{automatic:true,shortcuts});
+  chrome.permissions.enabled=true;
+  chrome.permissions.onAdded.emit();
+  await turn();
+  const browser="a".repeat(16),channel="b".repeat(32);
+  port.onMessage.emit({type:"ready",browser});
+  const job={onMessage:event(),onDisconnect:event(),postMessage(data){this.data=data;},disconnect(){}};
+  chrome.runtime.connectNative=()=>job;
+  await command("first","shortcut_run",{channel,shortcut:"one"});
+  const pending=(await ui({ui:"status"})).pending;
+  assert.match(pending.context,/Read this page/);
+  assert.equal(job.data,undefined);
+  await ui({ui:"decision",token:pending.token,allow:true});
+  assert.equal(job.data.browser,browser);
+  assert.equal(job.data.prompt,shortcuts[0].prompt);
+  assert.equal(port.sent.at(-1).data.tabReleased,true);
+  assert.equal((await ui({ui:"status"})).shared,false);
+  await command("second","start",{channel:"c".repeat(32)});
+  assert.equal(port.sent.at(-1).data.state,"paired");
+});
+
+test("a stale reference on a newly switched browser preserves the connection without starting a chat", async t => {
+  const {chrome,port,ui,command,scripts} = await controls(t,{automatic:true});
+  chrome.permissions.enabled = true;
+  await ui({ui:"access"});
+  port.onMessage.emit({type:"ready"});
+  const channel = "e".repeat(32);
+  await command("old","select",{channel,tab:"a".repeat(32)});
+  const denial = port.sent.at(-1);
+  assert.equal(denial.type, "result");
+  assert.equal(denial.id, "old");
+  assert.equal(denial.ok, false);
+  assert.match(denial.error,/tab_list/);
+  assert.equal((await ui({ui:"status"})).chats,0);
+  assert.equal(scripts.length,0);
+  await command("new","start",{channel});
+  assert.equal(port.sent.at(-1).data.state,"paired");
 });

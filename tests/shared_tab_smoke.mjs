@@ -1,10 +1,11 @@
 // Real toolbar/native-MCP smoke test. Its only Chrome process is a separately
 // installed Chrome for Testing with a new temporary user-data directory.
+import { extendedChecks, prepareDownloads, checkExports, advancedPage } from './shared_tab_extended.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash, createPublicKey, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,6 +16,9 @@ import { Client } from '../spikes/connection/node_modules/@modelcontextprotocol/
 import { StdioClientTransport } from '../spikes/connection/node_modules/@modelcontextprotocol/sdk/dist/esm/client/stdio.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
+const auto = process.argv.includes('--automatic');
+const full = process.argv.includes('--full');
+const exercised = new Set();
 const scratch = await mkdtemp(join(tmpdir(), 'codex-selected-tab-smoke-'));
 const originId = 'napjlmnohemcckhlcdjamdppcpheajaa';
 const popupUrl = 'chrome-extension://' + originId + '/popup.html';
@@ -37,7 +41,9 @@ async function until(get, description, timeout = 10000) {
 }
 
 async function call(name, args = {}) {
-  return client.callTool({ name, arguments: args });
+  const response = await client.callTool({ name, arguments: args });
+  if (!response.isError) exercised.add(name);
+  return response;
 }
 
 async function success(name, args) {
@@ -58,7 +64,14 @@ function fixture(req, res) {
   }
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
+  if (req.url === '/controls' && member) return res.end(advancedPage);
+  if (req.url === '/sample.txt' && member) {
+    res.setHeader('Content-Type','text/plain');
+    return res.end('Companion fixture text');
+  }
   if (req.url === '/sibling') return res.end('<h1>' + siblingMarker + '</h1>');
+  if (req.url === '/catalogue' && member)
+    return res.end('<title>Catalogue</title><table><tr><th>Colour</th></tr><tr><td>Red</td></tr></table>');
   if (req.url === '/guide' && member) return res.end('<title>Store guide</title><h1>Store guide</h1>');
   if (req.url !== '/' || !member) return res.end('<h1>Guest shop</h1>');
   res.end('<title>Fixture shop</title><h1>' + signedInMarker + '</h1>' +
@@ -100,7 +113,7 @@ async function connectPopup(cdp, shopUrl, open) {
         cdp.on('Target.receivedMessageFromTarget', listener);
         timer = setTimeout(() => reject(new Error('Toolbar did not reply.')), 3000);
       });
-      const message = JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, returnByValue: true } });
+      const message = JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, returnByValue: true, userGesture:true } });
       const [value] = await Promise.all([reply, cdp.send('Target.sendMessageToTarget', { sessionId, message })]);
       return value;
     } finally {
@@ -133,12 +146,13 @@ function fixtureHost(profile, exclude) {
 }
 
 async function pairSelected(cdp, selected, { followLinks = false } = {}) {
-  const offer = await success('tab_share');
+  const offer = await success('tab_share',{manual:true});
   assert.match(offer.code, /^\d{8}$/);
   const controls = await connectPopup(cdp, selected.url(), true);
   try {
     const match = '#offers button[data-code="' + offer.code + '"]';
     await controls.visible(match);
+    await controls.visible('#access #toggle');
     if (followLinks) await controls.click('#follow');
     await controls.click(match);
     await until(async () => (await success('tab_status')).state === 'paired', 'native host pairing');
@@ -151,11 +165,24 @@ async function pairSelected(cdp, selected, { followLinks = false } = {}) {
 }
 
 try {
-  const profile = join(scratch, 'profile');
-  const extension = execFileSync(join(root, '.venv/bin/python'), ['-B', '-E', '-s', '-c',
+  const profile = join(scratch, 'Library/Application Support/Google/Chrome');
+  const extension = full && auto ? execFileSync(join(root, '.venv/bin/python'), ['-B', '-E', '-s', '-c',
+    'from pathlib import Path; import sys; from tests.panel_fixture_host import install; install(Path(sys.argv[1]))', scratch],
+    {cwd:root,encoding:'utf8'}).trim() : execFileSync(join(root, '.venv/bin/python'), ['-B', '-E', '-s', '-c',
     'from pathlib import Path; import sys; from packages.companion.shared_tab_setup import configure, extension_path; ' +
     'directory = Path(sys.argv[1]) / "NativeMessagingHosts"; configure(Path.cwd(), directory); print(extension_path(directory))',
     profile], { cwd: root, encoding: 'utf8' }).trim();
+  if (auto) {
+    // Provision the same permissions in this disposable test profile only.
+    // Native permission prompts in the real profile belong to the user.
+    const manifestPath = join(extension, 'manifest.json');
+    const manifest = JSON.parse(await readFile(manifestPath));
+    manifest.permissions.push(...manifest.optional_permissions);
+    manifest.host_permissions = manifest.optional_host_permissions;
+    delete manifest.optional_host_permissions;
+    delete manifest.optional_permissions;
+    await writeFile(manifestPath, JSON.stringify(manifest));
+  }
   const key = join(scratch, 'fixture.key'), cert = join(scratch, 'fixture.crt');
   execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
     '-subj', '/CN=fixture', '-keyout', key, '-out', cert], { stdio: 'ignore' });
@@ -165,7 +192,8 @@ try {
   shop.listen(0, '127.0.0.1');
   await once(shop, 'listening');
   const origin = 'https://127.0.0.1:' + shop.address().port;
-  const launchBrowser = () => chromium.launchPersistentContext(profile, {
+  const launchBrowser = (folder=profile) => chromium.launchPersistentContext(folder, {
+    env: {...process.env, HOME:scratch},
     channel: 'chromium', headless: false, chromiumSandbox: true, ignoreDefaultArgs: ['--disable-extensions'],
     // CDP's loadUnpacked is session-scoped. Configure the fixture extension on
     // each browser launch so the restart test exercises its startup hooks.
@@ -177,7 +205,7 @@ try {
   const installed = await cdp.send('Extensions.getExtensions');
   assert.ok(installed.extensions.some(item => item.id === originId && item.enabled));
   const checkReconnect = process.argv.includes('--reconnect');
-  if (checkReconnect) {
+  if (checkReconnect && !auto) {
     await until(() => fixtureHost(profile), 'standby at initial launch');
     await browserContext.close();
     browserContext = await launchBrowser();
@@ -203,7 +231,27 @@ try {
   assert.equal(await selected.locator('h1').innerText(), signedInMarker);
   await selected.bringToFront();
 
-  await client.connect(new StdioClientTransport({ command: join(root, 'companion'), args: ['shared-tab-mcp'] }));
+  const transport = () => new StdioClientTransport({command:join(root,'companion'), args:['shared-tab-mcp'],
+    env:{HOME:scratch,PATH:process.env.PATH}});
+  await client.connect(transport());
+  if (auto) {
+    await exerciseAutomatic({origin, selected, sibling, cdp, transport, profile, launchBrowser});
+    await browserContext.close();
+    browserContext = await launchBrowser();
+    const fresh = browserContext.pages()[0];
+    await fresh.goto(origin + '/sibling');
+    await fresh.bringToFront();
+    await until(async () => !(await call('tab_list',{origin})).isError, 'automatic access after Chrome restart');
+    assert.equal((await success('tab_share')).mode,'automatic');
+    assert.ok((await success('tab_read')).text.includes(siblingMarker));
+    await success('tab_stop');
+    console.log(JSON.stringify({browser:version,automatic:true,existing:true,newGroup:true,history:true,restart:true,
+      shortcuts:true,siteBlock:true,gifFrames:true,backgroundGroup:true,console:true,network:true,batch:true,
+      isolation:true,staleDenied:true,protectedTabCloseDenied:true,stop:true,reviewedScreenshot:true}));
+  } else {
+    await manualSmoke();
+  }
+  async function manualSmoke() {
   const standbyPid = await until(() => fixtureHost(profile), 'standby host');
   const worker = browserContext.serviceWorkers().find(worker => worker.url().includes(originId));
   const shortcut = await worker.evaluate(async () => (await chrome.commands.getAll())
@@ -216,7 +264,7 @@ try {
   assert.ok(first.text.includes(signedInMarker));
   assert.ok(!JSON.stringify(first).includes(siblingMarker) && !JSON.stringify(first).includes(cookie));
   const capabilities = await success('tab_capabilities');
-  assert.equal(capabilities.tools.length, 15);
+  assert.equal(capabilities.tools.length, 47);
   const diagnostic = await success('tab_diagnose');
   assert.equal(diagnostic.extensionVersion, capabilities.serverVersion);
   assert.ok(!JSON.stringify(diagnostic).includes(signedInMarker));
@@ -265,6 +313,12 @@ try {
     const popup = await connectPopup(cdp, selected.url(), false);
     try {
       await popup.visible('#review');
+      const layout = await popup.evaluate(`(()=>{
+        const rect = (selector) => document.querySelector(selector).getBoundingClientRect();
+        return {width:innerWidth, height:innerHeight, overflow:document.documentElement.scrollWidth-innerWidth,
+          timer:rect('#remaining').height, bottom:Math.max(rect('#allow').bottom,rect('#deny').bottom,rect('#stop').bottom)};
+      })()`);
+      assert.ok(layout.timer && layout.width>=300 && !layout.overflow && layout.bottom <= layout.height + 1, JSON.stringify(layout));
       const details = await popup.evaluate('document.querySelector("#details").innerText');
       assert.ok(details.includes(expectedLabel), 'Expected exact target in the trusted review UI');
       if (name === 'tab_fill') assert.ok(details.includes(args.text));
@@ -344,6 +398,10 @@ try {
   }
   console.log(JSON.stringify({ browser: version, shortcut, timing, nativePairing: true, signedInRead: true, siblingIsolated: true,
     approvedFills: 2, deniedClicks: 1, basketCommits: basket, staleReferenceDenied: true, explicitStop: true, literalSearch: true, approvedSameSiteNavigation: true, backgroundReadDenied: true, sameTabResumed: true, standbyRecoveryAndBrowserRestart: checkReconnect, amazonRead }));
+  }
+  const catalog = (await client.listTools()).tools.map(t => t.name).sort();
+  assert.ok([...exercised].every(name=>catalog.includes(name)));
+  console.log(JSON.stringify({catalog,passed:[...exercised].sort(),mode:auto?'automatic':'manual'}));
 } finally {
   try { await client.close(); }
   finally {
@@ -354,4 +412,169 @@ try {
       await rm(scratch, { recursive: true, force: true });
     }
   }
+}
+
+async function exerciseAutomatic({origin, selected, sibling, cdp, transport, profile, launchBrowser}) {
+  const other = new Client({name:'isolated-chat',version:'1'});
+  await other.connect(transport());
+  try {
+    const initial = await until(async () => {
+      const result = await call('tab_list', {origin});
+      if (!result.isError) return result.structuredContent;
+      if (!result.content[0].text.includes('enable automatic')) throw Error(result.content[0].text);
+    }, 'automatic native listener');
+    assert.equal(initial.tabs.length, 2);
+    assert.equal(initial.mode,'automatic');
+    const profiles=await success('tab_browsers');
+    assert.equal(profiles.browsers.length,1);
+    assert.ok(profiles.current);
+    const paired = await success('tab_share');
+    assert.equal(paired.state,'paired');
+    assert.equal(paired.origin,origin);
+    assert.equal(paired.code,undefined);
+    assert.ok((await success('tab_read')).text.includes(signedInMarker));
+    assert.equal((await call('tab_close')).isError,true);
+    const otherList = await other.callTool({name:'tab_list',arguments:{origin}});
+    assert.equal(otherList.structuredContent.tabs.length,1);
+    const ref = initial.tabs.find(row => !row.active).tab;
+    assert.equal((await other.callTool({name:'tab_select',arguments:{tab:ref}})).isError,true);
+    await success('tab_select',{tab:ref});
+    assert.ok((await success('tab_read')).text.includes(siblingMarker));
+    await selected.bringToFront();
+    assert.equal((await call('tab_read')).isError,true);
+    const listing = await success('tab_list');
+    assert.ok(listing.tabs.every(row => !row.title && !row.url));
+    assert.equal((await call('tab_select',{tab:ref})).isError,true);
+    await success('tab_select',{tab:listing.tabs.find(row => row.active).tab});
+    await success('tab_read');
+    const page = await success('tab_page',{limit:100});
+    assert.ok(page.structure.length);
+    assert.ok(page.controls.find(item => item.label==='Store guide').box.length===4);
+    assert.equal((await success('tab_locate',{query:'guide store'})).controls.length,1);
+    assert.ok((await success('tab_text',{limit:10})).nextOffset);
+    const batch=await success('tab_batch',{actions:[{op:'status'},{op:'wait',durationMs:50},{op:'read'}]});
+    assert.equal(batch.results.length,3);
+    const worker = browserContext.serviceWorkers().find(w => w.url().includes(originId));
+    if (full) await prepareDownloads({cdp,worker,scratch});
+    const image = call('tab_screenshot',{x:10,y:10,width:280,height:160});
+    image.catch(() => {});
+    const controls = await connectPopup(cdp,selected.url(),true);
+    try {
+      await controls.visible('#review');
+      await controls.click('#allow');
+      const result = await image;
+      assert.ok(!result.isError, result.content[0].text);
+      assert.equal(result.content[0].mimeType,'image/jpeg');
+      assert.ok(result.content[0].data.startsWith('/9j/'));
+    } finally { await controls.close(); }
+    await delay(600);
+    const recording=call('tab_gif',{action:'start'});
+    recording.catch(()=>{});
+    const toolbar=await connectPopup(cdp,selected.url(),true);
+    try {
+      await toolbar.visible('#review');
+      await toolbar.click('#allow');
+      const result=await recording;
+      assert.ok(result.structuredContent?.recording,result.content[0].text);
+    } finally {await toolbar.close();}
+    await delay(750);
+    assert.ok((await success('tab_gif',{action:'stop'})).frames>=2);
+    if (full) await checkExports({call,selected,cdp,connectPopup,until,worker,scratch,success});
+    await success('tab_gif',{action:'clear'});
+    await success('tab_read');
+    assert.ok((await success('tab_debug',{action:'start'})).debugging);
+    await selected.evaluate(async () => {
+      console.error('fixture error with token=DO_NOT_RETURN');
+      await fetch('/network?token=DO_NOT_RETURN');
+    });
+    const logs=await until(async () => {
+      const log=await success('tab_console',{query:'fixture error',errors:true});
+      return log.entries.length && log;
+    },'sanitized console record');
+    assert.ok(!JSON.stringify(logs).includes('DO_NOT_RETURN'));
+    const network=await until(async () => {
+      const log=await success('tab_network',{query:'network',limit:5});
+      return log.entries.length && log;
+    },'network response');
+    assert.ok(!JSON.stringify(network).includes('DO_NOT_RETURN'));
+    if (full) {
+      const batchLogs = await success("tab_batch",{actions:[{op:"console"},{op:"network"}]});
+      assert.ok(batchLogs.results.every(result=>result.entries.length>0));
+      for (const tool of ["tab_console","tab_network"]) {
+        assert.ok((await success(tool,{clear:true})).entries.length);
+        assert.equal((await success(tool)).entries.length,0);
+      }
+    }
+    const debugPopup = await connectPopup(cdp,selected.url(),true);
+    try {
+      await debugPopup.visible('#detach');
+      await debugPopup.click('#detach');
+      await until(async () => (await call('tab_console')).isError, 'debugger disconnected via toolbar');
+    } finally { await debugPopup.close(); }
+    assert.equal((await success('tab_debug',{action:'stop'})).debugging,false);
+    const created = await success('tab_open' ,{url:origin+'/catalogue'});
+    assert.equal(created.created,true);
+    const groups = await worker.evaluate(async () => (await chrome.tabGroups.query({})).map(g => g.title));
+    assert.ok(groups.includes('Codex'));
+    const group = await success('tab_group_read');
+    assert.equal(group.pages.length,1);
+    assert.match(group.pages[0].text,/Red/);
+    await sibling.bringToFront();
+    const background=await success('tab_group_read');
+    assert.equal(background.pages[0].title,'Catalogue');
+    assert.ok(!JSON.stringify(background).includes(siblingMarker));
+    const own=(await success('tab_list',{origin})).tabs.find(t => t.created);
+    await success('tab_select',{tab:own.tab});
+    const table = await success('tab_tables');
+    assert.deepEqual(table.tables,[[['Colour'],['Red']]]);
+    assert.ok((await success('tab_performance')).resourceCounts);
+    await success('tab_navigate',{url:origin+'/guide'});
+    assert.equal((await success('tab_read')).title,'Store guide');
+    await success('tab_back');
+    assert.equal((await success('tab_read')).title,'Catalogue');
+    await success('tab_forward');
+    assert.equal((await success('tab_read')).title,'Store guide');
+    await success('tab_reload');
+    assert.equal((await success('tab_read')).title,'Store guide');
+    assert.ok((await success('tab_close')).closed);
+    assert.equal((await call('tab_read')).isError,true);
+    assert.deepEqual(await success('tab_stop'),{state:'idle'});
+    assert.equal((await call('tab_read')).isError,true);
+    assert.ok(!selected.isClosed() && !sibling.isClosed());
+    const panel=await browserContext.newPage();
+    await panel.goto(popupUrl.replace('popup.html','panel.html'));
+    await panel.locator('[data-view=library]').click();
+    await panel.locator('#name').fill('Catalogue review');
+    await panel.locator('#instructions').fill('Read the catalogue. Do not change anything.');
+    await panel.locator('#editor button.primary').click();
+    await panel.locator('#items strong').waitFor({timeout:5000});
+    const saved = await success('tab_shortcuts');
+    assert.equal(saved.shortcuts[0].name,'Catalogue review');
+    assert.ok(!JSON.stringify(saved).includes('Do not change'));
+    await panel.locator('[data-view=access]').click();
+    await panel.locator('#block').fill('unfinished rule');
+    await panel.locator('#pause').click();
+    await until(async () => (await panel.locator('#status').innerText())==='Paused', 'pause with unfinished rule');
+    assert.equal(await panel.locator('#block').inputValue(), 'unfinished rule');
+    const savedPolicy=await worker.evaluate(async () => (await chrome.storage.local.get('policy')).policy);
+    assert.equal(savedPolicy.paused,true);
+    assert.ok(!savedPolicy.block?.length);
+    await panel.locator('#pause').click();
+    await until(async () => (await panel.locator('#status').innerText())==='Connected', 'resume with unfinished rule');
+    assert.equal(await panel.locator('#block').inputValue(), 'unfinished rule');
+    await panel.locator('#block').fill(origin);
+    await panel.locator('#settings button.primary').click();
+    await until(async () => (await panel.locator('#notice').innerText())==='Access settings updated.','access setting saved');
+    await until(async () => (await success('tab_list',{origin})).tabs.length===0,'site block');
+    await panel.locator('#block').fill('');
+    await panel.locator('#settings button.primary').click();
+    await until(async () => (await success('tab_list',{origin})).tabs.length>0,'removing site block');
+    if (full) await extendedChecks({call,success,origin,cdp,worker,panel,selected,until,
+      connectPopup,profile,scratch,launchBrowser,shortcut:saved.shortcuts[0].id});
+    await panel.close();
+    await sibling.bringToFront();
+    assert.equal((await success('tab_share')).mode,'automatic');
+    assert.ok((await success('tab_read')).text.includes(siblingMarker));
+    await success('tab_stop');
+  } finally { await other.close(); }
 }

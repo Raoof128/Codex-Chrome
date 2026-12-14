@@ -1,5 +1,6 @@
 // Exercise the shipped launchers with two independent SDK clients and an operator controller.
 // Run from any directory using: node tests/runtime_smoke.mjs
+import { fixturePanel } from './native_panel_client.mjs';
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -49,7 +50,9 @@ async function independentGrade(parent, answerFile) {
 }
 
 async function run() {
-  const family = familyFromArgs(process.argv.slice(2));
+  const native = process.argv[2] === '--panel';
+  const family = familyFromArgs(process.argv.slice(native ? 3 : 2));
+  let panel;
   const work = await mkdtemp('/tmp/cc-sm-');
   const state = path.join(work, 'state'), scratch = path.join(work, 'f');
   await mkdir(scratch, { mode: 0o700 });
@@ -62,6 +65,9 @@ async function run() {
   const cli = async (...rest) => (await execute(command, args(...rest),
     { cwd: root, env, encoding: 'utf8', timeout: 12000, maxBuffer: 262144 })).stdout;
   const control = async (...rest) => {
+    if (panel && ['bind','enable','review','approve','transfer','stop'].includes(rest[0])) {
+      return panel.request(...rest);
+    }
     const result = JSON.parse(await cli('control', ...rest));
     assert.notEqual(result.ok, false, 'operator command refused');
     return result;
@@ -78,7 +84,6 @@ async function run() {
   async function tool(client, name, params, expectedError = null, id = requestId()) {
     const returned = await client.callTool({ name, arguments: { requestId: id, params } }, undefined,
       { timeout: 12000 });
-    used.add(name);
     calls++;
     const result = returned.structuredContent;
     assert.ok(result && result.protocolVersion === '0.1' && result.requestId === id);
@@ -88,6 +93,7 @@ async function run() {
       return result.error;
     }
     assert.ok(result.result, 'domain call refused: ' + (result.error?.code ?? 'unavailable'));
+    used.add(name);
     return result.result;
   }
   async function stopPulse() {
@@ -97,6 +103,7 @@ async function run() {
     if (pulseError) throw pulseError;
   }
   function startPulse() {
+    if (panel) return; // The Swift client owns its heartbeat.
     // The test harness owns the trusted control. Executor calls cannot renew their own lease.
     heartbeat = setInterval(() => {
       if (pendingPulse || pulseError) return;
@@ -113,6 +120,10 @@ async function run() {
     while (true) {
       if (broker.exitCode !== null || Date.now() >= deadline) throw new Error('Broker failed to become ready');
       try { await control('status'); break; } catch { await delay(100); }
+    }
+    if (native) {
+      stage = 'Swift test bundle';
+      panel = await fixturePanel(root, work, state);
     }
     stage = 'client discovery';
     const terminal = await connect('terminal');
@@ -247,6 +258,13 @@ async function run() {
     await stopPulse();
     await control('stop');
     assert.deepEqual([...used].sort(), required);
+    if (native) {
+      stage = 'native close and revocation';
+      await control('enable');
+      await panel.close();
+      panel = undefined;
+      assert.equal((await control('status')).latchEnabled,false);
+    }
     stage = 'independent grade';
     const answerFile = path.join(work, 'answer.json');
     await writeFile(answerFile, JSON.stringify(answer), { mode: 0o600 });
@@ -255,13 +273,14 @@ async function run() {
     const expectedCommits = family === 'structured_record_update' ? 1 : 0;
     assert.equal(grade.submissions, expectedCommits);
     assert.equal(grade.commits, expectedCommits);
-    console.log(JSON.stringify({ status: 'passed', family, tools: used.size, mcpCalls: calls, approvedOperations: operations,
+    console.log(JSON.stringify({ status: 'passed', family, native, tools: used.size, successfulTools: [...used].sort(), mcpCalls: calls, approvedOperations: operations,
       verifiedSteps, fixtureOrigin: observed.origin, independentlyGradedPredicates: grade.predicates, syntheticCommits: grade.commits, transferredOwners: 1,
       syntheticSubmissions: grade.submissions, duplicateEffects: 0, authenticators: 2 }));
   } catch (error) {
     const safe = String(error.message).match(/domain call refused: ([A-Z_]+)/)?.[1];
     throw new Error('Runtime smoke failed at ' + stage + (safe ? ' (' + safe + ')' : ''), { cause: error });
   } finally {
+    panel?.retire();
     clearInterval(heartbeat);
     if (pendingPulse) await pendingPulse;
     for (const client of clients) await client.close();
@@ -275,4 +294,4 @@ async function run() {
   }
 }
 
-run().catch(error => { console.error(error.message); process.exitCode = 1; });
+run().catch(error => { console.error(error.message, error.cause?.message?.slice(0,480) ?? ''); process.exitCode = 1; });

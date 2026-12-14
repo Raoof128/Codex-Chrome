@@ -1,32 +1,251 @@
-:root { color-scheme: light dark; font-family: -apple-system, BlinkMacSystemFont, sans-serif; font-size: 14px; }
-* { box-sizing: border-box; }
-body { margin: 0; min-width: 340px; background: Canvas; color: CanvasText; }
-main { padding: 19px; }
-h1, h2 { line-height: 1.25; margin: 0; }
-header { display: grid; gap: 4px; }
-header p { margin: 0; }
-h1 { font-size: 20px; }
-h2 { font-size: 16px; }
-p { margin: 10px 0; line-height: 1.45; }
-#message { margin: 12px 0 0; }
-#pair, #review { margin-top: 20px; }
-#origin { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
-#message:empty { display: none; }
-label, dt { font-weight: 600; }
-#code, button { font: inherit; border-radius: 6px; padding: 8px 10px; }
-#code { width: 100%; border: 1px solid GrayText; margin: 6px 0 12px; }
-.option { display: flex; align-items: center; gap: 6px; font-weight: 400; }
-button { cursor: pointer; font-weight: 600; border: 1px solid transparent; background: #12624a; color: white; }
-button:disabled { opacity: .6; }
-.secondary { background: Canvas; color: CanvasText; border-color: GrayText; }
-.actions { display: flex; gap: 8px; }
-#stop { margin-top: 12px; }
-#offers { display: grid; gap: 6px; }
-#offers:not(:empty) + details { margin-top: 16px; }
-details[open] > summary { margin-bottom: 10px; }
-summary { cursor: pointer; }
-dl { padding: 8px 12px; border: 1px solid GrayText; border-radius: 6px; }
-dt, dd { line-height: 1.45; }
-dd { margin: 0 0 6px; overflow-wrap: anywhere; white-space: pre-wrap; unicode-bidi: plaintext; }
-.fill-preview { max-height: 160px; overflow: auto; padding: 4px; border: 1px solid GrayText; }
-#details { max-height: 310px; overflow: auto; }
+/* Chrome sizes a toolbar popup to its contents, capped at 600 CSS pixels.
+   Only the central content scrolls. Review decisions and Stop stay reachable. */
+body {
+  width: 372px;
+  min-width: 300px;
+  max-width: 100vw;
+}
+main {
+  max-height: 590px;
+  display: flex;
+  flex-direction: column;
+  padding: 17px 18px 15px;
+  gap: 12px;
+}
+header {
+  flex: none;
+  gap: 11px;
+}
+header h1 {
+  font-size: 1.18rem;
+  letter-spacing: -0.02em;
+}
+header img {
+  height: 35px;
+  width: 35px;
+}
+#host {
+  margin-top: 3px;
+}
+#remaining {
+  margin-left: auto;
+  color: var(--amber);
+  font-weight: 600;
+  background: var(--honey);
+  font-size: 0.91rem;
+  padding: 4px 9px;
+  border-radius: 6px;
+}
+#selected {
+  flex: none;
+  align-items: flex-start;
+  gap: 7px;
+  color: var(--quiet);
+  font-weight: 520;
+  padding: 9px 11px;
+  background: var(--soft);
+  border-radius: 9px;
+}
+#selected svg {
+  margin-top: 1px;
+}
+#origin {
+  font-size: 0.93rem;
+  line-height: 1.42;
+  overflow: auto;
+  max-height: 5.7em;
+  word-break: break-word;
+  unicode-bidi: isolate;
+}
+#message {
+  padding: 9px 11px;
+  border-radius: 9px;
+  max-height: 72px;
+  overflow: auto;
+}
+#body {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  overflow: auto;
+  min-height: 0;
+  padding: 3px;
+  margin: -3px;
+  scroll-padding: 6px;
+}
+#body > * {
+  flex: none;
+}
+#body.has-offers #pair {
+  border-top: none;
+  padding-top: 0;
+}
+#body:empty,
+footer:not(:has(button:not([hidden]))) {
+  display: none;
+}
+#body p {
+  font-size: 0.94rem;
+  line-height: 1.48;
+  color: var(--quiet);
+  margin: 6px 0 10px;
+}
+#body section,
+#pair {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+h2 {
+  font-size: 1.05rem;
+  line-height: 1.35;
+  letter-spacing: -0.012em;
+}
+h2 svg {
+  color: var(--green);
+}
+#access-title,
+#review-title {
+  gap: 7px;
+}
+.option {
+  display: flex;
+  align-items: center;
+  min-height: 33px;
+  gap: 9px;
+  font-weight: 450;
+  line-height: 1.36;
+  padding-block: 5px;
+}
+#offers {
+  display: grid;
+  gap: 7px;
+  margin: 8px 0 5px;
+}
+#offers button {
+  background: var(--wash);
+  color: var(--green);
+  border-color: transparent;
+}
+#offers button:hover {
+  background: var(--green);
+  color: var(--on-green);
+}
+#offers button strong {
+  letter-spacing: 0.07em;
+}
+#code {
+  font-size: 1.15rem;
+  letter-spacing: 0.14em;
+  flex: 1;
+}
+summary {
+  min-height: 35px;
+  color: var(--green);
+  margin-top: 3px;
+}
+details[open] > summary {
+  margin-bottom: 6px;
+}
+details .row {
+  margin-top: 6px;
+}
+#review {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+#details {
+  min-height: 0;
+  overflow: auto;
+  scroll-padding: 6px;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+}
+dt {
+  font-size: 0.86rem;
+  font-weight: 560;
+  color: var(--quiet);
+}
+dt:not(:first-child) {
+  margin-top: 9px;
+}
+dd {
+  margin-top: 2px;
+  line-height: 1.44;
+  white-space: pre-wrap;
+  unicode-bidi: plaintext;
+  overflow-wrap: anywhere;
+}
+dd:first-of-type {
+  font-size: 1.09rem;
+  font-weight: 620;
+}
+.fill-preview {
+  border-top: 1px solid var(--line);
+  margin-top: 6px;
+  padding-top: 9px;
+}
+.actions button {
+  flex: 1;
+  min-height: 40px;
+}
+#attachment {
+  font-size: 0.92rem;
+  padding: 6px;
+  overflow: hidden;
+  min-height: 44px;
+  flex: none;
+}
+#attachment::file-selector-button {
+  background: var(--wash);
+  border: 0;
+  border-radius: 5px;
+  padding: 7px 8px;
+  margin-right: 8px;
+  color: var(--green);
+  font-weight: 550;
+  cursor: pointer;
+}
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: none;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+footer button {
+  flex: 1 0 130px;
+}
+#stop {
+  background: transparent;
+  border-color: transparent;
+}
+#toggle {
+  color: var(--green);
+  background: var(--wash);
+  border-color: transparent;
+}
+#toggle.granted {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--quiet);
+}
+#toggle:hover {
+  background: var(--hover);
+}
+@media (max-width: 330px) {
+  main {
+    padding-inline: 13px;
+    gap: 10px;
+  }
+  footer button {
+    flex-basis: 110px;
+  }
+  #remaining {
+    padding-inline: 5px;
+  }
+}

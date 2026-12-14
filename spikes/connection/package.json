@@ -1,7 +1,7 @@
 {
   "name": "codex-chrome-connection-probe",
   "private": true,
-  "version": "0.6.0",
+  "version": "0.7.2",
   "type": "module",
   "description": "Codex Chrome Companion browser MCP and connection probes",
   "engines": {

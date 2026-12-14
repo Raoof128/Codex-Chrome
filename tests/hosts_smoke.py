@@ -1,7 +1,7 @@
 """Exercise the real registered Companion from both installed macOS Codex hosts."""
 
 import asyncio
-from contextlib import closing
+from contextlib import asynccontextmanager, closing
 import json
 import os
 from pathlib import Path
@@ -44,7 +44,12 @@ async def exercise_shared_tab(rpc, context: dict) -> list[str]:
     ):
         result = await rpc(
             "mcpServer/tool/call",
-            {**context, "server": name, "tool": tool, "arguments": {}},
+            {
+                **context,
+                "server": name,
+                "tool": tool,
+                "arguments": {"manual": True} if tool == "tab_share" else {},
+            },
         )
         if (
             result.get("isError")
@@ -55,7 +60,7 @@ async def exercise_shared_tab(rpc, context: dict) -> list[str]:
     return trace
 
 
-async def exercise_browser(rpc, context: dict) -> tuple[list[str], int]:
+async def exercise_browser(rpc, context: dict) -> tuple[list[str], int, list[str]]:
     expected = {
         "browser_open_main",
         "browser_open",
@@ -79,6 +84,7 @@ async def exercise_browser(rpc, context: dict) -> tuple[list[str], int]:
     if len(tools) != 1 or {tool["name"] for tool in tools[0].values()} != expected:
         raise ValueError("Automatic browser tools missing from the host")
     trace = []
+    successful = set()
 
     async def call(name, args=None, *, error=False):
         result = await rpc(
@@ -94,6 +100,7 @@ async def exercise_browser(rpc, context: dict) -> tuple[list[str], int]:
             raise ValueError(f"Unexpected automatic browser result for {name}")
         trace.append(name)
         if not error:
+            successful.add(name)
             value = json.loads(result["content"][0]["text"])
             if value != result.get("structuredContent"):
                 raise ValueError("Host returned inconsistent browser results")
@@ -131,12 +138,11 @@ async def exercise_browser(rpc, context: dict) -> tuple[list[str], int]:
     target(results, "links", "Privacy notes")
     await call("browser_close")
     await call("browser_read", error=True)
-    return trace, len(tools[0])
+    return trace, len(tools[0]), sorted(successful)
 
 
-async def exercise(
-    executable: str, work: Path, state: Path, peer_task: str | None
-) -> tuple[dict, str]:
+@asynccontextmanager
+async def codex_host(executable: str, work: Path, state: Path):
     work.mkdir(mode=0o700)
     config = work / "config"
     config.mkdir(mode=0o700)
@@ -213,6 +219,41 @@ async def exercise(
             },
         )
         context = {"threadId": thread["thread"]["id"]}
+        yield rpc, context, version
+    finally:
+        proc.stdin.close()
+        try:
+            await asyncio.wait_for(proc.wait(), 5)
+        except TimeoutError:
+            proc.kill()
+            await proc.wait()
+
+
+async def request_main_chrome() -> dict:
+    """Opt-in launcher check. Leave the system confirmation to the operator."""
+    cli = shutil.which("codex")
+    if not cli:
+        raise ValueError("Codex CLI not on PATH")
+    with tempfile.TemporaryDirectory(prefix="cc-main-", dir="/tmp") as temp:
+        root = Path(temp)
+        state = root / "state"
+        setup(state)
+        async with codex_host(cli, root / "terminal", state) as (rpc, context, _):
+            return await rpc(
+                "mcpServer/tool/call",
+                {
+                    **context,
+                    "server": BROWSER,
+                    "tool": "browser_open_main",
+                    "arguments": {},
+                },
+            )
+
+
+async def exercise(
+    executable: str, work: Path, state: Path, peer_task: str | None
+) -> tuple[dict, str]:
+    async with codex_host(executable, work, state) as (rpc, context, version):
         status = await rpc(
             "mcpServerStatus/list",
             {**context, "serverName": SERVER, "detail": "toolsAndAuthOnly"},
@@ -265,7 +306,7 @@ async def exercise(
             )
             if refused["error"]["code"] != "CALLER_SCOPE_MISMATCH":
                 raise ValueError("Foreign task was not scope-denied")
-        browser_calls, browser_count = await exercise_browser(rpc, context)
+        browser_calls, browser_count, successful = await exercise_browser(rpc, context)
         return {
             "version": version,
             "catalogSize": len(METHODS),
@@ -273,16 +314,10 @@ async def exercise(
             "exactReplayMatched": True,
             "foreignTaskDenied": True if peer_task else None,
             "automaticBrowserCalls": browser_calls,
+            "successfulBrowserTools": successful,
             "automaticBrowserCatalogSize": browser_count,
             "sharedTabCalls": await exercise_shared_tab(rpc, context),
         }, task
-    finally:
-        proc.stdin.close()
-        try:
-            await asyncio.wait_for(proc.wait(), 5)
-        except TimeoutError:
-            proc.kill()
-            await proc.wait()
 
 
 async def run() -> dict:

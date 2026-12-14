@@ -1,4 +1,4 @@
 interface:
   display_name: "Codex Chrome Companion"
-  short_description: "Browse Chrome, read chat panes and review longer drafts"
+  short_description: "Connect Chrome tabs, read grouped pages and run workflows"
   default_prompt: "Use $codex-chrome-companion to summarize visible messages in the right pane of my shared Chrome tab without sending anything."
