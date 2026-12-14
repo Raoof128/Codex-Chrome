@@ -140,7 +140,7 @@ function finish(s, id, result) {
 }
 
 async function inject(s, phase, command) {
-  await verify(s, phase === "read");
+  await verify(s, phase === "read" || phase === "viewport");
   const doc = s.documentId;
   if (phase !== "read" && !doc) throw Error("Read the shared tab again.");
   if (session !== s || s.work !== command.id) throw Error("Sharing ended.");
@@ -187,17 +187,30 @@ async function receive(s, message) {
     return;
   }
   if (message.type !== "command" || typeof message.id !== "string" || !message.id || message.id.length > 128) return;
-  const {id, op, ref, text, query, direction, pixels} = message;
+  const {id, op, ref, text, query, direction, pixels, region, timeoutMs} = message;
+  const scoped = ["read_region","read_messages","scroll_region","find","wait"].includes(op);
+  const scrolling = op === "scroll" || op === "scroll_region";
+  const allowed = new Set(["type","id","op"]);
+  if (scoped) allowed.add("region");
+  if (scrolling) { allowed.add("direction"); allowed.add("pixels"); }
+  if (op === "wait") allowed.add("timeoutMs");
+  if (op === "find" || op === "read") allowed.add("query");
+  if (op === "click" || op === "fill") allowed.add("ref");
+  if (op === "fill") allowed.add("text");
   const ordinary = (value, max) => typeof value === "string" && value.length > 0 && value.length <= max &&
     value.isWellFormed() && !/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(value);
-  if (!["read","scroll","fill","click"].includes(op) ||
-      (op === "scroll" && (!["up","down","left","right","top","bottom"].includes(direction) ||
-       Object.keys(message).some(key => !["type","id","op","direction","pixels"].includes(key)) ||
+  if ((!scoped && !["read","scroll","fill","click","regions","diagnose"].includes(op)) ||
+      Object.keys(message).some(key => !allowed.has(key)) ||
+      (scoped && (typeof region !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(region))) ||
+      (timeoutMs !== undefined && (!Number.isInteger(timeoutMs) || timeoutMs < 250 || timeoutMs > 5000)) ||
+      (scrolling && (!["up","down","left","right","top","bottom"].includes(direction) ||
        (pixels !== undefined && (["top","bottom"].includes(direction) ||
         !Number.isInteger(pixels) || pixels < 1 || pixels > 10000)))) ||
-      (query !== undefined && (op !== "read" || !ordinary(query, 80) || !query.trim())) ||
+      ((query !== undefined || op === "find") && (!ordinary(query, 80) || !query.trim())) ||
       (["click","fill"].includes(op) && (typeof ref !== "string" || !/^[\w-]{1,100}$/.test(ref))) ||
-      (op === "fill" && !ordinary(text, 256))) {
+      (op === "fill" && (typeof text !== "string" ||
+        !ordinary(text.replace(/[\n\u200c\u200d]/g, " "), 32000) ||
+        /[\p{C}\p{Z}]/u.test(text.replace(/[ \n\u200c\u200d]/g, ""))))) {
     send(s, {type:"result",id,ok:false,error:"Unsupported shared-tab request."});
     return;
   }
@@ -205,7 +218,14 @@ async function receive(s, message) {
   s.work = id;
   const command = {id,op,...(["click","fill"].includes(op) ? {ref} : {}),...(op === "fill" ? {text} : {}),...(query !== undefined ? {query} : {})};
   try {
-    if (op === "scroll") {
+    if (scoped) command.region = region;
+    if (timeoutMs !== undefined) command.timeoutMs = timeoutMs;
+    if (scoped && !scrolling) {
+      const view = await inject(s, "viewport", command);
+      finish(s, id, view);
+      return;
+    }
+    if (scrolling) {
       const doc = s.documentId;
       try {
         command.direction = direction;
@@ -214,7 +234,7 @@ async function receive(s, message) {
         if (!movement.ok) { s.documentId = null; finish(s, id, movement); return; }
         // Yield one turn for scroll listeners and virtualised lists. Never
         // retry the movement, even if navigation interrupts the new view.
-        await new Promise(resolve => setTimeout(resolve, 32));
+        if (!scoped) await new Promise(resolve => setTimeout(resolve, 32));
         if (s.documentId !== doc) throw Error("The document changed.");
         const view = await inject(s, "viewport", command);
         if (view.ok) view.data.scroll = movement.data;
@@ -223,13 +243,14 @@ async function receive(s, message) {
       } catch (error) { s.documentId = null; throw error; }
       return;
     }
-    if (op === "read") {
+    if (["read","regions","diagnose"].includes(op)) {
       s.documentId = null;
       let result = await inject(s, "read", command);
       for (let tries = 0; tries < 5 && result.error === loadingMessage; tries++) {
         await new Promise(resolve => setTimeout(resolve, 250));
         result = await inject(s, "read", command);
       }
+      if (op === "diagnose" && result.ok) result.data.extensionVersion = chrome.runtime.getManifest().version;
       finish(s, id, result);
       return;
     }
@@ -239,7 +260,7 @@ async function receive(s, message) {
     const token = crypto.randomUUID();
     s.pending = {command, preview:prepared.data, token, timer:setTimeout(() => {
       finish(s, id, {ok:false,error:"Approval expired. Request the action again."});
-    }, 45000)};
+    }, op === "fill" && text.length > 256 ? 75000 : 45000)};
     badge(s.tabId, "?");
     notify();
     // A toolbar badge remains if Chrome cannot show a popup in this window.

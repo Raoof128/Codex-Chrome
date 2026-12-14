@@ -1,5 +1,9 @@
 # Runtime verification on the target Mac
 
+## 14 December 2026 · v0.6.0 conversation panes and longer fills
+
+The suite passed 289 tests and 17 chat scenarios. [Results, limits and sources](companion-0.6.0.md)
+
 ## 14 December 2026 · v0.5.1 audit fixes
 
 The full suite passed 284 tests with zero failures, errors, cancellations or skips. The project now requires a fresh native decision to launch regular Chrome, isolates client quotas, bounds decoded document size and limits local connection handling. Chrome displayed the enabled 0.5.1 extension, its assigned shortcut and its connected standby status. [Fixes and verification](companion-fixes-0.5.1.md)

@@ -63,7 +63,10 @@ function fixture(req, res) {
   if (req.url !== '/' || !member) return res.end('<h1>Guest shop</h1>');
   res.end('<title>Fixture shop</title><h1>' + signedInMarker + '</h1>' +
     '<a href="/guide">Store guide</a><label>Find supplies <input type="search" name="query"></label>' +
+    '<textarea aria-label="Message"></textarea>' +
     '<button id="add">Add sketchbook to basket</button><p>Basket quantity <span id="quantity">' + basket + '</span></p>' +
+    '<main role="log" style="height:130px;overflow:auto"><article><span data-sender>Sam</span> <time>12:10</time> Hello <b>from</b> Sydney</article>' +
+    '<div style="height:400px"></div><p>Older fixture row</p></main>' +
     '<div style="height:300vh"></div><p>End of catalogue</p>' +
     '<script>document.querySelector("#add").onclick=async()=>{document.querySelector("#quantity").textContent=' +
     'await (await fetch("/basket",{method:"POST"})).text()};</script>');
@@ -212,6 +215,25 @@ try {
   assert.equal(first.origin, origin);
   assert.ok(first.text.includes(signedInMarker));
   assert.ok(!JSON.stringify(first).includes(siblingMarker) && !JSON.stringify(first).includes(cookie));
+  const capabilities = await success('tab_capabilities');
+  assert.equal(capabilities.tools.length, 15);
+  const diagnostic = await success('tab_diagnose');
+  assert.equal(diagnostic.extensionVersion, capabilities.serverVersion);
+  assert.ok(!JSON.stringify(diagnostic).includes(signedInMarker));
+  const {region} = (await success('tab_regions')).panes.find(p => p.role === 'log');
+  const pane = await success('tab_read_region', {region});
+  assert.match(pane.text, /Hello from Sydney/);
+  assert.ok(!pane.text.includes(signedInMarker));
+  const rows = (await success('tab_read_messages', {region})).messages;
+  assert.equal(rows[0].sender, 'Sam');
+  assert.equal(rows[0].time, '12:10');
+  assert.equal((await success('tab_find', {region,query:'Hello from Sydney'})).messages.length, 1);
+  assert.equal((await success('tab_wait', {region})).pending, false);
+  const movedPane = await success('tab_scroll_region', {region,direction:'bottom'});
+  assert.ok(movedPane.scroll.moved && movedPane.messages.some(row => row.text.includes('Older fixture row')));
+  await selected.locator('main').evaluate(el => el.remove());
+  assert.ok((await call('tab_read_messages', {region})).isError);
+  await success('tab_read');
   const scrollStart = performance.now();
   const bottom = await success('tab_scroll', { direction:'bottom' });
   timing.scrollAndViewMs = Math.round(performance.now() - scrollStart);
@@ -258,7 +280,15 @@ try {
     async () => assert.equal(await selected.locator('input').inputValue(), ''));
   assert.ok(!fill.isError, fill.content[0]?.text);
   assert.equal(await selected.locator('input').inputValue(), 'pencils');
+  const draft = 'Long draft\n' + 'سلام، امروز می‌نویسم 👋 English paragraph.\n'.repeat(120);
+  const note = (await success('tab_read')).controls.find(c => c.label === 'Message');
+  assert.ok(note);
+  const longFill = await review('tab_fill', { ref:note.ref, text:draft }, '#allow', 'Message',
+    async () => assert.equal(await selected.locator('textarea').inputValue(), ''));
+  assert.ok(!longFill.isError, longFill.content[0]?.text);
+  assert.equal(await selected.locator('textarea').inputValue(), draft);
   const second = await success('tab_read');
+  assert.ok(!JSON.stringify(second).includes('Long draft'));
   assert.ok(!JSON.stringify(second).includes('pencils'), 'Snapshots must omit the current input value');
   const item = second.controls.find(c => c.label === 'Add sketchbook to basket');
   assert.ok(item);
@@ -313,7 +343,7 @@ try {
     assert.equal((await call('tab_read')).isError, true);
   }
   console.log(JSON.stringify({ browser: version, shortcut, timing, nativePairing: true, signedInRead: true, siblingIsolated: true,
-    approvedFills: 1, deniedClicks: 1, basketCommits: basket, staleReferenceDenied: true, explicitStop: true, literalSearch: true, approvedSameSiteNavigation: true, backgroundReadDenied: true, sameTabResumed: true, standbyRecoveryAndBrowserRestart: checkReconnect, amazonRead }));
+    approvedFills: 2, deniedClicks: 1, basketCommits: basket, staleReferenceDenied: true, explicitStop: true, literalSearch: true, approvedSameSiteNavigation: true, backgroundReadDenied: true, sameTabResumed: true, standbyRecoveryAndBrowserRestart: checkReconnect, amazonRead }));
 } finally {
   try { await client.close(); }
   finally {

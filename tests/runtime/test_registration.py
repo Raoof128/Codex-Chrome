@@ -68,7 +68,8 @@ class RegistrationTests(unittest.TestCase):
                 'browser_open_main.approval_mode = "auto"',
                 'browser_open_main.approval_mode = "approve"',
             )
-            for legacy in (old, seven, eight, previous, legacy_main):
+            scrolling = registration.project_config(root, state, shared_tools=registration.SCROLL_SHARED_TOOLS)
+            for legacy in (old, seven, eight, previous, scrolling, legacy_main):
                 config.write_text(legacy)
                 with config.open() as old_handle:
                     registration.register(root, state)
@@ -115,6 +116,14 @@ class RegistrationTests(unittest.TestCase):
                 "tab_stop",
                 "tab_read",
                 "tab_scroll",
+                "tab_capabilities",
+                "tab_diagnose",
+                "tab_regions",
+                "tab_read_region",
+                "tab_scroll_region",
+                "tab_read_messages",
+                "tab_find",
+                "tab_wait",
                 "tab_click",
                 "tab_fill",
             },

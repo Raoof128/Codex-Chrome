@@ -1,6 +1,6 @@
 ---
 name: codex-chrome-companion
-description: Use for local Chrome tasks on macOS when the user wants to open a browser, navigate or scroll a public page, bring regular Chrome forward, or work in an existing signed-in tab. Continue follow-ups in the same session.
+description: Use for local Chrome tasks on macOS when the user wants to open a browser, navigate or scroll a public page, bring regular Chrome forward, read a visible conversation or work in an existing signed-in tab. Continue follow-ups in the same session.
 ---
 
 # Codex Chrome Companion
@@ -13,6 +13,10 @@ Respect any explicit choice of browser, connector, tab or computer-use method. G
 | Bring regular Chrome forward | Call `codex_browser.browser_open_main({})` only on an explicit request. Pass a URL only if the user wants that destination in regular Chrome. The user checks the Mac dialog and selects **Allow once** within 30 seconds. A dispatch receipt confirms only the launch request. |
 | Work in an existing or signed-in tab | Call `shared_chrome_tab.tab_share({})`. If waiting, show the eight-digit code in this chat. The user can press **Command+Shift+Y** on the intended HTTPS tab when this is the only waiting chat, or choose the matching code in **Codex Shared Tab**. See [signed-in workflows](references/shared-tab.md) for pairing, action review and verification. |
 | Go back, scroll or stop | Continue in the same session. Use `browser_back` or `browser_close` in disposable Chrome. Use `tab_stop` to end sharing and leave the user's tab open. |
+
+## Read a conversation
+
+After pairing, call `tab_regions` to locate the intended pane by role and position. Use `tab_read_messages` with its region reference. For plain text use `tab_read_region`. Use `tab_find`, `tab_scroll_region` and `tab_wait` in that same pane. Read [signed-in workflows](references/shared-tab.md) for selection, partial results and long text entry. If a pane tool is missing, check [recovery](references/recovery.md).
 
 ## Scroll and verify
 

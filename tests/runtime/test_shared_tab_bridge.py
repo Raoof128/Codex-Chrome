@@ -98,7 +98,7 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertFalse((await self.request(second, "read"))["ok"])
         self.assertFalse(
-            (await self.request(first, "fill", ref="r1", text="x" * 257))["ok"]
+            (await self.request(first, "fill", ref="r1", text="x" * 32001))["ok"]
         )
         self.assertFalse(
             (await self.request(first, "click", ref="//span", text="x"))["ok"]
@@ -108,6 +108,8 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
             ("scroll", {"direction": "down", "pixels": 500}),
             ("read", {"query": "Pencils [2] + 🛒"}),
             ("fill", {"ref": "r1", "text": "pencils"}),
+            ("fill", {"ref": "r1", "text": "界" * 32000}),
+            ("fill", {"ref": "r1", "text": "می\u200cروم\n" + "👋" * 500}),
             ("click", {"ref": "r2"}),
         ]:
             call = asyncio.create_task(self.request(first, op, **params))
@@ -245,6 +247,23 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
                 await session.action(
                     {"id": "c", "op": op, "ref": "r", "query": "item", **additional}
                 )
+
+    async def test_pane_and_long_fill_validation(self):
+        session = bridge.Session()
+        region = "cfd7c7a6-1361-44af-a8ce-731315a32860"
+        for extra in [
+            {"op": "wait", "region": region, "timeoutMs": True},
+            {"op": "wait", "region": region, "timeoutMs": 5001},
+            {"op": "read_region", "region": "main"},
+            {"op": "find", "region": region},
+            {"op": "scroll_region", "region": region, "direction": "down", "selector": "main"},
+            {"op": "regions", "region": region},
+            {"op": "fill", "ref": "r", "text": "x\u202ey"},
+            {"op": "fill", "ref": "r", "text": "👋" * 16001},
+        ]:
+            with self.subTest(op=extra["op"]), self.assertRaises(wire.WireError) as error:
+                await session.action({"id": "c", **extra})
+            self.assertNotIn("Share the desired", str(error.exception))
 
     async def test_scroll_accepts_bounded_distances_without_target_override(self):
         session = bridge.Session()

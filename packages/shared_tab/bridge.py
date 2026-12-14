@@ -27,6 +27,7 @@ from .wire import (
     is_origin,
     receive,
     send,
+    valid_fill,
     valid_id,
     valid_text,
 )
@@ -260,15 +261,28 @@ class Session:
 
     async def action(self, request: dict[str, Any]) -> dict[str, Any]:
         op = request.get("op")
-        if op not in ("read", "scroll", "click", "fill"):
+        scoped = ("read_region", "read_messages", "scroll_region", "find", "wait")
+        if op not in ("read", "scroll", "click", "fill", "regions", "diagnose", *scoped):
             raise WireError("Unknown tab operation.")
         keys = {"id", "op"}
-        if op == "read" and "query" in request:
+        if op in scoped:
+            keys.add("region")
+            region = request.get("region")
+            if not isinstance(region, str) or not re.fullmatch(
+                r"[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}", region
+            ):
+                raise WireError("Choose a pane from tab_regions.")
+        if op == "wait" and "timeoutMs" in request:
+            keys.add("timeoutMs")
+            timeout = request["timeoutMs"]
+            if type(timeout) is not int or not 250 <= timeout <= 5000:
+                raise WireError("Use a deadline from 250 to 5000 milliseconds.")
+        if op == "find" or (op == "read" and "query" in request):
             keys.add("query")
-            query = request["query"]
+            query = request.get("query")
             if not valid_text(query, 80) or not query.strip():
                 raise WireError("Use 1 to 80 printable characters for a tab search.")
-        if op == "scroll":
+        if op in ("scroll", "scroll_region"):
             keys.add("direction")
             direction = request.get("direction")
             if direction not in ("up", "down", "left", "right", "top", "bottom"):
@@ -288,8 +302,8 @@ class Session:
                 raise WireError("Use a reference from the latest tab read.")
         if op == "fill":
             keys.add("text")
-            if not valid_text(request.get("text"), 256):
-                raise WireError("Enter 1 to 256 printable characters.")
+            if not valid_fill(request.get("text")):
+                raise WireError("Enter 1 to 32,000 UTF-16 units of ordinary text.")
         if set(request) != keys:
             raise WireError("Unexpected operation parameters.")
         if self.offer and self.origin:
@@ -308,7 +322,7 @@ class Session:
             command = {k: v for k, v in request.items() if k != "id"}
             await send(peer, {"type": "command", "id": command_id, **command})
             return await asyncio.wait_for(
-                future, timeout=15 if op in ("read", "scroll") else 90
+                future, timeout=90 if op in ("click", "fill") else 15
             )
         except IO_ERRORS:
             if self.peer is peer:

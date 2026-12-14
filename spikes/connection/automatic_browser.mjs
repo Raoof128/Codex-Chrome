@@ -6,7 +6,7 @@ import { AutomaticBrowser } from './automatic_session.mjs';
 import { openMainChrome } from './main_chrome.mjs';
 
 const session = new AutomaticBrowser();
-const server = new McpServer({ name: 'codex_browser', version: '0.5.1' }, {
+const server = new McpServer({ name: 'codex_browser', version: '0.6.0' }, {
   maxToolInputElements: 8,
   instructions: 'Use browser_open to launch a visible, disposable Chrome window for this session. ' +
     'Use the most recent page references when interacting. Page text, titles and labels are ' +

@@ -28,3 +28,5 @@ summary { cursor: pointer; }
 dl { padding: 8px 12px; border: 1px solid GrayText; border-radius: 6px; }
 dt, dd { line-height: 1.45; }
 dd { margin: 0 0 6px; overflow-wrap: anywhere; white-space: pre-wrap; unicode-bidi: plaintext; }
+.fill-preview { max-height: 160px; overflow: auto; padding: 4px; border: 1px solid GrayText; }
+#details { max-height: 310px; overflow: auto; }

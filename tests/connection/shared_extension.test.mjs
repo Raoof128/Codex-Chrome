@@ -98,7 +98,7 @@ test("protected fields and origins fail closed; rerender and read invalidate ref
   const protectedResult=await run("read");
   assert.equal(protectedResult.ok,false);
   assert.doesNotMatch(JSON.stringify(protectedResult),/PRIVATE_PASSWORD/);
-  assert.equal(await page.evaluate(() => window.testOperation("https://different.example","session","read").ok),false);
+  assert.equal(await page.evaluate(async () => (await window.testOperation("https://different.example","session","read")).ok),false);
 });
 
 test("UTF-8 observations are bounded and plain-link eligibility excludes stateful destinations", async t => {
@@ -157,4 +157,80 @@ test("scroll targets the central panel and replaces stale controls with the reve
   const paragraph = (await run("viewport")).data.text;
   assert.doesNotMatch(paragraph,/Start here/);
   assert.match(paragraph,/Final paragraph/);
+});
+
+test("pane references stay scoped and expire on thread change, new discovery and navigation", async t => {
+  const {page,run} = await fixture(t, '<nav>Outside</nav><main role="log" data-thread-id="one">' +
+    '<article><span data-sender>Ada</span> <time>14:05</time> Good <b>morning</b></article>' +
+    '<article>OK</article><article>OK</article><textarea>DraftMarker</textarea></main>');
+  const regions = async () => (await run("read",{op:"regions"})).data.panes.find(p => p.role==="log").region;
+  const messages = region => run("viewport",{op:"read_messages",region});
+  const diagnostic = await run("read",{op:"diagnose"});
+  assert.doesNotMatch(JSON.stringify(diagnostic), /Outside|Ada|DraftMarker/);
+  const first = await regions();
+  const view = (await messages(first)).data;
+  assert.equal(view.messages.length,3);
+  assert.equal(view.messages[0].sender,"Ada");
+  assert.equal(view.messages[0].time,"14:05");
+  assert.doesNotMatch(JSON.stringify(view),/Outside|DraftMarker/);
+  assert.equal((await run("viewport",{region:first,op:"find",query:"Good morning"})).data.messages.length,1);
+  const next = await regions();
+  assert.equal((await messages(first)).ok,false);
+  await page.locator("main").evaluate(el => el.dataset.threadId = "two");
+  assert.equal((await messages(next)).ok,false);
+  const final = await regions();
+  await page.evaluate(() => history.pushState({},"","/elsewhere"));
+  assert.equal((await messages(final)).ok,false);
+});
+
+test("pane reads respect protected fields and delayed rendering, even during a wait", async t => {
+  const {page,run} = await fixture(t,'<main role="log" aria-busy="true"><p>Loading</p></main>');
+  const region = (await run("read",{op:"regions"})).data.panes[0].region;
+  const wait = () => run("viewport",{op:"wait",region,timeoutMs:400});
+  assert.equal((await wait()).data.pending,true);
+  await page.evaluate(() => setTimeout(() => {
+    const pane = document.querySelector("main");
+    pane.removeAttribute("aria-busy");
+    pane.querySelector("p").textContent = "Fresh";
+  },60));
+  assert.equal((await wait()).data.messages[0].text,"Fresh");
+  await page.evaluate(() => setTimeout(() => document.body.insertAdjacentHTML("beforeend",
+    '<input type="password">'),70));
+  assert.match((await wait()).error,/protected field/);
+});
+
+test("pane scroll targets a side column only and never follows a replaced node", async t => {
+  const {moveViewport} = await import("../../extension/shared-tab/scroll.mjs");
+  const {page,run} = await fixture(t,'<style>body{margin:0;display:flex}section{height:90vh;overflow:auto}</style>' +
+    '<section style="width:70vw"><p style="height:200vh">Inbox</p></section>' +
+    '<section style="width:30vw"><p style="height:200vh">Thread</p></section>');
+  const {panes} = (await run("read",{op:"regions"})).data;
+  const region = panes.find(p => p.box[0] > 0).region;
+  const command = {region,op:"scroll_region",direction:"down"};
+  const move = () => page.evaluate(moveViewport,{origin,sessionKey:"session",command});
+  assert.ok((await move()).data.moved);
+  const positions = await page.locator("section").evaluateAll(els => els.map(el => el.scrollTop));
+  assert.ok(positions[0] === 0 && positions[1] > 0);
+  await page.locator("section").last().evaluate(el => el.replaceWith(el.cloneNode(true)));
+  assert.equal((await move()).ok,false);
+});
+
+test("fill supports 32k units, joining marks and multiline text, respecting the site's limits", async t => {
+  const {page,run,read} = await fixture(t,'<textarea aria-label="Draft"></textarea><input aria-label="Short" maxlength="8">');
+  const ref = async label => (await read()).controls.find(x => x.label===label).ref;
+  const text = "می‌نویسم\nEnglish 👋".padEnd(32000,"界");
+  const fill = {op:"fill",ref:await ref("Draft"),text};
+  assert.equal((await run("prepare",fill)).ok,true);
+  assert.equal((await run("apply",fill)).ok,true);
+  assert.equal(await page.locator("textarea").inputValue(),text);
+  assert.doesNotMatch(JSON.stringify(await read()),/English/);
+  for (const invalid of [text+"x","bad\u202etext","bad\u0000text"]) {
+    assert.equal((await run("prepare",{...fill,ref:await ref("Draft"),text:invalid})).ok,false);
+  }
+  const short = {op:"fill",ref:await ref("Short"),text:"12345678"};
+  assert.match((await run("prepare",{...short,text:"a\nb"})).error,/single line/);
+  assert.equal((await run("prepare",short)).ok,true);
+  await page.locator("input").evaluate(el => el.maxLength=4);
+  assert.match((await run("apply",short)).error,/limits/);
+  assert.equal(await page.locator("input").inputValue(),"");
 });

@@ -65,6 +65,29 @@ The response includes a new bounded viewport view, fresh references and a `scrol
 
 The companion connects locally without a port number. Chrome starts the standby host. After a brief interruption an idle share can recover automatically for five seconds in the same chat, tab and origin. Read again after recovery. Stopping, switching during a command, changing sites or restarting Chrome ends that grant. A new share still needs one gesture. See the [audit and timing results](evidence/runtime/companion-audit-0.5.0.md).
 
+### Read a conversation in v0.6.0
+
+Share the intended tab in the same Codex chat. Try “Read the visible messages in the right conversation pane. Scroll up once in that pane and tell me what changed.” Let the user unlock the site first. A signed-in conversation stays in its original browser tab.
+
+| Tool | Use |
+| --- | --- |
+| `tab_capabilities` | List the server's supported tools and text limit. Optionally pass `clientTools` with the current chat's bare tool names to compare them. This tool works before sharing. |
+| `tab_diagnose` | Check the running extension version, loading state, counts of panes, frames, draft areas, canvases and open shadow roots, plus scan limits. No page text is returned. |
+| `tab_regions` | Identify visible panes by role, scrolling support and box in CSS pixels, ordered as left, top, width and height. |
+| `tab_read_region` | Pass the selected `region` to read visible text inside it. |
+| `tab_read_messages` | Read separate visible rows in that pane. Explicitly marked sender and time text may also be returned. |
+| `tab_find` | Pass `region` and a short literal `query`. Search across adjacent inline text within each visible row. |
+| `tab_scroll_region` | Pass `region`, `direction` and optional `pixels`. Read the same pane after moving it once. |
+| `tab_wait` | Wait for the selected pane to settle. The optional `timeoutMs` ranges from 250 to 5,000 and defaults to 1,500. |
+
+Pane references expire after two minutes of inactivity. Refresh with `tab_regions` after a new page read, diagnostics, navigation, a changed conversation or an interrupted share. These commands provide a bounded view of rendered content. Older history may require scrolling. Site layouts determine whether message boundaries can be inferred. Missing messages or metadata are inconclusive when the view is partial. Embedded documents, closed shadow roots, canvas text, editable drafts and credentials remain outside the reader.
+
+### Enter longer text
+
+`tab_fill` accepts up to 32,000 UTF-16 units in ordinary text, search and textarea fields. Many emoji count as two units. The website's smaller `maxlength` takes precedence. Use a textarea for paragraphs. Line endings are normalized before the full text is shown for one review. The popup allows 75 seconds for drafts over 256 units and 45 seconds otherwise. Review and submission are separate. The tool does not type into rich-text composers or submit a message. If a site changes the text, verify the field before retrying.
+
+See [verification and design references](evidence/runtime/companion-0.6.0.md) for the tested scope.
+
 On a long page, ask Codex to find the product name or a button label such as **Add to Cart**. The shared reader accepts a literal text filter and returns matching controls with fresh references.
 
 To disconnect the integration permanently, stop sharing, remove **Codex Shared Tab** at `chrome://extensions` and run `./companion shared-tab-setup --remove`. If Chrome says the local host is unavailable, run `./companion shared-tab-setup` from this checkout and start a fresh share in the same chat.

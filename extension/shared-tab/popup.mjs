@@ -47,7 +47,14 @@ async function refresh() {
       detail("Target", state.pending.label);
       detail("Context", state.pending.context);
       detail("Destination", state.pending.destination);
-      detail("Text to enter", state.pending.text);
+      if (state.pending.op === "fill") {
+        const text = state.pending.text;
+        detail("Text to enter (" + text.length.toLocaleString() + " UTF-16 units)", text);
+        const preview = element("details").lastElementChild;
+        preview.className = "fill-preview";
+        preview.dir = "auto";
+        preview.tabIndex = 0;
+      }
     }
   } catch {
     displayed = null;

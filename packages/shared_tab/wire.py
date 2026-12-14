@@ -99,3 +99,10 @@ def valid_text(value: object, limit: int) -> bool:
         return value.isprintable() and len(value.encode("utf-16-le")) <= 2 * limit
     except UnicodeError:
         return False
+
+
+def valid_fill(value: object) -> bool:
+    """Match the reviewed Chrome value, including line feeds and joining marks."""
+    if not isinstance(value, str):
+        return False
+    return valid_text(value.translate({10: 32, 0x200C: 32, 0x200D: 32}), 32_000)

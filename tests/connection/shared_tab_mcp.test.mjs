@@ -12,14 +12,18 @@ const serverFile = fileURLToPath(new URL('../../spikes/connection/shared_tab_mcp
 const clientInfo = { name: 'selected-tab-check', version: '1' };
 const call = (client, name, args = {}) => client.callTool({ name, arguments: args });
 
-test('stdio client can discover the seven tools without sharing any tab', async t => {
+test('stdio client can discover the fifteen tools without sharing any tab', async t => {
   const client = new Client(clientInfo);
   t.after(() => client.close());
   await client.connect(new StdioClientTransport({ command: process.execPath, args: [serverFile] }));
   assert.equal(client.getServerVersion().name, 'shared_chrome_tab');
   const catalog = (await client.listTools()).tools;
   assert.deepEqual(catalog.map(x => x.name).sort(),
-    ['tab_click', 'tab_fill', 'tab_read', 'tab_scroll', 'tab_share', 'tab_status', 'tab_stop']);
+    ['tab_click', 'tab_fill', 'tab_read', 'tab_scroll', 'tab_share', 'tab_status', 'tab_stop',
+      'tab_capabilities', 'tab_diagnose', 'tab_regions', 'tab_read_region', 'tab_scroll_region', 'tab_read_messages', 'tab_find', 'tab_wait'].sort());
+  const capabilities = (await call(client, 'tab_capabilities', {clientTools:['tab_read']})).structuredContent;
+  assert.equal(capabilities.missingFromClient.length, 14);
+  assert.ok(capabilities.missingFromClient.includes('tab_scroll'));
   assert.ok(catalog.every(tool => tool.inputSchema.additionalProperties === false));
   assert.deepEqual((await call(client, 'tab_status')).structuredContent, { state: 'idle' });
   assert.deepEqual((await call(client, 'tab_stop')).structuredContent, { state: 'idle' });
@@ -65,10 +69,13 @@ test('SDK validates inputs before dispatch and opaque references round-trip thro
   const invalid = [
     ['tab_scroll', { direction: 'top', pixels: 2 }], ['tab_scroll', { direction: 'down', pixels: 10001 }],
     ['tab_scroll', { direction: 'up', selector: 'main' }], ['tab_scroll', { direction: 'other' }],
+    ['tab_find', {region:'bad', query:'test'}], ['tab_wait', {region:crypto.randomUUID(), timeoutMs:5001}],
+    ['tab_read_region', {region:crypto.randomUUID(), selector:'div'}],
+    ['tab_scroll_region', {region:crypto.randomUUID(), direction:'top', pixels:1}],
     ['tab_share', { profile: 'main' }], ['tab_read', { tabId: 1 }], ['tab_read', { query: ' '.repeat(4) }],
     ['tab_read', { query: 'x'.repeat(81) }], ['tab_click', { ref: 'button > a' }],
-    ['tab_click', { ref: 'x', js: 'unused' }], ['tab_fill', { ref: 'x', text: 'x'.repeat(257) }],
-    ['tab_fill', { ref: 'x', text: 'ordinary\ntext' }], ['tab_fill', { ref: 'x', text: '' }],
+    ['tab_click', { ref: 'x', js: 'unused' }], ['tab_fill', { ref: 'x', text: 'x'.repeat(32001) }],
+    ['tab_fill', { ref: 'x', text: 'ordinary\u202etext' }], ['tab_fill', { ref: 'x', text: '' }],
   ];
   for (const [name, args] of invalid) assert.equal((await call(client, name, args)).isError, true);
   assert.equal(count, 0);
