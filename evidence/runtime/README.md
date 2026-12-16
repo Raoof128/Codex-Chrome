@@ -4,6 +4,8 @@ For installation and activation, see the [current setup guide](../../README.md#u
 
 ## 16 December 2026 · v0.10.0 sign-in fields
 
+[Release commit `6d09ae6`](https://github.com/Raoof128/Codex-Chrome/commit/6d09ae60538e303253a4c853bcbc260aae4e87a3) brought the direct YOLO requests, loaded-text reader and sign-in controls to `main` together. The entries for 0.8.0 through 0.9.0 below document the earlier local builds.
+
 The [sign-in and tab status report](sign-in-0.10.0.md) records the design, Chrome documentation, additional opportunities and limits. The local suite passed 345 tests (126 contracts, 12 fixtures, 92 Python runtime and 115 Node) with zero failures, errors, cancellations or skips. All 17 reader cases and 24 interface states passed. The [tool inventory](tool-coverage-0.10.0.json) covers all 65 tools across the tested modes.
 
 Chrome for Testing exercised focus and direct typing with synthetic data through the native bridge. The autofill flag was simulated in a separate test. The run used no personal password or live account. Neither password release by Chrome nor successful authentication was tested.
@@ -11,6 +13,14 @@ Chrome for Testing exercised focus and direct typing with synthetic data through
 ### Installed version and upgrade checks
 
 The installed extension and both fresh server sessions reported 0.10.0. An ordinary connection kept the profile setting and the scoped CLI connection reported YOLO. Both checks ended without attaching a tab. All 23 installed extension and host files matched the checkout. No new Chrome permission was added. See the [upgrade guide](../../README.md#upgrade-an-existing-installation) and [troubleshooting guide](../../skills/codex-chrome-companion/references/recovery.md#sign-in-and-extraction).
+
+All five installed [skill files](../../skills/codex-chrome-companion/SKILL.md) matched the release. The argument lists in the [browser guide](../../skills/codex-chrome-companion/references/public-browsing.md) and [shared-tab guide](../../skills/codex-chrome-companion/references/shared-tab.md) matched the schemas for all nine browser tools and 47 shared tools.
+
+### Source archive verified on 16 December 2026
+
+The clean ZIP extraction passed the full local suite with fresh dependencies. Its coverage report matched the published inventory byte for byte. All 448 files and their modes matched the release commit. The rebuild produced an identical archive. Verification ran locally on macOS. GitHub Actions had no configured workflows.
+
+To reproduce the release checksum, run `make package` from a clean checkout of `6d09ae6`, then run `shasum -a 256 dist/codex-chrome-companion-0.10.0.zip`. The expected SHA-256 is `84efec6630894a1ebf6a92cc658d9be163ec4f163a65b216e761cef7d9aaef84`. The ZIP includes this history, so rebuilding after a log update changes the checksum.
 
 ## 16 December 2026 · v0.9.0 loaded text
 
