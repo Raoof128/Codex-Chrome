@@ -1,3 +1,4 @@
+import { operatePage } from '../../extension/shared-tab/page.mjs';
 import { moveViewport } from '../../extension/shared-tab/scroll.mjs';
 import { scrollInput } from './scroll_input.mjs';
 import { randomUUID } from 'node:crypto';
@@ -314,8 +315,20 @@ export class AutomaticBrowser {
       return this.#navigate(target.href);
     });
   }
-  async read({ offset = 0 } = {}) {
-    return this.#action(() => this.#view(offset));
+  async read({ extract, offset = 0, limit, query, snapshot } = {}) {
+    return this.#action(async () => {
+      if (!extract) return this.#view(offset);
+      this.#require();
+      this.#refs.clear();
+      const page = this.#page, epoch = this.#epoch, url = this.#current;
+      if (!url || page.url() !== url) refuse('The page changed. Read it again.');
+      const result = await page.evaluate(operatePage, [new URL(url).origin, null, 'read',
+        {op:'text', scope:extract, offset, limit, query, snapshot}]);
+      if (this.#page !== page || this.#epoch !== epoch || page.url() !== url)
+        refuse('The page changed. Read it again.');
+      if (!result.ok) refuse(result.error);
+      return {url, ...result.data};
+    });
   }
   async scroll(args) {
     return this.#action(async () => {

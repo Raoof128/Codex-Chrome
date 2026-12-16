@@ -15,11 +15,11 @@ import { promisify } from 'node:util';
 import { chromium } from '../../spikes/connection/node_modules/playwright-core/index.mjs';
 import { mainChromeLauncher, readMainBinding } from '../../spikes/connection/main_chrome.mjs';
 
-function simulated({ confirmMain = async request => request.id, binding = null, outcome = 'unconfirmed', next = binding } = {}) {
+function simulated({ chromeYolo = false, confirmMain = async request => request.id, binding = null, outcome = 'unconfirmed', next = binding } = {}) {
   const launches = [], inspections = [], userDataDirectory = '/controlled/fixture-directory';
   const bindings = [binding, next];
   const open = mainChromeLauncher({
-    confirmMain, platform: 'darwin', directory: () => userDataDirectory,
+    chromeYolo, confirmMain, platform: 'darwin', directory: () => userDataDirectory,
     binding: async directory => { assert.equal(directory, userDataDirectory); return bindings.shift(); },
     appKit: async (mode, value) => { inspections.push([mode, value]); return outcome; },
     launch: async (...args) => { launches.push(args); },
@@ -118,16 +118,17 @@ test('browser_open_main focuses and routes to one of two real disposable Chrome 
   // production singleton handoff must reach the intended browser when the same
   // executable owns two other possible application identities.
   const otherPages = contexts[1].pages().map(page => page.url());
-  const openFirst = mainChromeLauncher({ directory: () => first, confirmMain: async request => request.id });
+  const openFirst = mainChromeLauncher({ directory: () => first,
+    confirmMain: async () => { throw Error("Unexpected dialog in YOLO"); } });
   const {server} = createBrowserServer(openFirst);
   const client = new Client({name:'fixture-main-chrome',version:'1'});
   const [local,remote] = InMemoryTransport.createLinkedPair();
   t.after(async () => { await client.close(); await server.close(); });
   await server.connect(remote);
   await client.connect(local);
-  const focus = await client.callTool({name:'browser_open_main',arguments:{}});
+  const focus = await client.callTool({name:'browser_open_main',arguments:{userIntent:'use_main_chrome'}});
   assert.deepEqual(focus.structuredContent,{browser:'main',action:'focused'});
-  const delivered = await client.callTool({name:'browser_open_main',arguments:{url:requested}});
+  const delivered = await client.callTool({name:'browser_open_main',arguments:{url:requested,userIntent:'chrome_yolo'}});
   assert.ok(!delivered.isError);
   const receipt = delivered.structuredContent;
   assert.deepEqual(receipt, { browser: 'main', action: 'url_requested' });
@@ -173,4 +174,29 @@ test('personal launch requires a fresh matching native decision for the normalis
     assert.deepEqual(denied.inspections, []);
     assert.deepEqual(denied.launches, []);
   }
+});
+
+test('host YOLO skips the dialog while preserving URL, cancellation and process checks', async () => {
+  let dialogs = 0;
+  const main = simulated({ chromeYolo:true, confirmMain:async () => { dialogs++; } });
+  await assert.rejects(main.open({ chromeYolo:true }), /optional public/);
+  await assert.rejects(main.open({ url:'file:///private' }), /public hostname/);
+  await assert.rejects(main.open({}, AbortSignal.abort()), /abort/i);
+  assert.deepEqual(await main.open({ url:'https://example.org' }), { browser:'main', action:'url_requested' });
+  assert.equal(main.launches.length, 1);
+  assert.equal(dialogs, 0);
+  const changed = simulated({ chromeYolo:true, binding:bound, outcome:'focused', next:{ identity:'other' } });
+  await assert.rejects(changed.open(), /Could not identify/);
+});
+
+test('a main Chrome instruction covers one launch and never changes the next launch', async () => {
+  let dialogs = 0;
+  const main = simulated({ confirmMain:async () => { dialogs++; return null; } });
+  await assert.rejects(main.open({userIntent:'website'}), /Invalid/);
+  await assert.rejects(main.open({userIntent:'use_main_chrome',url:'file:///private'}), /public hostname/);
+  assert.equal((await main.open({userIntent:'use_main_chrome'})).action, 'launch_requested');
+  assert.equal(dialogs, 0);
+  await assert.rejects(main.open(), /Allow once/);
+  assert.equal(dialogs, 1);
+  assert.equal(main.launches.length, 1);
 });

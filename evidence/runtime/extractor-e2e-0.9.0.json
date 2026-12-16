@@ -1,0 +1,68 @@
+{
+  "version": "0.9.0",
+  "date": "2026-12-16",
+  "hosts": {
+    "terminal": "codex-cli 0.177.4",
+    "desktop": "codex-cli 0.178.0-alpha.5"
+  },
+  "temporaryProfiles": [
+    {
+      "extractor": "manual",
+      "units": 177045,
+      "chunks": 8,
+      "scrolls": 0,
+      "utf8FirstFrame": 71997,
+      "literalMatches": 2,
+      "exact": true,
+      "staleSnapshotRejected": true,
+      "stalePaneRejected": true,
+      "protectedShadowRejected": true
+    },
+    {
+      "extractor": "automatic",
+      "units": 177045,
+      "chunks": 8,
+      "scrolls": 0,
+      "utf8FirstFrame": 71997,
+      "literalMatches": 2,
+      "exact": true,
+      "staleSnapshotRejected": true,
+      "stalePaneRejected": true,
+      "protectedShadowRejected": true
+    }
+  ],
+  "signedInCodex": {
+    "tools": [
+      "tab_share",
+      "tab_text",
+      "tab_stop"
+    ],
+    "verifiedMatch": true,
+    "stopped": true
+  },
+  "publicDocument": {
+    "site": "docs.python.org",
+    "units": 76745,
+    "chunks": 4,
+    "matches": 5,
+    "lastOffset": 73359,
+    "reasons": []
+  },
+  "syntheticBenchmark": {
+    "browser": "159.0.8154.59",
+    "units": 19389,
+    "height": 10252,
+    "viewport": 600,
+    "runs": 7,
+    "extract": {
+      "calls": 1,
+      "scrolls": 0,
+      "medianMs": 3.29
+    },
+    "viewportWalk": {
+      "calls": 20,
+      "scrolls": 19,
+      "medianMs": 82.01
+    }
+  }
+}

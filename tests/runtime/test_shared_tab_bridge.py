@@ -61,6 +61,15 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
         await wire.send(native.stdin, {"type": "pair", "code": code, "origin": origin})
         return native, await asyncio.wait_for(wire.receive(native.stdout), timeout=5)
 
+    async def test_yolo_offline_never_falls_back_to_a_code_unless_manual(self):
+        with patch.dict(os.environ, {"CODEX_CHROME_YOLO": "1"}):
+            proc = await self.proc("--session")
+        self.assertFalse((await self.request(proc, "start", chromeYolo=True))["ok"])
+        self.assertFalse((await self.request(proc, "start"))["ok"])
+        self.assertEqual((await self.request(proc, "status"))["data"]["state"], "idle")
+        paired = await self.request(proc, "start", manual=True)
+        self.assertRegex(paired["data"]["code"], r"^[0-9]{8}$")
+
     async def test_standby_survives_chat_changes_and_cannot_dispatch(self):
         native = await self.proc("--native", wire.EXTENSION_ORIGIN)
         await wire.send(native.stdin, {"type": "standby"})
@@ -111,7 +120,19 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(
             (await self.request(first, "click", ref="//span", text="x"))["ok"]
         )
+        pane = "12345678-1234-4234-9234-123456789abc"
+        for invalid in [
+            {"region": "selector"},
+            {"scope": "main", "region": pane},
+            {"query": " "},
+            {"snapshot": "x" * 64},
+            {"offset": 500001},
+            {"limit": True},
+        ]:
+            self.assertFalse((await self.request(first, "text", **invalid))["ok"])
         for op, params in [
+            ("text", {"region": pane, "query": "phrase", "limit": 24000}),
+            ("text", {"scope": "main", "snapshot": "a" * 64, "offset": 240000}),
             ("read", {}),
             ("scroll", {"direction": "down", "pixels": 500}),
             ("read", {"query": "Pencils [2] + 🛒"}),
@@ -271,6 +292,27 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
                 "selector": "main",
             },
             {"op": "regions", "region": region},
+            {"op": "fill", "ref": "r", "signIn": "chrome"},
+            {
+                "op": "fill",
+                "ref": "r",
+                "signIn": "chrome",
+                "origin": "https://example.org",
+                "text": "invalid",
+            },
+            {
+                "op": "fill",
+                "ref": "r",
+                "signIn": "password",
+                "origin": "https://example.org",
+            },
+            {
+                "op": "fill",
+                "ref": "r",
+                "signIn": "password",
+                "origin": "https://example.org",
+                "text": "mock",
+            },
             {"op": "fill", "ref": "r", "text": "x\u202ey"},
             {"op": "fill", "ref": "r", "text": "👋" * 16001},
         ]:

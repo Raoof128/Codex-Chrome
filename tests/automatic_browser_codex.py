@@ -19,7 +19,9 @@ PROMPT = (
 )
 
 
-def model_events(prompt: str, *, manual: bool = False) -> tuple[int, list[dict]]:
+def model_events(
+    prompt: str, *, manual: bool = False, fixture: tuple[Path, str] | None = None
+) -> tuple[int, list[dict]]:
     with tempfile.TemporaryDirectory(prefix="companion-codex-check-") as work:
         # Use the same browser routing instructions as a new chat in the installed project.
         (Path(work) / "AGENTS.md").write_bytes((ROOT / "AGENTS.md").read_bytes())
@@ -74,6 +76,26 @@ def model_events(prompt: str, *, manual: bool = False) -> tuple[int, list[dict]]
                     'mcp_servers.shared_chrome_tab.enabled_tools=["tab_status","tab_share","tab_stop"]',
                 )
             )
+        if fixture is not None:
+            home, profile = fixture
+            if (
+                manual
+                or home.resolve() == Path.home().resolve()
+                or home.resolve().parent != Path(tempfile.gettempdir()).resolve()
+                or not home.name.startswith("codex-selected-tab-smoke-")
+                or not re.fullmatch("[a-f0-9]{16}", profile)
+            ):
+                raise ValueError("Require a temporary Chrome fixture profile")
+            # Both the installation key (HOME) and the temporary browser ID
+            # must match. Never fall back to the operator's normal Chrome.
+            for setting in (
+                "mcp_servers.codex_browser.enabled=false",
+                f"mcp_servers.shared_chrome_tab.env.HOME={json.dumps(str(home))}",
+                f"mcp_servers.shared_chrome_tab.env.CODEX_CHROME_PROFILE={json.dumps(profile)}",
+                'mcp_servers.shared_chrome_tab.enabled_tools=["tab_share","tab_status",'
+                '"tab_text","tab_read","tab_regions","tab_find","tab_scroll","tab_stop"]',
+            ):
+                command.extend(("-c", setting))
         env = {
             k: os.environ[k]
             for k in ("HOME", "PATH", "LANG", "CODEX_HOME")

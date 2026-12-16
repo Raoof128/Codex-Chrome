@@ -1,6 +1,7 @@
 // Real toolbar/native-MCP smoke test. Its only Chrome process is a separately
 // installed Chrome for Testing with a new temporary user-data directory.
-import { extendedChecks, prepareDownloads, checkExports, advancedPage } from './shared_tab_extended.mjs';
+import { exerciseExtractor, exerciseExtractorModel } from './extractor_e2e.mjs';
+import { extendedChecks, checkYoloFiles, prepareDownloads, checkExports, advancedPage } from './shared_tab_extended.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash, createPublicKey, randomUUID } from 'node:crypto';
@@ -231,23 +232,27 @@ try {
   assert.equal(await selected.locator('h1').innerText(), signedInMarker);
   await selected.bringToFront();
 
-  const transport = () => new StdioClientTransport({command:join(root,'companion'), args:['shared-tab-mcp'],
-    env:{HOME:scratch,PATH:process.env.PATH}});
+  const transport = (env={}) => new StdioClientTransport({command:join(root,'companion'), args:['shared-tab-mcp'],
+    env:{HOME:scratch,PATH:process.env.PATH,...env}});
   await client.connect(transport());
   if (auto) {
     await exerciseAutomatic({origin, selected, sibling, cdp, transport, profile, launchBrowser});
-    await browserContext.close();
-    browserContext = await launchBrowser();
-    const fresh = browserContext.pages()[0];
-    await fresh.goto(origin + '/sibling');
-    await fresh.bringToFront();
-    await until(async () => !(await call('tab_list',{origin})).isError, 'automatic access after Chrome restart');
-    assert.equal((await success('tab_share')).mode,'automatic');
-    assert.ok((await success('tab_read')).text.includes(siblingMarker));
-    await success('tab_stop');
-    console.log(JSON.stringify({browser:version,automatic:true,existing:true,newGroup:true,history:true,restart:true,
-      shortcuts:true,siteBlock:true,gifFrames:true,backgroundGroup:true,console:true,network:true,batch:true,
-      isolation:true,staleDenied:true,protectedTabCloseDenied:true,stop:true,reviewedScreenshot:true}));
+    if (process.argv.includes('--extractor-model')) {
+      console.log('Verified Codex extraction in the temporary profile.');
+    } else {
+      await browserContext.close();
+      browserContext = await launchBrowser();
+      const fresh = browserContext.pages()[0];
+      await fresh.goto(origin + '/sibling');
+      await fresh.bringToFront();
+      await until(async () => !(await call('tab_list',{origin})).isError, 'automatic access after Chrome restart');
+      assert.equal((await success('tab_share')).mode,'automatic');
+      assert.ok((await success('tab_read')).text.includes(siblingMarker));
+      await success('tab_stop');
+      console.log(JSON.stringify({browser:version,automatic:true,existing:true,newGroup:true,history:true,restart:true,
+        shortcuts:true,siteBlock:true,gifFrames:true,backgroundGroup:true,console:true,network:true,batch:true,
+        isolation:true,staleDenied:true,protectedTabCloseDenied:true,stop:true,reviewedScreenshot:true}));
+    }
   } else {
     await manualSmoke();
   }
@@ -259,6 +264,7 @@ try {
   assert.ok(shortcut, 'A shortcut must be registered in the isolated profile');
   await pairSelected(cdp, selected);
   assert.equal((await call('tab_scroll', { direction:'down' })).isError, true);
+  await exerciseExtractor({selected,call,success,mode:'manual'});
   const first = await success('tab_read');
   assert.equal(first.origin, origin);
   assert.ok(first.text.includes(signedInMarker));
@@ -428,6 +434,11 @@ async function exerciseAutomatic({origin, selected, sibling, cdp, transport, pro
     const profiles=await success('tab_browsers');
     assert.equal(profiles.browsers.length,1);
     assert.ok(profiles.current);
+    if (process.argv.includes('--extractor-model')) {
+      await success('tab_stop');
+      await exerciseExtractorModel({root, scratch, selected, profile:profiles.current});
+      return;
+    }
     const paired = await success('tab_share');
     assert.equal(paired.state,'paired');
     assert.equal(paired.origin,origin);
@@ -447,11 +458,24 @@ async function exerciseAutomatic({origin, selected, sibling, cdp, transport, pro
     assert.equal((await call('tab_select',{tab:ref})).isError,true);
     await success('tab_select',{tab:listing.tabs.find(row => row.active).tab});
     await success('tab_read');
+    await exerciseExtractor({selected,call,success,mode:'automatic'});
     const page = await success('tab_page',{limit:100});
     assert.ok(page.structure.length);
     assert.ok(page.controls.find(item => item.label==='Store guide').box.length===4);
     assert.equal((await success('tab_locate',{query:'guide store'})).controls.length,1);
-    assert.ok((await success('tab_text',{limit:10})).nextOffset);
+    const first = await success('tab_text',{limit:10});
+    const rest = await success('tab_text',{offset:first.nextOffset,snapshot:first.snapshot});
+    assert.equal(first.text.length + rest.text.length,first.totalUnits);
+    assert.match(rest.text,/End of catalogue/);
+    const article = await success('tab_text',{scope:'main',query:'hello from sydney'});
+    assert.equal(article.matches,1);
+    assert.doesNotMatch(article.text,/Store guide/);
+    const region = (await success('tab_regions')).panes.find(p => p.role === 'log').region;
+    const thread = await success('tab_text',{region});
+    assert.match(thread.text,/Older fixture row/);
+    assert.doesNotMatch(thread.text,/Store guide|End of catalogue/);
+    assert.equal(await selected.locator('main').evaluate(el => el.scrollTop),0);
+    await success('tab_read');
     const batch=await success('tab_batch',{actions:[{op:'status'},{op:'wait',durationMs:50},{op:'read'}]});
     assert.equal(batch.results.length,3);
     const worker = browserContext.serviceWorkers().find(w => w.url().includes(originId));
@@ -562,6 +586,8 @@ async function exerciseAutomatic({origin, selected, sibling, cdp, transport, pro
     await panel.locator('#pause').click();
     await until(async () => (await panel.locator('#status').innerText())==='Connected', 'resume with unfinished rule');
     assert.equal(await panel.locator('#block').inputValue(), 'unfinished rule');
+    await panel.locator('#mode').selectOption('yolo');
+    assert.match(await panel.locator('#modeHelp').innerText(), /without review/);
     await panel.locator('#block').fill(origin);
     await panel.locator('#settings button.primary').click();
     await until(async () => (await panel.locator('#notice').innerText())==='Access settings updated.','access setting saved');
@@ -569,6 +595,81 @@ async function exerciseAutomatic({origin, selected, sibling, cdp, transport, pro
     await panel.locator('#block').fill('');
     await panel.locator('#settings button.primary').click();
     await until(async () => (await success('tab_list',{origin})).tabs.length>0,'removing site block');
+    await selected.bringToFront();
+    assert.equal((await success('tab_share')).reviewMode, 'yolo');
+    const before = basket;
+    const button = (await success('tab_read')).controls.find(c=>c.label==='Add sketchbook to basket');
+    await success('tab_click',{ref:button.ref});
+    await until(()=>basket===before+1, 'one YOLO click without popup');
+    assert.equal((await call('tab_click',{ref:button.ref})).isError,true);
+    await success('tab_stop');
+    assert.equal(basket,before+1);
+    if (full) await checkYoloFiles({worker,selected,origin,success,call,cdp,connectPopup,scratch,until});
+
+    await panel.bringToFront();
+    await panel.locator('#mode').selectOption('auto');
+    await panel.locator('#settings button.primary').click();
+    await until(()=>worker.evaluate(async ()=>(await chrome.storage.local.get('policy')).policy.mode==='auto'),
+      'return to automatic navigation');
+    await selected.bringToFront();
+    assert.equal((await success('tab_share')).reviewMode,undefined);
+    await success('tab_stop');
+    // A normal server receives a direct user request without any profile
+    // setting, launcher flag, toolbar click or environment override.
+    assert.equal((await success('tab_share',{userIntent:'use_main_chrome'})).reviewMode,'yolo');
+    const requested = (await success('tab_read')).controls.find(c=>c.label==='Find supplies');
+    await success('tab_fill',{ref:requested.ref,text:'direct request'});
+    assert.equal(await selected.locator('[name=query]').inputValue(),'direct request');
+    // Keep the real extension, native host, bridge and MCP in the loop. Use
+    // only ephemeral inputs on the local HTTPS fixture with no form dispatch.
+    await selected.evaluate(() => {
+      const form=document.createElement('form');
+      form.id='login-check';
+      form.method='post';
+      form.action='/session';
+      form.style='position:fixed;inset:0;z-index:2147483647;background:white';
+      form.innerHTML='<input autocomplete=username><input type=password autocomplete=current-password>';
+      form.onsubmit=event=>{event.preventDefault();form.dataset.submitted='true';};
+      document.body.append(form);
+    });
+    const secret = randomUUID();
+    const loginView = await success('tab_read');
+    assert.equal(loginView.signIn.step,'password');
+    const passwordField = async () => (await success('tab_read')).controls.find(c=>c.kind==='password').ref;
+    const focus = {ref:await passwordField(),signIn:'chrome',origin};
+    assert.equal((await success('tab_fill',focus)).focused,true);
+    assert.equal((await call('tab_fill',focus)).isError,true);
+    const fill = {ref:await passwordField(),signIn:'password',origin,text:secret};
+    assert.equal((await call('tab_fill',{...fill,origin:'https://wrong.example'})).isError,true);
+    assert.deepEqual(await success('tab_fill',fill),{entered:true});
+    assert.ok(await selected.locator('#login-check input[type=password]').evaluate((el,marker)=>el.value===marker,secret));
+    assert.equal(await selected.locator('#login-check').getAttribute('data-submitted'),null);
+    assert.ok(!JSON.stringify(await success('tab_text')).includes(secret));
+    assert.equal((await call('tab_debug',{action:'start'})).isError,true);
+    await success('tab_stop');
+    assert.equal((await success('tab_share')).reviewMode,undefined);
+    assert.equal((await call('tab_read')).isError,true);
+    await selected.locator('#login-check').evaluate(el=>el.remove());
+    await success('tab_stop');
+    assert.equal((await success('tab_share')).reviewMode,undefined);
+    await success('tab_stop');
+    assert.equal((await success('tab_list',{origin,userIntent:'chrome_yolo'})).reviewMode,'yolo');
+    await success('tab_stop');
+    const scoped = new Client({name:'chrome-yolo',version:'1'});
+    try {
+      await scoped.connect(transport({CODEX_CHROME_YOLO:'1'}));
+      const invoke = async (name,args={})=>{
+        const result=await scoped.callTool({name,arguments:args});
+        assert.ok(!result.isError,result.content[0]?.text);
+        return result.structuredContent;
+      };
+      assert.equal((await invoke('tab_share')).reviewMode,'yolo');
+      const field=(await invoke('tab_read')).controls.find(c=>c.label==='Find supplies');
+      await invoke('tab_fill',{ref:field.ref,text:'markers'});
+      assert.equal(await selected.locator('[name=query]').inputValue(),'markers');
+      await invoke('tab_stop');
+    } finally { await scoped.close(); }
+    await panel.bringToFront();
     if (full) await extendedChecks({call,success,origin,cdp,worker,panel,selected,until,
       connectPopup,profile,scratch,launchBrowser,shortcut:saved.shortcuts[0].id});
     await panel.close();

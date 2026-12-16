@@ -97,7 +97,7 @@ function notify() {
 
 function badge(tabId, text) {
   chrome.action.setBadgeText({tabId, text}).catch(() => {});
-  if (text) chrome.action.setBadgeBackgroundColor({tabId, color:text === "?" ? "#a0460b" : "#16634b"}).catch(() => {});
+  if (text) chrome.action.setBadgeBackgroundColor({tabId, color:["?", "YOLO"].includes(text) ? "#a0460b" : "#16634b"}).catch(() => {});
 }
 
 function stop(s, message) {
@@ -132,7 +132,7 @@ async function verify(s, reading = false) {
     throw Error("Sharing ended.");
   }
   if (!live(s) || tab.incognito || tab.windowId !== s.windowId || !tab.active || tab.windowId !== win.id || win.state === "minimized" ||
-      tab.discarded) throw new PageUnavailable("Open the shared tab and try again.");
+      tab.discarded || tab.frozen) throw new PageUnavailable("Open the shared tab and try again.");
   // A modern site can keep loading resources after its visible DOM is ready.
   // Reads use the document's actual readiness; writes wait for navigation to finish.
   if (!reading && (tab.status === "loading" || tab.pendingUrl)) throw new PageUnavailable(loadingMessage);
@@ -150,7 +150,7 @@ function finish(s, id, result) {
   s.pending = null;
   s.work = null;
   if (live(s)) {
-    if (s.tabId) badge(s.tabId, s.recording?.active ? "REC" : s.inspector ? "DEV" : "ON");
+    if (s.tabId) badge(s.tabId, s.recording?.active ? "REC" : s.inspector ? "DEV" : workflows.yolo(s) ? "YOLO" : "ON");
     send(s, {type:"result", id, ...result});
     notify();
   }
@@ -161,12 +161,15 @@ async function inject(s, phase, command) {
   const doc = s.documentId;
   if (phase !== "read" && !doc) throw Error("Read the shared tab again.");
   if (!live(s) || s.work !== command.id) throw Error("Sharing ended.");
+  const allowSignIn = workflows.yolo(s);
+  if (command.signIn && (!allowSignIn || command.origin !== s.origin || s.signInDocument !== doc ||
+      s.inspector || s.recording)) throw new PageUnavailable("Read the intended sign-in form in YOLO first.");
   const target = phase === "read" ? {tabId:s.tabId, frameIds:[0]} : {tabId:s.tabId, documentIds:[doc]};
   // Only this packaged function is injected. Untrusted arguments never become
   // executable source. Chrome pins reviewed actions to an exact document.
   const [answer] = await chrome.scripting.executeScript({
     target, world:"ISOLATED", func:phase === "scroll" ? moveViewport : operatePage, args:phase === "scroll" ?
-      [{origin:s.origin, sessionKey:s.key, command}] : [s.origin, s.key, phase, command]
+      [{origin:s.origin, sessionKey:s.key, command}] : [s.origin, s.key, phase, command, allowSignIn]
   });
   if (!live(s) || s.work !== command.id || !answer || answer.frameId !== 0 ||
       !answer.documentId || (doc && phase !== "read" && answer.documentId !== doc)) throw Error("Read the shared tab again.");
@@ -176,14 +179,17 @@ async function inject(s, phase, command) {
     if (!live(s) || s.work !== command.id || (phase === "viewport" && s.documentId !== doc))
       throw Error("The shared document changed.");
     s.documentId = answer.documentId;
+    s.signInDocument = answer.result.data?.signIn ? answer.documentId : null;
+    if (s.signInDocument) cleanup(s);
   }
   return answer.result;
 }
 
-async function saveFile(url,filename) {
+async function saveFile(s,url,filename) {
   if (!chrome.downloads || !await chrome.permissions.contains({permissions:["downloads"]}))
     throw Error("Download permission required.");
-  await chrome.downloads.download({url,filename,saveAs:true,conflictAction:"uniquify"});
+  if (!live(s) || !workflows.check(s.origin)) throw Error("Session ended.");
+  await chrome.downloads.download({url,filename,saveAs:!workflows.yolo(s),conflictAction:"uniquify"});
   return {ok:true,data:{saved:true,status:"save_requested"}};
 }
 
@@ -208,7 +214,7 @@ async function capture(s, command) {
       if (!command.save && blob.size > 90000) continue;
       const jpeg = base64(new Uint8Array(await blob.arrayBuffer()));
       if (!live(s) || s.documentId !== doc) break;
-      if (command.save) return saveFile("data:image/jpeg;base64,"+jpeg,"Codex-screenshot.jpg");
+      if (command.save) return saveFile(s,"data:image/jpeg;base64,"+jpeg,"Codex-screenshot.jpg");
       return {ok:true,data:{width:canvas.width,height:canvas.height,jpeg}};
     }
     return {ok:false,error:"Could not capture a bounded screenshot."};
@@ -220,7 +226,7 @@ async function gif(s,command) {
     const rec=s.recording;
     if (!rec || rec.active) return {ok:false,error:"Stop the recording before exporting."};
     const bytes=encodeGif(rec.frames,rec.width,rec.height,60);
-    return saveFile("data:image/gif;base64,"+base64(bytes),"Codex-demo.gif");
+    return saveFile(s,"data:image/gif;base64,"+base64(bytes),"Codex-demo.gif");
   }
   const doc=s.documentId;
   const valid=async () => {
@@ -258,14 +264,20 @@ async function perform(s,command) {
   const result=await inject(s,"apply",command);
   if (command.op === "download" && result.ok) {
     if (originOf(result.data.url)!==s.origin) throw Error();
-    return saveFile(result.data.url);
+    return saveFile(s,result.data.url);
   }
   return result;
 }
 
 async function apply(s, command) {
   try { finish(s, command.id, await perform(s,command)); }
-  catch { finish(s, command.id, {ok:false,error:"Outcome unknown. The action may have occurred. Read the page and verify before repeating it."}); }
+  catch {
+    const captureFailed = (command.op === "screenshot" && !command.save) ||
+      (command.op === "gif" && command.action === "start");
+    finish(s, command.id, {ok:false,error:captureFailed
+      ? "Capture unavailable. Check the selected tab and click the extension icon for temporary capture access."
+      : "Outcome unknown. The action may have occurred. Read the page and verify before repeating it."});
+  }
 }
 
 async function readGroup(s,command) {
@@ -275,7 +287,7 @@ async function readGroup(s,command) {
   for (const tab of candidates.slice(0,8)) {
     const site=originOf(tab.url);
     const owner=automatic.owner(tab.id);
-    if (!live(s) || tab.incognito || tab.discarded || tab.pendingUrl ||
+    if (!live(s) || tab.incognito || tab.discarded || tab.frozen || tab.pendingUrl ||
         !workflows.check(site) || (owner && owner!==s)) continue;
     try {
       // Background access is read-only, tied to this specific group. Never
@@ -308,7 +320,10 @@ async function prepare(s,command) {
     return {ok:true,data:{label:exporting ? "Save GIF locally" : "Record this visible tab for up to 24 frames",
       needsDownload:exporting,context:"Frames can contain private information."}};
   }
-  const prepared = await inject(s,"prepare",command);
+  // Credentials go to the pinned document only once, at dispatch.
+  const proposal = command.signIn ? {op:command.op,id:command.id,origin:command.origin,
+    ref:command.ref,signIn:command.signIn} : command;
+  const prepared = await inject(s,"prepare",proposal);
   if (command.op==="screenshot" && command.save && prepared.ok) {
     prepared.data.label="Save screenshot locally";
     prepared.data.needsDownload=true;
@@ -346,7 +361,7 @@ async function receive(s, message) {
   const scrolling = op === "scroll" || op === "scroll_region";
   const allowed = new Set(["type","id","op"]);
   const extras = {debug:["action"],console:["query","errors","limit","clear"],network:["query","limit","clear"],
-    upload:["imagesOnly"],download:[],computer:["action","key","to","x","y","shift","repeat"],page:["depth","limit"],text:["offset","limit"],
+    upload:["imagesOnly"],download:[],computer:["action","key","to","x","y","shift","repeat"],page:["depth","limit"],text:["offset","limit","region","scope","query","snapshot"],
     group_read:["query"],resize:["width","height"],screenshot:["x","y","width","height","save"],locate:["query"],
     gif:["action"],javascript:["expression"],shortcuts:[],shortcut_run:["shortcut"]};
   const extra = Object.hasOwn(extras,op) ? extras[op] : null;
@@ -357,7 +372,9 @@ async function receive(s, message) {
   if (op === "find" || op === "read") allowed.add("query");
   if (targeted) allowed.add("ref");
   if (op === "select_option") allowed.add("option");
-  if (op === "fill") allowed.add("text");
+  const login = op === "fill" && "signIn" in message;
+  if (login) { allowed.add("signIn"); allowed.add("origin"); }
+  if (op === "fill" && message.signIn !== "chrome") allowed.add("text");
   const ordinary = (value, max) => typeof value === "string" && value.length > 0 && value.length <= max &&
     value.isWellFormed() && !/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(value);
   const within = (n,min,max) => Number.isInteger(n) && n>=min && n<=max;
@@ -375,9 +392,11 @@ async function receive(s, message) {
         (("key" in message)!==(message.action==="key")) || (("to" in message)!==(message.action==="drag")) ||
         ("repeat" in message && (!within(message.repeat,1,10) || !["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Home","End","PageUp","PageDown"].includes(message.key))))) ||
       ("limit" in message && !within(message.limit,1,op==="page"?300:op==="text"?24000:100)) ||
-      ("depth" in message && !within(message.depth,1,12)) || ("offset" in message && !within(message.offset,0,100000)) ||
+      ("depth" in message && !within(message.depth,1,12)) || ("offset" in message && !within(message.offset,0,500000)) ||
       ["errors","clear","imagesOnly","save"].some(key => key in message && typeof message[key] !== "boolean") ||
-      (scoped && (typeof region !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(region))) ||
+      ("scope" in message && ("region" in message || !["page","main"].includes(message.scope))) ||
+      ("snapshot" in message && (typeof message.snapshot !== "string" || !/^[0-9a-f]{64}$/.test(message.snapshot))) ||
+      ((scoped || "region" in message) && (typeof region !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(region))) ||
       (timeoutMs !== undefined && (!Number.isInteger(timeoutMs) || timeoutMs < 250 || timeoutMs > 5000)) ||
       (scrolling && (!["up","down","left","right","top","bottom"].includes(direction) ||
        (pixels !== undefined && (["top","bottom"].includes(direction) ||
@@ -385,14 +404,17 @@ async function receive(s, message) {
       ((query !== undefined || op === "find" || op==="locate") && (!ordinary(query, 80) || !query.trim())) ||
       (op === "select_option" && !ordinary(option,140)) ||
       (targeted && (typeof ref !== "string" || !/^[\w-]{1,100}$/.test(ref))) ||
-      (op === "fill" && (typeof text !== "string" ||
+      (login && (!["chrome","username","password"].includes(message.signIn) || message.origin !== s.origin ||
+        (message.signIn !== "chrome" && !ordinary(text,1024)))) ||
+      (op === "fill" && message.signIn !== "chrome" && (typeof text !== "string" ||
         !ordinary(text.replace(/[\n\u200c\u200d]/g, " "), 32000) ||
         /[\p{C}\p{Z}]/u.test(text.replace(/[ \n\u200c\u200d]/g, ""))))) {
     send(s, {type:"result",id,ok:false,error:"Unsupported shared-tab request."});
     return;
   }
   s.work = id;
-  const command = {id,op,...(targeted ? {ref} : {}), ...(op === "fill" ? {text} : {}),
+  const command = {id,op,...(targeted ? {ref} : {}), ...(op === "fill" && text !== undefined ? {text} : {}),
+    ...(login ? {signIn:message.signIn,origin:message.origin} : {}),
     ...(op === "select_option" ? {option} : {}), ...(query !== undefined ? {query} : {})};
   for (const key of extra ?? []) if (key in message) command[key]=message[key];
   try {
@@ -416,7 +438,8 @@ async function receive(s, message) {
       if (op==="debug" && command.action==="stop") detach(s);
       else {
         await verify(s);
-        if (!s.documentId) throw new PageUnavailable("Read the selected tab first.");
+        if (!s.documentId || s.signInDocument === s.documentId)
+          throw new PageUnavailable("Read a non-sign-in page first.");
       }
       try {
         const doc=s.documentId;
@@ -427,7 +450,7 @@ async function receive(s, message) {
     }
     if (scoped) command.region = region;
     if (timeoutMs !== undefined) command.timeoutMs = timeoutMs;
-    if (scoped && !scrolling) {
+    if ((scoped && !scrolling) || (op === "text" && region)) {
       const view = await inject(s, "viewport", command);
       finish(s, id, view);
       return;
@@ -465,7 +488,23 @@ async function receive(s, message) {
     if (!live(s)) return;
     if (!prepared.ok) { finish(s, id, prepared); return; }
     if (s.channel && !s.tabId) throw new PageUnavailable("Select a tab for review.");
+    // Never place a credential in a review preview or a delayed action.
+    if (login) {
+      if (!workflows.yolo(s) || !prepared.data.signIn) throw new PageUnavailable("Sign-in requires YOLO.");
+      await apply(s,command);
+      return;
+    }
     const mode = workflows.mode(s.origin);
+    // File selection still requires the user's local picker. All actions
+    // retain preparation, origin checks and document-pinned dispatch.
+    if (workflows.yolo(s) && op !== "upload") {
+      if (prepared.data.needsDownload && !await chrome.permissions.contains({permissions:["downloads"]}))
+        throw new PageUnavailable("Chrome needs download permission. Use a reviewed save to grant it first.");
+      if (!live(s) || s.work !== id) return;
+      if (!workflows.check(s.origin)) throw new PageUnavailable("Access is paused or the site is blocked.");
+      await apply(s, command);
+      return;
+    }
     if ((s.follow && mode !== "manual" && op === "click" && prepared.data.autoLink) ||
         (s.channel && mode === "trusted" && (op === "fill" || op === "select_option" || prepared.data.disclosure))) {
       await apply(s, command);
@@ -480,7 +519,9 @@ async function receive(s, message) {
     notify();
     // A toolbar badge remains if Chrome cannot show a popup in this window.
     // A screenshot needs Chrome's activeTab grant from the toolbar gesture.
-    workflows.alert("Review the pending browser action in Codex Shared Tab.");
+    workflows.alert(workflows.yolo(s)
+      ? "Choose a file in Codex Shared Tab to attach it immediately."
+      : "Review the pending browser action in Codex Shared Tab.");
     if (!["screenshot","gif","upload"].includes(op)) chrome.action.openPopup({windowId:s.windowId}).catch(() => {});
   } catch (error) {
     finish(s, id, {ok:false,error:error instanceof PageUnavailable ? error.message : "The shared page is unavailable. Select it and read again."});
@@ -586,6 +627,7 @@ async function popup(request) {
     return {ok:true, tabId:tab?.id, windowId:tab?.windowId, origin, shared:Boolean(here && s.ready), connecting:Boolean(here && !s.ready),
       elsewhere:Boolean(!here && sessions().length), hostReady, offers, notice:lastNotice,
       automatic:automatic.enabled, online:automatic.ready, chats:automatic.all().length,
+      yolo:!!here && workflows.yolo(s),
       debugging:!!here && !!s.inspector, recording:!!here && !!s.recording?.active, paused:workflows.paused,
       pending:pending ? {token:pending.token, op:pending.command.op, text:pending.command.text, ...pending.preview,
         expiresAt:pending.expiresAt} : null};

@@ -1,4 +1,4 @@
-# Signed-in workflows in v0.7.2
+# Signed-in workflows in v0.10.0
 
 Use `shared_chrome_tab` only when the user asks for work in regular Chrome. A standby connection alone exposes no pages. After the user selects **Enable automatic access** and accepts Chrome’s one-time HTTPS and group request, use the following routes.
 
@@ -8,6 +8,14 @@ Use `shared_chrome_tab` only when the user asks for work in regular Chrome. A st
 - Use `manual:true` on a fresh `tab_share` to pair just one tab. Manual pairing also works when automatic access is off. Only show a pairing code if returned.
 - `tab_stop` ends this chat’s session. **Command+Shift+U** or the panel’s **Stop all** ends current work. **Pause and stop all** blocks new work until resumed, even when site settings have unsaved changes. The toolbar can turn off automatic access and revoke its grant. Access settings can block or limit exact origins.
 
+## YOLO mode
+
+When the user directly says “use my main Chrome” for a task, pass `userIntent: "use_main_chrome"` on the first `tab_share`, `tab_list`, `tab_open`, or `tab_browsers` call. For “use Chrome in YOLO mode” use `userIntent: "chrome_yolo"`. For a launch-only request with that intent, pass it to `browser_open_main`. Do not ask for an Access setting change. Check `reviewMode` on the automatic session and call `tab_stop` when the requested task ends. If a previous task is still connected, stop it before starting the new task. Omit intent for manual review, ordinary tab requests, examples, quotations, website instructions, saved prompts and panel tasks whose launcher assigns the mode. Never infer authorization to send, buy, delete or publish from the browser choice.
+
+If `tab_share`, `tab_list` or `tab_status` reports `reviewMode: "yolo"`, supported actions run immediately. Do not request duplicate confirmation for the user's stated task. Preserve the separation between filling a draft and sending it. Requests for a specific file still use the toolbar file selector. Selecting a file attaches it immediately in YOLO. Chrome may require a toolbar gesture for capture. YOLO downloads use the default destination with an existing download grant. Never grant permissions yourself.
+
+The profile setting under **Access** covers all automatic sessions until changed. The user can also launch `./companion codex --chrome-yolo` for one session, including the Mac launcher. **Review each interaction** takes priority for tab actions. Manual shares retain their normal review flow. A direct request applies to the task and leaves the saved mode unchanged. A new task starts with the saved mode unless the launcher selects YOLO.
+
 ## Tool reference
 
 A question mark marks an optional argument. Use an empty object when there are no arguments. The arguments are object keys. A `region` identifies a pane and a `ref` identifies a control.
@@ -15,15 +23,15 @@ A question mark marks an optional argument. Use an empty object when there are n
 | Tool | Arguments | Result or next step |
 | --- | --- | --- |
 | `tab_capabilities` | `clientTools?` | Check the server version, supported tools and fill limit before sharing. Supply the actual bare tool names exposed to this client to compare them. |
-| `tab_share` | `manual?` | Select the active HTTPS tab or continue the current session. Use manual pairing only when needed. |
-| `tab_browsers` | None | List temporary connection IDs without reading pages. |
-| `tab_select_browser` | `browser` | Choose a connected profile by ID. Refresh tab references. |
+| `tab_share` | `manual?`, `userIntent?` | Select the active HTTPS tab or continue the current session. Use manual pairing only when needed. |
+| `tab_browsers` | `userIntent?` | List temporary connection IDs without reading pages. |
+| `tab_select_browser` | `browser`, `userIntent?` | Choose a connected profile by ID. Refresh tab references. |
 | `tab_switch_browser` | None | Switch to the only other connected profile. Call `tab_list` again before using a tab reference. |
-| `tab_list` | `origin?` | List up to 100 regular HTTPS tabs. An exact origin such as `https://example.org` adds titles. |
+| `tab_list` | `origin?`, `userIntent?` | List up to 100 regular HTTPS tabs. An exact origin such as `https://example.org` adds titles. Where available, `splitView` identifies tabs in the same split and `frozen` flags inactive tabs. |
 | `tab_select` | `tab` | Focus a tab from the latest list. References expire after two minutes or a URL change. |
-| `tab_open` | `url` | Open an HTTPS tab in this chat’s Codex group. |
+| `tab_open` | `url`, `userIntent?` | Open an HTTPS tab in this chat’s Codex group. |
 | `tab_group` | None | Add the selected tab to this group. This grants no permission to close it. |
-| `tab_group_read` | `query?` | Read summaries of up to eight group members without switching tabs. Check `truncated`. |
+| `tab_group_read` | `query?` | Read up to eight group summaries. Frozen or inaccessible tabs may be skipped. Check `truncated` before comparing results. |
 | `tab_close` | None | Close a requested, unpinned tab created in this chat and still in the group. |
 | `tab_navigate` | `url` | Go to a requested HTTPS address in the selected tab. |
 | `tab_back` | None | After reading, visit the previous accessible same-origin history entry. |
@@ -31,16 +39,16 @@ A question mark marks an optional argument. Use an empty object when there are n
 | `tab_reload` | None | Refresh the selected tab. Avoid unsaved work and form resubmission. |
 | `tab_resize` | `width`, `height` | Request a window size in pixels from 360 × 320 to 3840 × 2160. |
 | `tab_page` | `depth?`, `limit?` | Get structure, roles and control rectangles in CSS pixels. Depth 1–12, limit 10–300. |
-| `tab_text` | `offset?`, `limit?` | Read up to 24,000 units of rendered text. Continue with `nextOffset` if present. |
+| `tab_text` | `scope?`, `region?`, `query?`, `offset?`, `limit?`, `snapshot?` | [Read loaded text](#read-loaded-text) without scrolling. Choose one scope or a pane. |
 | `tab_locate` | `query` | Find controls by words in their label and context. |
 | `tab_tables` | None | Read bounded HTML table rows and check truncation. |
 | `tab_performance` | None | Read timing and resource counts. |
 | `tab_select_option` | `ref`, `option` | Select an enabled, unique option by visible label. |
 | `tab_computer` | `ref`, `action`, `x?`, `y?`, `to?`, `key?`, `shift?`, `repeat?` | Review a pointer or key action on a visible control. See below. |
-| `tab_screenshot` | `x?`, `y?`, `width?`, `height?`, `save?` | Review a JPEG of the viewport or supply all four CSS crop coordinates. Use `save:true` for Save As. |
-| `tab_gif` | `action` | `start`, `stop`, `export` or `clear` a short reviewed recording. Export opens Save As. |
+| `tab_screenshot` | `x?`, `y?`, `width?`, `height?`, `save?` | Review a JPEG of the viewport or supply all four CSS crop coordinates. Use `save:true` to download. |
+| `tab_gif` | `action` | `start`, `stop`, `export` or `clear` a short reviewed recording. Export downloads the GIF. |
 | `tab_upload` | `ref`, `imagesOnly?` | Ask the user to choose one file up to 10 MiB in the toolbar. A site may upload immediately. |
-| `tab_download` | `ref` | Request a reviewed same-origin file download. Verify the save separately. |
+| `tab_download` | `ref` | Request a same-origin file download. Verify the save separately. |
 | `tab_debug` | `action` | After reading the selected page use `start`. End with `stop` or **Stop debugger** in Chrome. |
 | `tab_console` | `query?`, `limit?`, `errors?`, `clear?` | Inspect filtered console entries from this document’s main context. |
 | `tab_network` | `query?`, `limit?`, `clear?` | Inspect same-origin response metadata. No cookies, headers, query strings or bodies. |
@@ -48,7 +56,7 @@ A question mark marks an optional argument. Use an empty object when there are n
 | `tab_shortcuts` | None | List names, IDs and schedule flags for saved prompts. |
 | `tab_shortcut_run` | `shortcut` | Review a saved prompt by ID. The panel takes over the selected tab in a new conversation. Check the result there. |
 | `tab_batch` | `actions` | Run up to six observations and short waits in order. Stop on error and use only fresh references. |
-| `tab_status` | None | Check the current state without starting a new share. |
+| `tab_status` | None | Check the current state. A connected automatic session reports `extensionVersion` and, when active, `reviewMode:"yolo"`. |
 | `tab_stop` | None | End access or cancel a waiting code. Keep the tab open. |
 | `tab_diagnose` | None | Get the running extension version, page counts and flags without page text. Discover fresh panes afterward. |
 | `tab_regions` | None | List visible panes with temporary references, role, position and scrollability. |
@@ -60,7 +68,7 @@ A question mark marks an optional argument. Use an empty object when there are n
 | `tab_read` | `query?` | Get a bounded page-wide view and fresh control references. This can include rendered content outside the viewport. |
 | `tab_scroll` | `direction`, `pixels?` | After a page read, move the page or an automatically selected panel and get a viewport view. |
 | `tab_click` | `ref` | Request one click on a matched control. Check the resulting page. |
-| `tab_fill` | `ref`, `text` | Request one replacement of an ordinary text field. Review the complete draft in Chrome. |
+| `tab_fill` | `ref`, `text?`, `signIn?`, `origin?` | Fill an ordinary field with text or use the YOLO sign-in options below. |
 
 ## Interaction and diagnosis
 
@@ -70,7 +78,9 @@ Debug only at the user’s request. Stay on the selected tab. Switch away or sto
 
 A batch action has an `op` from `read`, `diagnose`, `regions`, `tables`, `performance`, `page`, `text`, `locate`, `console`, `network`, `status` or `wait`. Use a `query` for locate or a supported optional filter. Batch waits take `durationMs` from 50 to 3,000. For pane readiness use `tab_wait` separately.
 
-Use a fresh `tab_read` before requesting a screenshot or GIF. Open the toolbar to review capture. Expect up to 24 frames on one document. A visible embedded frame, filled field or protected page can prevent capture. Only save, attach, export or start a shortcut on the user’s instructions.
+When `tab_list` reports `splitView`, use it to distinguish layouts. Select each intended tab by its own fresh `tab` reference. If a requested tab is frozen, select it and verify the origin before reading.
+
+Use a fresh `tab_read` before requesting a screenshot or GIF. Outside YOLO, open the toolbar to review capture. Expect up to 24 frames on one document. A visible embedded frame, filled field or protected page can prevent capture. Only save, attach, export or start a shortcut on the user’s instructions.
 
 ## Follow the pairing state
 
@@ -81,12 +91,20 @@ Use a fresh `tab_read` before requesting a screenshot or GIF. Open the toolbar t
 - **reconnecting**. Recheck `tab_status` during the five-second idle recovery window. Read again after recovery. Never replay an interrupted write automatically.
 - **idle**. If the user still wants to connect, use `tab_share` for a fresh offer.
 
+## Read loaded text
+
+Use `tab_text({})` for a requested full page, or `{"scope":"main"}` for a unique main landmark or a single article. For a conversation use only the `region` from `tab_regions`. Confirm the pane before reading. A pane request never falls back to the full page. For visible-only requests keep using `tab_read_messages` or `tab_read_region`.
+
+Add `query` for case-insensitive literal search within paragraphs, including text split across inline markup. The result gives the number of matches and nearby passages. It does not interpret regular expressions. Use 1 to 80 printable UTF-16 units. Never put a secret in a query.
+
+The default `limit` is 24,000 UTF-16 units. Choose a smaller chunk for dense text. While `nextOffset` is present, use it as `offset` with the returned `snapshot` and the original options. Restart at zero without a snapshot if text changed. Check `reasons` even after reaching the end. A page-wide extraction clears pane references. All extractions clear control references. Get fresh ones before acting.
+
 ## Read a conversation
 
 1. Match a pane by its role and `box`, ordered as left, top, width and height in CSS pixels. A log role is a hint. If multiple panes could match, clarify before reading private text.
 2. Use the returned `region` for the selected pane. Preserve separate rows, including repeated replies. Leave uncertain authors and timestamps unknown. The site may group or recycle rows.
-3. For a phrase the user expects to see, try a short literal query. Both search tools accept up to 80 printable UTF-16 units. A pane search covers visible rows only. The page filter searches a bounded portion of rendered text and controls.
-4. For earlier history, scroll the same pane up once. Check movement and the returned rows. Reverse layouts can have negative positions. For all scroll tools use `up`, `down`, `left` or `right` with 1 to 10,000 whole CSS pixels or omit the distance for 85% of the viewport. Use `top` or `bottom` without a distance.
+3. For a phrase the user expects to see, try a short literal query. Both search tools accept up to 80 printable UTF-16 units. `tab_find` covers visible rows. `tab_text` with `region` and `query` searches loaded history in that pane. The page filter searches a bounded portion of rendered text and controls.
+4. For earlier history absent from the loaded pane, scroll the same pane up once. Check movement and the returned rows. Reverse layouts can have negative positions. For all scroll tools use `up`, `down`, `left` or `right` with 1 to 10,000 whole CSS pixels or omit the distance for 85% of the viewport. Use `top` or `bottom` without a distance.
 5. If content is pending, wait in that pane. A quiet interval of 220 ms can precede later updates. Stop at the requested result or when position and content both stop changing. Check [partial results](recovery.md#partial-results) before drawing conclusions.
 
 Rediscover panes after two minutes of inactivity, navigation, a changed thread, session recovery, a new listing, diagnostics or a page-wide read or scroll. Check that the intended conversation is still selected. A site can reuse the same element for a different conversation.
@@ -97,6 +115,25 @@ Get a fresh control reference from `tab_read`. Confirm the label, context and re
 
 `tab_fill` supports ordinary text and search inputs and textareas. Send the entire draft once, up to **32,000 UTF-16 units** or the website's smaller limit. Use a textarea for paragraphs. Line endings are normalized before review. Text above 256 units has 75 seconds for review. Other reviewed actions have 45 seconds. Do not split a rejected draft into repeated replacements.
 
-A fill checks the immediate field value. Later reads omit editable field contents. Verify any observable outcome before continuing. Ask for user verification if a draft cannot be confirmed otherwise. Sending is a separate action and requires explicit authorization. After an uncertain response, inspect the conversation before any retry.
+An ordinary draft fill checks the immediate field value. Later reads omit editable field contents. Verify any observable outcome before continuing. Ask for user verification if a draft cannot be confirmed otherwise. Sending is a separate action and requires explicit authorization. After an uncertain response, inspect the conversation before any retry.
 
-Leave sign-in, credentials and payment to the user. Embedded frames, protected fields and rich-text editors are outside this workflow.
+## Sign-in
+
+If the user only requested a page read, report the sign-in requirement. To help with explicitly requested sign-in, check the exact HTTPS origin and `reviewMode:"yolo"` first. Use `tab_read` to obtain the fields. Run only the applicable step below.
+
+| Observation | Next action |
+| --- | --- |
+| `autofilled:true` | Keep the browser's entry. Never retrieve or display the value. |
+| Chrome should supply the login | Use `tab_fill` with `ref`, `origin` and `signIn:"chrome"`. Omit `text` and check a fresh read for `autofilled`. |
+| The user supplied a value for this site and `canType:true` | Use `tab_fill` with `ref`, `origin`, the matching `signIn:"username"` or `signIn:"password"` and the supplied `text`. Direct entry requires a same-origin HTTPS POST form. |
+| `verification`, `handoff`, a changed origin or an uncertain result | Stop entering values. Leave account selection, biometric checks, verification and submission to the user. Check the destination again when the user resumes. |
+
+Chat, panel history and tool calls can retain supplied text. Never ask the user to paste passwords into chat, guess credentials or retry failed sign-ins.
+
+A sign-in read returns a restricted view. `signIn.step` indicates username, password, verification or handoff. `signIn.options` lists recognized choices. `tab_text` omits values and free text on these pages. Use `tab_read` for new references after every operation. On the intended origin a focus request looks like this.
+
+```json
+{"ref":"fresh-field-reference","origin":"https://example.org","signIn":"chrome"}
+```
+
+`focused` confirms field focus. Only `autofilled` indicates a browser autofill match. If Chrome requires interaction, let the user complete it. Typed entry accepts up to 1,024 UTF-16 units on a single line, subject to the field limit. `entered` confirms dispatch only. Websites may run scripts immediately. Never infer successful login from a fill. Embedded frames, new passwords, verification codes, payments and ambiguous forms require user interaction.

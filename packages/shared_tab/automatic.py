@@ -252,7 +252,12 @@ class AutomaticClient:
         command_id = secrets.token_hex(16)
         try:
             async with asyncio.timeout(90 if request["op"] in REVIEW else 15):
-                await send(peer, {**request, "type": "command", "id": command_id})
+                # Attach host policy only after the closed tool schema passes.
+                # Manual pairing uses a separate transport and never gets it.
+                frame = {**request, "type": "command", "id": command_id}
+                if os.getenv("CODEX_CHROME_YOLO") == "1":
+                    frame["chromeYolo"] = True
+                await send(peer, frame)
                 result = await receive(source)
                 return checked_result(result, command_id)
         except IO_ERRORS as error:

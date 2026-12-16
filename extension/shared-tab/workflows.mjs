@@ -120,7 +120,7 @@ export function createWorkflows({ hostName, notify, stopAll, browserId }) {
     if (recording) void record(false).catch(() => {});
   }
 
-  async function launch({ prompt, id, image, model, scheduled = false }) {
+  async function launch({ prompt, id, image, model, scheduled = false }, direct = false) {
     await ready;
     if (model !== undefined && !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/.test(model))
       throw Error("Use a Codex model ID or leave the model blank.");
@@ -175,6 +175,7 @@ export function createWorkflows({ hostName, notify, stopAll, browserId }) {
         image,
         model,
         scheduled,
+        ...(direct && !scheduled ? { direct: true } : {}),
         browser: browserId() || undefined,
       });
     } catch {
@@ -275,7 +276,7 @@ export function createWorkflows({ hostName, notify, stopAll, browserId }) {
         };
       }
       case "send":
-        return launch(message);
+        return launch(message, true);
       case "cancel":
         stopAll();
         return {};
@@ -338,7 +339,7 @@ export function createWorkflows({ hostName, notify, stopAll, browserId }) {
           )
             throw Error("Enter exact HTTPS origins without paths.");
         }
-        if (!["manual", "auto", "trusted"].includes(mode)) throw Error();
+        if (!["manual", "auto", "trusted", "yolo"].includes(mode)) throw Error();
         const saved = (await local("policy")) ?? {};
         await storage.set({ policy: { allow, block, mode, trusted, paused: saved.paused === true } });
         await loadPolicy();
@@ -364,6 +365,9 @@ export function createWorkflows({ hostName, notify, stopAll, browserId }) {
     get recording() {
       return Boolean(recording);
     },
+    // Explicit review in this profile takes precedence over a CLI default.
+    yolo: (s) => Boolean(s?.channel && !paused && policy.mode !== "manual" &&
+      (policy.mode === "yolo" || s.chromeYolo === true)),
     mode: (site) =>
       policy.mode === "trusted" && policy.trusted?.includes(site)
         ? "trusted"

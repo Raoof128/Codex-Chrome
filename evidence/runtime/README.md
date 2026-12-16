@@ -2,6 +2,42 @@
 
 For installation and activation, see the [current setup guide](../../README.md#upgrade-an-existing-installation). Each dated entry records its own tested version. Earlier tool counts, permissions and connection experiments describe those builds.
 
+## 16 December 2026 · v0.10.0 sign-in fields
+
+The [sign-in and tab status report](sign-in-0.10.0.md) records the design, Chrome documentation, additional opportunities and limits. The local suite passed 345 tests (126 contracts, 12 fixtures, 92 Python runtime and 115 Node) with zero failures, errors, cancellations or skips. All 17 reader cases and 24 interface states passed. The [tool inventory](tool-coverage-0.10.0.json) covers all 65 tools across the tested modes.
+
+Chrome for Testing exercised focus and direct typing with synthetic data through the native bridge. The autofill flag was simulated in a separate test. The run used no personal password or live account. Neither password release by Chrome nor successful authentication was tested.
+
+### Installed version and upgrade checks
+
+The installed extension and both fresh server sessions reported 0.10.0. An ordinary connection kept the profile setting and the scoped CLI connection reported YOLO. Both checks ended without attaching a tab. All 23 installed extension and host files matched the checkout. No new Chrome permission was added. See the [upgrade guide](../../README.md#upgrade-an-existing-installation) and [troubleshooting guide](../../skills/codex-chrome-companion/references/recovery.md#sign-in-and-extraction).
+
+## 16 December 2026 · v0.9.0 loaded text
+
+The [reader benchmark and design notes](text-reader-0.9.0.md) cover article, page and pane extraction. On a 300-paragraph fixture, one text request reached the last paragraph without moving the viewport. The scrolling comparison needed 19 movements. The search test matched a phrase after 144,000 UTF-16 units. Additional tests exercised changed text, clipped and protected content, repeated replies, split emoji, shadow slots and lazy loading.
+
+The full local rerun passed 339 tests (126 contracts, 12 fixtures, 92 Python runtime and 109 Node) with zero failures, errors, cancellations or skips. The 17 existing reader scenarios and 24 interface states passed. The [tool inventory](tool-coverage-0.9.0.json) covers all 65 tools across temporary profiles and fixture modes. The extension test passed a snapshot through the native bridge and read one conversation pane without moving it. Public extraction ran through the disposable browser server. The local suite used synthetic content. Separate [live page and signed-in CLI checks](text-reader-0.9.0.md#end-to-end-verification) verified search and continuation on public pages and a randomized answer in an isolated profile.
+
+## 15 December 2026 · v0.8.1 direct requests
+
+The local suite passed 331 tests (126 contracts, 12 fixtures, 92 Python runtime and 101 Node). No failures, errors, cancellations or skips. All 17 reader scenarios and 24 interface states passed. The [tool inventory](tool-coverage-0.8.1.json) covers 47 shared tools, nine browser tools and nine fixture tools. Coverage spans multiple modes.
+
+Two fresh signed-in CLI sessions checked the connection. One received “use my main Chrome” with the project guidance. The other received “use Chrome in YOLO mode” with the user-wide guidance. Each model passed the corresponding `userIntent` on `tab_browsers`, selected the sole profile, confirmed YOLO in `tab_status` and called `tab_stop`. Those were the only four tools available. Neither check attached to a tab.
+
+Chrome loaded 0.8.1 and remained enabled. A separate check reported 0.8.1 for both the server and extension. An ordinary session reported YOLO off and the scoped launcher reported it on. The installed host and extension matched all 23 expected files. All five skill files matched. The tests did not exercise private site writes.
+
+The browser fixture exercised the direct request, a fill, stop, return to ordinary review and selection by origin. The Mac launcher used temporary Chrome profiles. The panel test used a synthetic CLI that checked the flags on a direct request and their absence on the next turn.
+
+The ordinary MCP route relies on the client to classify instructions. The side panel recognises a leading command in a direct message. See [activation and limits](../../README.md#yolo-mode).
+
+## 15 December 2026 · v0.8.0 local YOLO verification
+
+All 328 tests passed with zero failures, errors, cancellations or skips. The [tool inventory](tool-coverage-0.8.0.json) covers all 47 shared tools, nine browser tools and nine fixture tools across the available modes. The strict reader audit passed 17 scenarios. The UI audit checked 24 states with axe-core 4.11.4, including the narrow YOLO settings and popup warning.
+
+Chrome for Testing 159 exercised a profile opt-in, a blocked origin, a single basket addition, stale reference rejection and return to automatic navigation. A separate MCP session with the launcher environment filled a synthetic field without a review. The file test verified immediate attachment on synthetic file selection, downloaded bytes and the absence of a Save As request in YOLO. The ordinary review path continued to require its file decision and request Save As. A status-only probe verified that a scoped Chrome YOLO session reported the running 0.8.0 extension and YOLO mode without attaching a tab. The Mac launcher focused the intended disposable Chrome instance and delivered a test URL once without calling the dialog. Manual pairing and normal reviews ran separately. No personal profile actions, live purchases or account model turns were used for these checks.
+
+The first host smoke attempt selected a shell wrapper that required Node outside the test PATH. The run resumed using the registered binary and completed. The updated host test then passed independently for both the terminal and desktop-bundled Codex 0.177.4 binaries. The desktop GUI was outside this test. The Swift panel ran 20 calls. File choice and panel model replies used synthetic inputs. See [activation and limits](../../README.md#yolo-mode).
+
 ## 14 December 2026 · v0.7.2 end-to-end verification
 
 All 320 tests passed with zero failures, errors, cancellations or skips. The [tool inventory](tool-coverage-0.7.2.json) covers 47 shared Chrome tools, nine browser tools and nine fixture tools. Switching profiles now preserves the requested connection when an old tab reference is rejected. The regular Chrome launcher passed the live Mac confirmation check without opening a URL. See the [full report](e2e-0.7.2.md) for the 17 reader scenarios, 22 UI screens, 24 replays, model checks, native controller and test limits.

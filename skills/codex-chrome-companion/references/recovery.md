@@ -2,12 +2,16 @@
 
 ## Check each layer
 
-1. **Codex chat.** Discover `codex_browser` and `shared_chrome_tab` in the current host. For v0.7.2 expect nine browser tools and 47 shared tools. A previously opened chat can retain an older catalog.
+1. **Codex chat.** Discover `codex_browser` and `shared_chrome_tab` in the current host. For v0.10.0 expect nine browser tools and 47 shared tools. A previously opened chat can retain an older catalog.
 2. **Server.** Call `tab_capabilities({})` before pairing. Check `serverVersion`, `tools` and `maxFillUtf16`. To compare, pass the shared tool names actually exposed to this chat as `clientTools`, omitting any MCP prefix. An omitted list returns `missingFromClient: null`. An empty result array after comparison means every advertised tool was present. If the call itself is missing, check the registration below.
-3. **Extension.** After pairing, use `tab_diagnose({})` for the running version, pane and frame counts, loading state and scan limits. It returns no page text. If an older extension cannot diagnose, check its version on `chrome://extensions`. Installing new files and loading them into Chrome are separate steps.
+3. **Extension.** In an automatic session, check `extensionVersion` with `tab_status`. To check without selecting a tab, use `tab_browsers`, select the intended profile with `tab_select_browser`, check status and finish with `tab_stop`. After pairing, `tab_diagnose({})` also reports the running version and page diagnostics. It returns no page text. If an older extension cannot diagnose, check its version on `chrome://extensions`. Installing new files and loading them into Chrome are separate steps.
 4. **Page.** After diagnosis request fresh `tab_regions` or `tab_read` results. Check the selected pane and page state before assuming the page is empty.
 
 If `tab_browsers` returns an empty list, check **Enable automatic access** in Chrome. A manual offer is still available. The panel distinguishes **Manual**, **Connecting**, **Connected** and **Paused**. A local companion connection by itself does not grant page access. The user can resume from **Access**. For several connections use the ID shown under Access. Refresh the list after a Chrome restart. After switching profiles, the old tab references expire. If one is rejected, call `tab_list` on the chosen profile. If a new action returns a site restriction, respect the policy. A popup review requires the intended tab to be selected. Click the toolbar icon for capture and attachment review.
+
+## Unexpected reviews
+
+Check `tab_status` for `reviewMode: "yolo"`. If `userIntent` is absent from the first connection tool, open a fresh Codex chat with the updated server. A task cannot switch an already bound channel into YOLO. A manual share, a profile set to **Review each interaction**, or an older extension can still require review. Check the user-selected profile and running version. A direct Codex CLI invocation does not pass the Companion wrapper’s settings. If access is offline, the Chrome YOLO launcher avoids creating a pairing offer. Never change a user’s permissions or review mode to resolve a failure.
 
 ## Registration and updates
 
@@ -22,12 +26,23 @@ Check the command path, arguments and enabled tools. In the installed checkout, 
 
 Reloading **Codex Shared Tab** ends an active share. Leave an active share running unless the user approves interruption. Once the share ends, reload the extension, open a fresh Codex chat and pair again. A conflicting shortcut can be reassigned at `chrome://extensions/shortcuts`.
 
+## Sign-in and extraction
+
+- If `tab_fill` rejects `signIn` or `origin`, compare the server, running extension and current chat schema. Version 0.10.0 supports both arguments. Open a fresh chat after an upgrade. A regular field fill cannot substitute for a sign-in operation.
+- If Chrome only focuses a field, check `autofilled` on a fresh `tab_read`. An unmatched field does not reveal whether a saved login exists. Chrome may require the user to select an account. [Sign-in steps](shared-tab.md#sign-in)
+- If a snapshot changes, discard the partial read and restart with the same scope and query at offset zero without a snapshot. Never combine chunks from different snapshots. For a stale pane, rediscover and verify the intended conversation first.
+
 ## Partial results
 
 | Signal | How to respond |
 | --- | --- |
+| `sign_in` | The sign-in view omits page prose. For an authorized sign-in use `tab_read` for fresh control references. |
+| `truncated` on a group read | Check the group membership and `frozen` flags. Use a separate read for an intended missing tab. |
 | `pending` or `loading` | Call `tab_wait` for the selected pane. If still busy, report the incomplete result. Do not scroll again just to refresh it. |
-| `region_limit` or `node_limit` | Discovery can list up to 24 panes and traversal visits up to 18,000 nodes. Choose an identified pane to narrow the read. |
+| `region_limit`, `node_limit` or `scan_limit` | Discovery allows 24 panes and 18,000 nodes. Text extraction allows 40,000 nodes and 500,000 raw text units. Narrow to the intended pane or article. |
+| `dynamic_list` | A feed, log or numbered list may recycle rows. Verify missing history by scrolling the intended pane. |
+| `clipped` or `non_text_content` | The extractor omitted clipped text or encountered an embedded or graphical surface. Report the limitation. |
+| `nextOffset` and `snapshot` | Request the next chunk with the same options. If the snapshot changed, discard the earlier partial result and begin again. |
 | `text_limit`, `fragment_limit`, `partial_row` or `byte_limit` | The view may have omitted text. Try a distinctive literal word in the relevant pane. Inspect adjacent visible rows as needed. |
 | `control_limit` | Use a short literal filter with `tab_read` and match the fresh controls. |
 | `filtered`, `embedded_document` or `canvas` | The reader excluded content or encountered an unsupported surface. Preserve field protections. Describe the coverage limit. |

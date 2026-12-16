@@ -97,12 +97,16 @@ const macOS = {
 };
 
 // The system adapter is injected in tests so cold/open/window request coverage
-// never opens Chrome with the user's real profile. The MCP exposes only url.
+// never opens Chrome with the user's real profile.
 export function mainChromeLauncher(overrides = {}) {
   const system = { ...macOS, ...overrides };
   return async function openMainChrome(args = {}, signal) {
     if (system.platform !== 'darwin') throw new Error('Opening the main Chrome requires macOS.');
-    if (!args || typeof args !== 'object' || Array.isArray(args) || Object.keys(args).some(key => key !== 'url')) throw new Error('Supply only an optional public HTTPS URL.');
+    if (!args || typeof args !== 'object' || Array.isArray(args) || Object.keys(args).some(key => !['url','userIntent'].includes(key)))
+      throw new Error('Supply only an optional public HTTPS URL and user intent.');
+    const direct = Object.hasOwn(args, 'userIntent');
+    if (direct && !['use_main_chrome', 'chrome_yolo'].includes(args.userIntent))
+      throw new Error('Invalid main Chrome request.');
     let url;
     if (Object.hasOwn(args, 'url')) {
       try {
@@ -111,14 +115,17 @@ export function mainChromeLauncher(overrides = {}) {
         if (url.length > 2048) throw new Error();
       } catch { throw new Error('Choose an HTTPS URL with a public hostname and no credentials.'); }
     }
-    // The caller cannot provide a decision in MCP arguments. A fresh native
-    // decision must match this request before even focusing a running window.
-    const request = Object.freeze({ id: randomUUID(), destination: url ?? null });
-    let decision;
-    try { decision = await system.confirmMain(request, signal); }
-    catch { decision = null; }
-    if (decision !== request.id || signal?.aborted)
-      throw new Error('Regular Chrome was not opened. A matching Allow once decision is required.');
+    // A direct request applies only to this call. Keep the default dialog
+    // for ordinary launches and never pass intent to the Chrome process.
+    if (system.chromeYolo !== true && !direct) {
+      const request = Object.freeze({ id: randomUUID(), destination: url ?? null });
+      let decision;
+      try { decision = await system.confirmMain(request, signal); }
+      catch { decision = null; }
+      if (decision !== request.id || signal?.aborted)
+        throw new Error('Regular Chrome was not opened. A matching Allow once decision is required.');
+    }
+    signal?.throwIfAborted();
     try {
       const directory = system.directory();
       const initial = await system.binding(directory);
@@ -139,4 +146,4 @@ export function mainChromeLauncher(overrides = {}) {
   };
 }
 
-export const openMainChrome = mainChromeLauncher();
+export const openMainChrome = mainChromeLauncher({ chromeYolo: process.env.CODEX_CHROME_YOLO === '1' });

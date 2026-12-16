@@ -317,7 +317,7 @@ class Session:
             keys.add("option")
             if not valid_text(request.get("option"), 140):
                 raise WireError("Choose an exact option label.")
-        if op in scoped:
+        if op in scoped or (op == "text" and "region" in request):
             keys.add("region")
             region = request.get("region")
             if not isinstance(region, str) or not re.fullmatch(
@@ -353,7 +353,19 @@ class Session:
             keys.add("ref")
             if not valid_id(request.get("ref")):
                 raise WireError("Use a reference from the latest tab read.")
-        if op == "fill":
+        if op == "fill" and "signIn" in request:
+            keys.update(("signIn", "origin"))
+            if request["signIn"] not in (
+                "chrome",
+                "username",
+                "password",
+            ) or not is_origin(request.get("origin")):
+                raise WireError("Use a sign-in field and its exact HTTPS origin.")
+            if request["signIn"] != "chrome":
+                keys.add("text")
+                if not valid_text(request.get("text"), 1024):
+                    raise WireError("Use a single line for sign-in.")
+        elif op == "fill":
             keys.add("text")
             if not valid_fill(request.get("text")):
                 raise WireError("Enter 1 to 32,000 UTF-16 units of ordinary text.")
@@ -378,7 +390,9 @@ class Session:
                     return {"ok": True, "data": self.start()}
                 raise WireError(automatic.OFFLINE)
             if not await self.auto.connect(rendezvous_dir(), choice=preferred):
-                if op == "start":
+                # A prompt-free invocation should not silently create a
+                # waiting pairing code. Explicit manual pairing runs above.
+                if op == "start" and os.getenv("CODEX_CHROME_YOLO") != "1":
                     return {"ok": True, "data": self.start()}
                 raise WireError(automatic.OFFLINE)
             if self.origin or self.peer:
@@ -394,6 +408,8 @@ class Session:
             return await self.auto.execute(request)
         if op == "status":
             return {"ok": True, "data": self.status()}
+        if "signIn" in request:
+            raise WireError("Sign-in requires automatic YOLO access.")
         if op in manage:
             raise WireError(
                 "Use automatic access for tab management. Stop any manual share first."

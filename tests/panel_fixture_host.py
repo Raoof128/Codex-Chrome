@@ -55,6 +55,11 @@ def fake_turn(args: list[str]) -> None:
         return
     if "synthetic failure" in prompt:
         sys.exit(1)
+    yolo = [arg for arg in args if "CODEX_CHROME_YOLO" in arg]
+    if prompt.startswith("Codex, use my main Chrome"):
+        assert len(yolo) == 2
+    else:
+        assert not yolo
     if "--image" in args:
         image = Path(args[args.index("--image") + 1]).read_bytes()
         assert image.startswith(b"\xff\xd8") and image.endswith(b"\xff\xd9")

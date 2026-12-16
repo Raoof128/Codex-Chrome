@@ -1,6 +1,9 @@
 // Serialized by chrome.scripting.executeScript into the extension's isolated
 // world. Page scripts cannot reach the reference map or pass code to this API.
-export async function operatePage(origin, sessionKey, phase, command = {}) {
+export async function operatePage(origin, sessionKey, phase, command = {}, allowSignIn = false) {
+  // Playwright passes one argument for the disposable public reader.
+  // The extension supplies the same fixed parameters as individual arguments.
+  if (Array.isArray(origin)) [origin, sessionKey, phase, command] = origin;
   const fail = error => ({ok: false, error});
   if (window !== window.top || (document.visibilityState !== "visible" && command.op !== "group") ||
       location.protocol !== "https:" || location.origin !== origin) {
@@ -11,7 +14,10 @@ export async function operatePage(origin, sessionKey, phase, command = {}) {
   if ((viewport || phase === "read") && (!document.body || document.readyState === "loading")) {
     return fail("The shared tab is still loading. Read again in a moment.");
   }
-  if (!document.body || /\/(?:ap\/(?:signin|mfa)|checkout|payment|payments|buy\/spc|gp\/buy|login|signin|password|credentials|wallet|oauth|authorize)(?:\/|$)/i.test(location.pathname)) {
+  const loginAllowed = allowSignIn === true && !!sessionKey;
+  const restricted = /\/(?:mfa|checkout|payment|payments|buy\/spc|gp\/buy|credentials|wallet|oauth|authorize)(?:\/|$)/i;
+  const passwordRoute = /\/password(?:\/|$)/i.test(location.pathname);
+  if (!document.body || restricted.test(location.pathname) || (passwordRoute && !loginAllowed)) {
     return fail("This page is unavailable for sharing.");
   }
 
@@ -69,7 +75,7 @@ export async function operatePage(origin, sessionKey, phase, command = {}) {
     return Array.from(range.getClientRects()).some(rect => rect.width > 0 && rect.height > 0);
   }
   const stateKey = "__codexSharedTab";
-  const current = globalThis[stateKey];
+  const current = sessionKey === null ? undefined : globalThis[stateKey];
   const urlOf = address => {
     try { return new URL(address, location.href); } catch { return null; }
   };
@@ -208,6 +214,143 @@ export async function operatePage(origin, sessionKey, phase, command = {}) {
     return true;
   }
   const fieldError = () => fail("This page contains a protected field.");
+  // Only the worker chooses sign-in mode. Return a fixed vocabulary even if
+  // labels, error messages or headings contain account data or echoed input.
+  const signInRoute = passwordRoute || /\/(?:log[-_]?in|sign[-_]?in|signon)(?:[./]|$)/i.test(location.pathname);
+  const visibleInput = selector => Array.prototype.some.call(document.querySelectorAll(selector), visible);
+  const hasPassword = loginAllowed && visibleInput('input[type="password" i]');
+  const hasUsername = loginAllowed && visibleInput('input[autocomplete~="username" i]');
+  const verification = loginAllowed && visibleInput('input[autocomplete~="one-time-code" i]');
+  if (signInRoute && !loginAllowed) return fail("This page is unavailable for sharing.");
+  if (signInRoute || hasPassword || hasUsername || verification || command.signIn !== undefined) {
+    if (!loginAllowed || !["read","prepare","apply"].includes(phase)) return fieldError();
+    const changed = () => fail("Check the sign-in page and read the selected tab again.");
+    const attr = (element, key) => Element.prototype.getAttribute.call(element,key) ?? "";
+    const blocked = /(?:new[-_ ]?pass|reset|confirm|register|sign[-_ ]?up|one[-_ ]?time|otp|passcode|verification|captcha|card|cc-|cvv|cvc|payment|security[-_ ]?code|\bpin\b)/i;
+    function loginFields() {
+      const fields = document.querySelectorAll("input,textarea");
+      if (fields.length > 2000 || blocked.test(location.pathname)) return [];
+      let password, username;
+      for (const el of fields) {
+        if (!visible(el)) continue;
+        const semantics = [el.name,el.id,el.autocomplete,attr(el,"aria-label"),el.placeholder].join(" ");
+        if (blocked.test(semantics)) return [];
+        if (el.type === "password") {
+          if (password || (el.autocomplete && !/^(on|off|current-password)( webauthn)?$/i.test(el.autocomplete))) return [];
+          password = el;
+        } else if (protectedField(el)) return [];
+        else if (["email","text","tel"].includes(el.type) &&
+            (el.type === "email" || /username|e-?mail|^user\b|\blogin\b/i.test(semantics))) {
+          if (username) return [];
+          username = el;
+        }
+      }
+      const form = (password ?? username)?.form;
+      if (username && username.form !== form) return [];
+      // A password route may be a password change. Require an explicit current
+      // password marker there, even when the form contains just one field.
+      if (passwordRoute && !password?.matches('[autocomplete~="current-password" i]')) return [];
+      if (!form) {
+        // A site can use JS-only inputs. Chrome may still offer suggestions.
+        return [username,password].filter(el => el && el.matches(
+          'input[autocomplete~="username" i],input[autocomplete~="current-password" i]') &&
+          !el.matches(":disabled,[readonly],[aria-disabled=true]")).map(element => ({
+            element,form:null,kind:element === password ? "password" : "username",post:false,
+            signature:JSON.stringify([element.type,element.name,element.id,element.autocomplete]),
+          }));
+      }
+      // Use native attributes to avoid form properties shadowed by named inputs.
+      let url;
+      try {
+        const action = attr(form,"action");
+        url = action ? new URL(action,document.baseURI) : new URL(location.href);
+      } catch { return []; }
+      if (url.origin !== origin || url.protocol !== "https:" || url.username || url.password ||
+          blocked.test(url.pathname) || restricted.test(url.pathname) ||
+          !/^(?:_self)?$/i.test(attr(form,"target")) || document.querySelector("base[target]") ||
+          document.querySelector("[formaction],[formtarget],[formmethod]")) return [];
+      const post = /^post$/i.test(attr(form,"method"));
+      const result = [];
+      for (const element of [username,password]) {
+        if (!element || element.matches(":disabled,[readonly],[aria-disabled=true]")) continue;
+        const kind = element === password ? "password" : "username";
+        const signature = JSON.stringify([url.href,post,element.type,element.name,element.id,element.autocomplete]);
+        result.push({element,form,kind,signature,post});
+      }
+      return result;
+    }
+
+    if (phase === "read") {
+      if (!["read","page","diagnose","text"].includes(command.op) || command.region) return fieldError();
+      const references = new Map(), controls = [];
+      const fields = loginFields();
+      const step = verification ? "verification" : fields.length ? (hasPassword ? "password" : "username") : "handoff";
+      // Report only known navigation choices, never account names or arbitrary
+      // page instructions. Sites may present alternatives before any input.
+      const options = new Set();
+      if (command.op !== "diagnose") {
+        const links = document.querySelectorAll('a,button,[role="button"],input[type=submit]');
+        for (let i=0; i<Math.min(links.length,100); i++) {
+          if (!visible(links[i])) continue;
+          const label = caption(links[i]);
+          if (/^sign[ -]?in$|^log[ -]?in$/i.test(label)) options.add("sign_in");
+          if (/^(continue|next)$/i.test(label)) options.add("continue");
+          if (/\bpasskey\b/i.test(label)) options.add("passkey");
+          if (/forgot (your )?password|reset password/i.test(label)) options.add("recovery");
+          if (/^(?:sign in|continue|log in) with (?:google|apple|microsoft)$/i.test(label))
+            options.add(label.split(" ").at(-1).toLowerCase());
+        }
+      }
+      if (["read","page"].includes(command.op)) {
+        for (const field of fields) {
+          const ref = crypto.randomUUID();
+          references.set(ref,field);
+          controls.push({ref,kind:field.kind,label:field.kind === "password" ? "Current password" : "Username",
+            autofilled:field.element.matches(":autofill"),canType:field.post && !field.element.matches(":autofill")});
+        }
+      }
+      clearTimeout(current?.expiry);
+      current?.references.clear();
+      current?.regions?.clear();
+      const expiry = setTimeout(() => references.clear(),120000);
+      globalThis[stateKey] = {signIn:true,sessionKey,href:location.href,references,regions:new Map(),expiry,expiresAt:Date.now()+120000};
+      return {ok:true,data:{origin,signIn:{step,options:[...options]},controls,truncated:true,reasons:["sign_in"],
+        ...(command.op === "diagnose" ? {} : {text:"Sign in"})}};
+    }
+
+    if (command.op !== "fill" || command.origin !== origin || !current?.signIn ||
+        current.sessionKey !== sessionKey || current.href !== location.href || Date.now() >= current.expiresAt)
+      return changed();
+    const entry = current.references.get(command.ref);
+    if (!entry) return changed();
+    const {element,form,signature,kind,post} = entry;
+    const chrome = command.signIn === "chrome";
+    function valid() {
+      if (current.href !== location.href || document.visibilityState !== "visible" ||
+          !loginFields().some(item => item.element === element && item.form === form && item.signature === signature)) return false;
+      const rect = element.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0 &&
+        document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2) === element &&
+        (chrome ? command.text === undefined :
+          command.signIn === kind && post && !element.matches(":autofill") &&
+          ((phase === "prepare" && command.text === undefined) || (
+          typeof command.text === "string" && command.text.length > 0 && command.text.length <= 1024 &&
+          command.text.isWellFormed() && !/[\u0000-\u001f\u007f]/.test(command.text) &&
+          (element.maxLength < 0 || command.text.length <= element.maxLength))));
+    }
+    if (!valid()) return changed();
+    if (phase === "prepare") return {ok:true,data:{signIn:true,kind}};
+    current.references.clear();
+    element.focus({preventScroll:true});
+    // Focus handlers can synchronously replace a field or change its form.
+    if (!valid() || document.activeElement !== element) return changed();
+    if (chrome) return {ok:true,data:{focused:true,autofilled:element.matches(":autofill")}};
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set;
+    setter.call(element,command.text);
+    element.dispatchEvent(new Event("input",{bubbles:true,composed:true}));
+    if (element.isConnected) element.dispatchEvent(new Event("change",{bubbles:true}));
+    return {ok:true,data:{entered:true}};
+  }
   // Recheck even for a prepared action. A sign-in overlay can appear during review.
   if (!guard(document)) return fieldError();
 
@@ -241,27 +384,197 @@ export async function operatePage(origin, sessionKey, phase, command = {}) {
     return {ok:true,data:{viewport:[innerWidth,innerHeight],label:"Visible area of this tab",context:"The image can include private information. Check the whole viewport before sharing."}};
   }
 
-  if (phase === "read" && ["group","text"].includes(command.op)) {
-    const grouped=command.op === "group";
-    if (!grouped) {
-      current?.references.clear();
-      current?.regions?.clear();
+  if ((phase === "read" || viewport) && command.op === "text") {
+    // Read only the loaded, rendered tree. Never scroll, expand a disclosure,
+    // fetch data, or retain a copy of page text between requests.
+    const href = location.href;
+    const {region, scope = "page", offset = 0, limit = 24000} = command;
+    const pane = region && current?.regions?.get(region);
+    if (region && (!viewport || !pane?.valid())) return stale();
+    current?.references.clear();
+    if (!region) current?.regions?.clear();
+    const skip = 'input,textarea,select,script,style,noscript,template,svg,object,embed,iframe,canvas,' +
+      'audio,video,[hidden],[inert],[aria-hidden="true" i],[contenteditable]:not([contenteditable="false" i]),[role="textbox"]';
+    let root = pane?.element ?? document.body;
+    if (scope === "main") {
+      if (region) return fail("Choose a pane or main content, not both.");
+      for (const selector of ["main,[role=main]", "article"]) {
+        const candidates = document.querySelectorAll(selector);
+        if (candidates.length > 100) return fail("Choose a pane with tab_regions or read the whole page.");
+        const shown = Array.from(candidates).filter(el => !el.closest(skip) && visible(el));
+        if (shown.length > 1) return fail("Multiple content areas. Choose a pane or read the whole page.");
+        if (shown.length) { root = shown[0]; break; }
+      }
+      if (root === document.body && !root.matches("[role=main]"))
+        return fail("No unique main content. Use page scope or choose a pane.");
     }
-    const offset=command.offset ?? 0, limit=grouped ? 1600 : (command.limit ?? 12000);
+    for (let el = root; el; el = el.getRootNode().host) {
+      if (el.closest(skip)) return stale();
+      if (el.getRootNode() !== document && !guard(el.getRootNode())) return fieldError();
+    }
+    const query = clean(command.query,80).normalize("NFC");
+    // Escape the entire literal. Locate matches even across inline formatting.
+    const pattern = query && new RegExp(query.replace(/[.*+?^$()|[\]\\]/g, "\\$&"), "giu");
+    const reasons = new Set();
+    const blocks = [];
+    const maxUnits = 500000, maxNodes = 40000;
+    let visited = 0, units = 0, matches = 0, fragments = [];
+    function flushBlock() {
+      if (!fragments.length) return;
+      const line = clean(fragments.join(""),maxUnits).normalize("NFC");
+      fragments = [];
+      if (!line) return;
+      if (sensitive.test(line)) { reasons.add("filtered"); return; }
+      if (!pattern) { blocks.push(line); return; }
+      // Merge nearby hits. A single unbroken paragraph can span a whole book.
+      let start = -1, end = -1;
+      const emit = () => blocks.push((start ? "… " : "") + line.slice(start,end).toWellFormed() +
+        (end < line.length ? " …" : ""));
+      for (const hit of line.matchAll(pattern)) {
+        matches++;
+        const left = Math.max(0,hit.index-180);
+        if (left > end) {
+          if (start >= 0) emit();
+          start = left;
+        }
+        end = Math.min(line.length,hit.index + hit[0].length + 180);
+      }
+      if (start >= 0) emit();
+    }
+
+    // Carry hard clipping bounds into scoped reads as well. Overflow:auto
+    // and overflow:scroll still allow access to rows outside the viewport.
+    function clipBounds(node, style, clip) {
+      if (style.clipPath !== "none" || style.clip !== "auto") return false;
+      const x = ["clip","hidden"].includes(style.overflowX);
+      const y = ["clip","hidden"].includes(style.overflowY);
+      if ((!x && !y) || style.display === "contents" || node === document.body ||
+          node === document.documentElement) return clip;
+      const rect = node.getBoundingClientRect();
+      return {
+        left:Math.max(clip?.left ?? -Infinity, x ? rect.left : -Infinity),
+        top:Math.max(clip?.top ?? -Infinity, y ? rect.top : -Infinity),
+        right:Math.min(clip?.right ?? Infinity, x ? rect.right : Infinity),
+        bottom:Math.min(clip?.bottom ?? Infinity, y ? rect.bottom : Infinity),
+      };
+    }
+    let inheritedClip = null;
+    const parentOf = el => el.assignedSlot || el.parentElement || el.getRootNode().host;
+    for (let ancestor = parentOf(root); ancestor; ancestor = parentOf(ancestor)) {
+      if (ancestor.matches(skip)) return stale();
+      inheritedClip = clipBounds(ancestor,getComputedStyle(ancestor),inheritedClip);
+      if (inheritedClip === false) return fail("This content is clipped.");
+    }
+    // Keep a cursor per ancestor instead of pushing every sibling. Visit
+    // assigned nodes in slot order, checking open roots before reading them.
+    const stack = [{children:[root], index:0, block:true, clip:inheritedClip}];
+    const range = new Range();
+    while (stack.length) {
+      const frame = stack.at(-1);
+      if (frame.index >= frame.children.length) {
+        if (frame.block) flushBlock();
+        stack.pop();
+        continue;
+      }
+      const node = frame.children[frame.index++];
+      if (++visited > maxNodes) { reasons.add("node_limit"); break; }
+      if (node.nodeType === Node.TEXT_NODE) {
+        if (!node.length) continue;
+        if (units + node.length > maxUnits) {
+          // Check the full block before returning any of it, including its
+          // sensitive-word filter. Do not expose an unchecked partial block.
+          reasons.add("scan_limit");
+          break;
+        }
+        units += node.length;
+        const el = node.parentElement || node.getRootNode().host;
+        if (!el) continue;
+        if (!el.checkVisibility({opacityProperty:true,visibilityProperty:true}) &&
+            getComputedStyle(el).display !== "contents") continue;
+        range.selectNodeContents(node);
+        const box = range.getBoundingClientRect();
+        if (!box.height || !box.width) continue;
+        const clip = frame.clip;
+        if (clip && (box.top < clip.top-1 || box.bottom > clip.bottom+1 ||
+            box.left < clip.left-1 || box.right > clip.right+1)) {
+          reasons.add("clipped");
+          continue;
+        }
+        fragments.push(node.data);
+        continue;
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE) continue;
+      if (node.matches(skip)) {
+        if (node.matches("iframe,object,embed,canvas,svg") && visible(node)) reasons.add("non_text_content");
+        continue;
+      }
+      const style = getComputedStyle(node);
+      if (style.display === "none" || style.visibility !== "visible" || style.opacity === "0" ||
+          style.contentVisibility === "hidden" || style.webkitTextSecurity !== "none") continue;
+      if (node.matches('[aria-busy="true"]')) reasons.add("loading");
+      if (node.matches('[role="feed"],[role="log"],[aria-setsize],[aria-rowcount]')) reasons.add("dynamic_list");
+      if (node.localName === "br") { flushBlock(); continue; }
+      const block = !style.display.startsWith("inline") && style.display !== "contents";
+      if (block) flushBlock();
+      const clip = clipBounds(node,style,frame.clip);
+      if (clip === false) { reasons.add("clipped"); continue; }
+      let children = node.childNodes;
+      if (node.matches("details:not([open])")) {
+        const summary = node.querySelector(":scope > summary");
+        children = summary ? [summary] : [];
+      } else if (node.shadowRoot) {
+        if (!guard(node.shadowRoot)) return fieldError();
+        children = node.shadowRoot.childNodes;
+      } else if (node instanceof HTMLSlotElement) {
+        const assigned = node.assignedNodes();
+        if (assigned.length) children = assigned;
+      }
+      if (children.length) stack.push({children,index:0,block,clip});
+    }
+    // Newlines, normalization and search excerpts can expand the raw input.
+    // Keep every continuation offset inside the accepted wire range.
+    const joined = blocks.join("\n");
+    if (joined.length > maxUnits) reasons.add("scan_limit");
+    const text = joined.length <= maxUnits ? joined :
+      joined.slice(0,maxUnits).replace(/[\uD800-\uDBFF]$/, "");
+    const splitPair = i => i > 0 && i < text.length && /[\uD800-\uDBFF]/.test(text[i-1]);
+    if (offset > text.length || splitPair(offset)) return fail("Text offset changed. Restart at offset 0.");
+    let end = Math.min(offset + limit,text.length);
+    if (splitPair(end)) end--;
+    if (end === offset && end < text.length) return fail("Increase the text limit to include a complete character.");
+    const more = end < text.length;
+    const data = {origin, scope:region ? "region" : scope, coverage:"loaded", totalUnits:text.length,
+      ...(query ? {matches} : {}), truncated:more || reasons.size > 0, reasons:[...reasons]};
+    if (more || command.snapshot) {
+      const payload = JSON.stringify([sessionKey,href,region,scope,query,text]);
+      const hash = await crypto.subtle.digest("SHA-256",new TextEncoder().encode(payload));
+      const snapshot = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2,"0")).join("");
+      if (location.href !== href || document.visibilityState !== "visible" ||
+          (command.snapshot && snapshot !== command.snapshot))
+        return fail("Page text changed. Restart at offset 0 without a snapshot.");
+      if (pane && (!pane.valid() || globalThis[stateKey] !== current || Date.now() >= current.expiresAt)) return stale();
+      if (more) Object.assign(data,{nextOffset:end,snapshot});
+    }
+    if (!region) data.title = clean(document.title,180);
+    data.text = text.slice(offset,end);
+    return {ok:true,data};
+  }
+
+  if (phase === "read" && command.op === "group") {
+    const limit = 1600;
     const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
     let text="",visited=0;
     const query=command.query?.toLowerCase();
-    for (let node; (node=walker.nextNode()) && visited++ < 18000 && text.length<=offset+limit;) {
+    for (let node; (node=walker.nextNode()) && visited++ < 18000 && text.length<=limit;) {
       const parent=node.parentElement;
       if (!parent || parent.closest(excluded+",input") || !renderedText(node)) continue;
       const raw=clean(node.data,125000);
       if (raw && !sensitive.test(raw) && (!query || raw.toLowerCase().includes(query)))
         text+=(text?" ":"")+raw;
     }
-    const end=offset+limit;
-    const data={origin,title:clean(document.title,180),text:text.slice(offset,end).toWellFormed(),
+    const end=limit;
+    const data={origin,title:clean(document.title,180),text:text.slice(0,end).toWellFormed(),
       truncated:text.length>end || visited>=18000};
-    if (!grouped && text.length>end && end<=100000) data.nextOffset=end;
     return {ok:true,data};
   }
   if (phase === "read" && ["tables","performance"].includes(command.op)) {
@@ -581,6 +894,7 @@ export async function operatePage(origin, sessionKey, phase, command = {}) {
   }
 
   if (!current || current.sessionKey !== sessionKey || current.href !== location.href || Date.now() >= current.expiresAt) return fail("Read the shared tab again.");
+  if (current.signIn) return fieldError();
   const entry = current.references.get(command.ref);
   const element = entry?.element;
   if (!element?.isConnected) return fail("Read the shared tab again.");

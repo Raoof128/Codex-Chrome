@@ -285,6 +285,7 @@ function modeHelp() {
   el("modeHelp").textContent = {
     manual: "Review clicks and text changes in the toolbar. Page reads and navigation remain available.",
     auto: "Simple same-site links can open directly. Review other clicks and text changes in the toolbar.",
+    yolo: "All automatic chats in this profile can click, submit forms, make purchases and capture visible content without review. Limit sites below. This stays on until you change it.",
     trusted:
       "Listed sites can also accept text, selections and disclosure clicks without review. Sites may save changes immediately.",
   }[mode];
@@ -332,7 +333,7 @@ async function refresh() {
           : state.running
             ? ["Working", "working"]
             : state.online
-              ? ["Connected", "ready"]
+              ? state.policy.mode === "yolo" ? ["YOLO", "pending"] : ["Connected", "ready"]
               : state.automatic
                 ? ["Connecting", "pending"]
                 : ["Manual", "idle"];
@@ -340,7 +341,7 @@ async function refresh() {
   el("status").title = state.reviewing
     ? "Review the pending action in the Codex Shared Tab toolbar popup."
     : state.online
-      ? "Automatic connection ready"
+      ? state.policy.mode === "yolo" ? "Automatic actions run without review" : "Automatic connection ready"
       : "Use the toolbar for manual sharing";
   el("reviewHint").hidden = !state.reviewing;
   renderChat();

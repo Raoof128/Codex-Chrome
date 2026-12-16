@@ -76,6 +76,15 @@ test('SDK validates inputs before dispatch and opaque references round-trip thro
   await server.connect(b);
   await client.connect(a);
   const invalid = [
+    ['tab_fill',{ref:'x'}], ['tab_fill',{ref:'x',signIn:'chrome'}],
+    ['tab_fill',{ref:'x',signIn:'chrome',origin:'https://example.org',text:'invalid'}],
+    ['tab_fill',{ref:'x',signIn:'password',origin:'https://example.org'}],
+    ['tab_fill',{ref:'x',signIn:'password',origin:'https://example.org',text:'a\nb'}],
+    ['tab_fill',{ref:'x',signIn:'password',origin:'https://example.org/path',text:'invalid'}],
+    ['tab_fill',{ref:'x',signIn:'read_password',origin:'https://example.org'}],
+    ['tab_text',{region:crypto.randomUUID(),scope:'main'}], ['tab_text',{scope:'hidden'}],
+    ['tab_text',{limit:24001}], ['tab_text',{offset:500001}], ['tab_text',{query:'  '}],
+    ['tab_text',{snapshot:'bad'}], ['tab_text',{region:'selector'}],
     ['tab_scroll', { direction: 'top', pixels: 2 }], ['tab_scroll', { direction: 'down', pixels: 10001 }],
     ['tab_scroll', { direction: 'up', selector: 'main' }], ['tab_scroll', { direction: 'other' }],
     ['tab_find', {region:'bad', query:'test'}], ['tab_wait', {region:crypto.randomUUID(), timeoutMs:5001}],
@@ -160,4 +169,34 @@ test('malformed, unrelated and oversized bridge responses retire the connection 
       assert.deepEqual(await session.request('status'), { state: 'idle' });
     });
   }
+});
+
+test('direct user intent is scoped to a new bridge and cannot upgrade a bound tab', async t => {
+  const launches = [];
+  const session = new SharedTabSession(yolo => {
+    launches.push(yolo);
+    return fakeBridge((request, child) => {
+      assert.equal(Object.hasOwn(request, 'userIntent'), false);
+      reply(child, request, {yolo});
+    });
+  });
+  const server = createSharedTabServer(session);
+  const client = new Client(clientInfo);
+  const [a,b] = InMemoryTransport.createLinkedPair();
+  t.after(async () => { await client.close(); await server.close(); });
+  await server.connect(b);
+  await client.connect(a);
+  const direct = {userIntent:'use_main_chrome'};
+  assert.ok((await call(client,'tab_share',{userIntent:'yes'})).isError);
+  assert.ok((await call(client,'tab_share',{...direct,manual:true})).isError);
+  assert.ok((await call(client,'tab_click',{...direct,ref:'item'})).isError);
+  assert.deepEqual(launches,[]);
+  await call(client,'tab_browsers');
+  assert.ok((await call(client,'tab_open',{...direct,url:'https://example.com'})).structuredContent.yolo);
+  assert.ok((await call(client,'tab_status')).structuredContent.yolo);
+  await call(client,'tab_stop');
+  assert.equal((await call(client,'tab_share')).structuredContent.yolo,false);
+  assert.ok((await call(client,'tab_share',direct)).isError);
+  assert.equal((await call(client,'tab_status')).structuredContent.yolo,false);
+  assert.deepEqual(launches,[false,true,false]);
 });

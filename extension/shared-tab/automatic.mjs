@@ -130,7 +130,9 @@ export function createAutomatic({ hostName, manual, notify, badge, receive, stop
         failed(current);
         return;
       }
-      const { channel, ...message } = frame;
+      // Latch the host setting once per automatic channel. Later commands
+      // cannot change the review policy of an existing conversation.
+      const { channel, chromeYolo, ...message } = frame;
       let s = chats.get(channel);
       if (message.type === "ended") {
         if (s) stop(s, "Codex disconnected.");
@@ -158,6 +160,7 @@ export function createAutomatic({ hostName, manual, notify, badge, receive, stop
         }
         s = {
           channel,
+          chromeYolo: chromeYolo === true,
           ready: true,
           keepPaired: true,
           follow: true,
@@ -202,6 +205,7 @@ export function createAutomatic({ hostName, manual, notify, badge, receive, stop
     return {
       state: s.tabId ? "paired" : "connected",
       mode: "automatic",
+      ...(workflows.yolo(s) ? { reviewMode: "yolo" } : {}),
       ...(s.tabId ? { origin: s.origin, created: s.created.has(s.tabId) } : {}),
     };
   }
@@ -231,6 +235,8 @@ export function createAutomatic({ hostName, manual, notify, badge, receive, stop
         active: tab.active && tab.windowId === window.id,
         selected: tab.id === s.tabId,
         created: s.created.has(tab.id),
+        ...(tab.frozen ? { frozen: true } : {}),
+        ...(Number.isInteger(tab.splitViewId) && tab.splitViewId >= 0 ? { splitView: tab.splitViewId } : {}),
         ...(origin
           ? {
               title: String(tab.title ?? "")
@@ -258,7 +264,7 @@ export function createAutomatic({ hostName, manual, notify, badge, receive, stop
     s.tabId = tab.id;
     s.windowId = tab.windowId;
     s.origin = originOf(tab.url);
-    badge(s.tabId, "ON");
+    badge(s.tabId, workflows.yolo(s) ? "YOLO" : "ON");
     return success(state(s));
   }
 
@@ -328,7 +334,7 @@ export function createAutomatic({ hostName, manual, notify, badge, receive, stop
     }
     if (!live(s) || !enabled || !(await chrome.permissions.contains(access)) || !live(s))
       return failure("Automatic access is off.");
-    if (op === "status") return success(state(s));
+    if (op === "status") return success({ ...state(s), extensionVersion: chrome.runtime.getManifest().version });
     if (op === "list") return list(s, origin);
     if (op === "start" && s.tabId) return success(state(s));
     if ([manual(), ...chats.values()].some((other) => other && other !== s && other.work))

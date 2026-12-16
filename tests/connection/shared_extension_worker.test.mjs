@@ -7,7 +7,7 @@ function event() {
   return {addListener: fn => listeners.push(fn), emit: (...args) => listeners.map(fn => fn(...args))};
 }
 
-async function controls(t,{automatic=false,shortcuts}={}) {
+async function controls(t,{automatic=false,shortcuts,policy}={}) {
   const origin = "https://shop.example";
   const tab = {id:1,windowId:5,active:true,url:origin+"/pens",status:"complete"};
   const port = {onMessage:event(), onDisconnect:event(), sent:[], ended:false,
@@ -33,8 +33,8 @@ async function controls(t,{automatic=false,shortcuts}={}) {
   };
   if (automatic) chrome.permissions = {onAdded:event(),onRemoved:event(),enabled:false,
     contains:async () => chrome.permissions.enabled};
-  if (shortcuts) chrome.storage = {
-    local:{get:async key=>key==="shortcuts"?{shortcuts}:{},set:async()=>{}},
+  if (shortcuts || policy) chrome.storage = {
+    local:{get:async key=>key==="shortcuts"?{shortcuts}:{policy},set:async()=>{}},
     managed:{get:async()=>({})}, onChanged:event()
   };
   const previous=globalThis.chrome;
@@ -273,9 +273,14 @@ test("automatic channels restrict tab metadata, URLs and close authority",async 
   chrome.tabs.query = async () => [tab,{...tab,id:2,incognito:true},{...tab,id:3,url:"file:///private"},
     {...tab,id:4,url:"http://insecure.example/"},{...tab,id:5,url:"https://user:pw@site.example"}];
   tab.title = "private title";
+  tab.splitViewId = 7;
+  tab.frozen = true;
   await command("list","list",{channel});
   const inventory = port.sent.at(-1).data;
   assert.equal(inventory.tabs.length,1);
+  assert.equal(inventory.tabs[0].splitView,7);
+  assert.equal(inventory.tabs[0].frozen,true);
+  tab.frozen = false;
   assert.ok(!JSON.stringify(inventory).includes("private title"));
   assert.ok(!JSON.stringify(inventory).includes("/pens"));
   await command("start","start",{channel});
@@ -329,4 +334,47 @@ test("a stale reference on a newly switched browser preserves the connection wit
   assert.equal(scripts.length,0);
   await command("new","start",{channel});
   assert.equal(port.sent.at(-1).data.state,"paired");
+});
+
+for (const [mode,host,active] of [["auto",true,true],["yolo",false,true],["manual",true,false],["auto","true",false]]) {
+  test(`automatic review policy ${mode}, host ${JSON.stringify(host)}`,async t=>{
+    const {chrome,port,ui,command,scripts}=await controls(t,{automatic:true,policy:{mode}});
+    chrome.permissions.enabled=true;
+    await ui({ui:"access"});
+    port.onMessage.emit({type:"ready"});
+    const channel="f".repeat(32);
+    await command("first","start",{channel,chromeYolo:host});
+    assert.equal(port.sent.at(-1).data.reviewMode,active?"yolo":undefined);
+    await command("read","read",{channel});
+    await command("click","click",{channel,ref:"item",chromeYolo:!active});
+    const status=await ui({ui:"status"});
+    assert.equal(status.yolo,active);
+    assert.equal(Boolean(status.pending),!active);
+    assert.equal(scripts.filter(s=>s.phase==="apply").length,Number(active));
+    if (!active) return;
+    assert.deepEqual(scripts.at(-1).target.documentIds,["doc1"]);
+    await command("file","upload",{channel,ref:"item"});
+    assert.equal((await ui({ui:"status"})).pending.op,"upload");
+    await ui({ui:"stop"});
+    assert.equal((await ui({ui:"status"})).chats,0);
+  });
+}
+
+test("profile YOLO never grants unattended writes to a manual share",async t=>{
+  const {pair,command,ui,scripts}=await controls(t,{policy:{mode:"yolo"}});
+  await pair();
+  await command("read","read");
+  await command("change","fill",{ref:"item",text:"sample"});
+  assert.equal((await ui({ui:"status"})).pending.op,"fill");
+  assert.ok(!scripts.some(s=>s.phase==="apply"));
+});
+
+test("sign-in never enters a review popup or reaches the page on a manual share",async t=>{
+  const {pair,command,ui,port,scripts}=await controls(t,{policy:{mode:"yolo"}});
+  await pair();
+  await command("read","read");
+  await command("fill","fill",{ref:"item",origin:"https://shop.example",signIn:"password",text:"synthetic"});
+  assert.equal(port.sent.at(-1).ok,false);
+  assert.equal(scripts.length,1);
+  assert.ok(!JSON.stringify(await ui({ui:"status"})).includes("synthetic"));
 });

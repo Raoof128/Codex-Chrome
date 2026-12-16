@@ -228,6 +228,41 @@ class RegistrationTests(unittest.TestCase):
                     ],
                 )
 
+    def test_yolo_is_scoped_to_explicit_leading_switch_and_browser_servers(self):
+        for tail, enabled in (
+            (["--chrome-yolo", "hello"], True),
+            (["--yolo", "hello"], True),
+            (["--dangerously-bypass-approvals-and-sandbox"], True),
+            (["--", "--yolo"], False),
+            (["-m", "--yolo"], False),
+            (["use my main Chrome in YOLO mode"], False),
+        ):
+            with (
+                self.subTest(tail=tail),
+                patch.object(cli, "TERMINAL_HOSTS", (Path(__file__),)),
+                patch.object(os, "execv") as execute,
+            ):
+                cli.main(["codex", "--", *tail])
+                args = execute.call_args.args[1]
+                expected = tail[1:] if tail[0] == "--chrome-yolo" else tail
+                self.assertEqual(args[-len(expected) :], expected)
+                self.assertNotIn("--chrome-yolo", args)
+                flags = [arg for arg in args if "CODEX_CHROME_YOLO" in arg]
+                self.assertEqual(
+                    flags,
+                    [
+                        f'mcp_servers.{server}.env.CODEX_CHROME_YOLO="1"'
+                        for server in ("codex_browser", "shared_chrome_tab")
+                    ]
+                    if enabled
+                    else [],
+                )
+                mode = "approve" if enabled else "auto"
+                self.assertIn(
+                    f'mcp_servers.codex_browser.tools.browser_open_main.approval_mode="{mode}"',
+                    args,
+                )
+
     def test_sparse_path_resolves_current_nvm_runtime(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)

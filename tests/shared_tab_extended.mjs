@@ -2,7 +2,7 @@
 // worker, MCP server and native messages are real. The Mac picker and CLI
 // output are simulated only in the disposable test profile.
 import assert from "node:assert/strict";
-import { mkdir, cp, readFile, readdir, access } from "node:fs/promises";
+import { mkdir, cp, readFile, readdir, access, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -76,7 +76,8 @@ export async function prepareDownloads({ cdp, worker, scratch }) {
   await worker.evaluate(() => {
     const download = chrome.downloads.download.bind(chrome.downloads);
     chrome.downloads.download = (options) => {
-      if (options.saveAs !== true || options.conflictAction !== "uniquify") throw Error("Expected Save As");
+      if (options.saveAs !== !self.expectYolo || options.conflictAction !== "uniquify")
+        throw Error("Unexpected download policy");
       return download({ ...options, saveAs: false }).then((id) => {
         self.fixtureLast = { id, suggested: options.filename };
         return id;
@@ -219,6 +220,41 @@ async function checkControls(ctx) {
   await success("tab_stop");
 }
 
+export async function checkYoloFiles(ctx) {
+  const { worker, selected, origin, success, call, cdp, connectPopup } = ctx;
+  await selected.goto(origin + "/controls");
+  assert.equal((await success("tab_share")).reviewMode, "yolo");
+  assert.equal((await success("tab_status")).extensionVersion, "0.10.0");
+  const ref = async label => (await success("tab_read")).controls.find(c => c.label === label).ref;
+  await worker.evaluate(() => { self.expectYolo = true; });
+  try {
+    await success("tab_download", { ref: await ref("Sample report") });
+    assert.equal((await fileBytes(ctx, "sample.txt")).toString(), "Companion fixture text");
+    await unlink(join(ctx.scratch, "saved", "sample.txt"));
+  } finally {
+    await worker.evaluate(() => { self.expectYolo = false; });
+  }
+  const request = call("tab_upload", { ref: await ref("Attach sketch") });
+  request.catch(() => {});
+  const picker = await connectPopup(cdp, selected.url(), true);
+  try {
+    await picker.visible("#attachment");
+    assert.ok(await picker.evaluate('document.querySelector("#allow").hidden'));
+    await picker.evaluate(`(() => {
+      const dt = new DataTransfer(), input = document.querySelector("#attachment");
+      dt.items.add(new File(["test"], "note.txt", { type:"text/plain" }));
+      input.files = dt.files;
+      input.dispatchEvent(new Event("change"));
+    })()`);
+    assert.equal((await request).structuredContent.bytes, 4);
+    assert.equal(await selected.locator("input[type=file]").evaluate(e => e.files[0].name), "note.txt");
+  } finally {
+    await picker.close();
+  }
+  await success("tab_stop");
+  await selected.goto(origin);
+}
+
 async function checkProfiles(ctx) {
   const { scratch, profile, launchBrowser, origin, success, until, selected } = ctx;
   const folder = join(scratch, "second-profile");
@@ -296,7 +332,7 @@ async function checkPanel(ctx) {
   await click("#modelButton");
   await panel.locator("#model").fill("fixture-model");
   await panel.locator("#model").press("Enter");
-  await panel.locator("#prompt").fill("Read the fixture image");
+  await panel.locator("#prompt").fill("Codex, use my main Chrome and read the fixture image");
   await panel.locator("#prompt").press("Meta+Enter");
   await checkReply("Verified image and model");
   assert.ok(await panel.locator("#file").isHidden());

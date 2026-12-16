@@ -1,5 +1,7 @@
 """Closed schemas for additional extension commands. No CDP method passthrough."""
 
+import re
+
 from .wire import WireError, valid_id, valid_text
 
 REVIEW = (
@@ -63,7 +65,14 @@ OPTIONS = {
     "group": {},
     "group_read": {"query?": 80},
     "page": {"depth?": (1, 12), "limit?": (10, 300)},
-    "text": {"offset?": (0, 100000), "limit?": (1, 24000)},
+    "text": {
+        "offset?": (0, 500000),
+        "limit?": (1, 24000),
+        "query?": 80,
+        "scope?": ("page", "main"),
+        "region?": str,
+        "snapshot?": str,
+    },
     "locate": {"query": 80},
     "screenshot": {
         "x?": (0, 10000),
@@ -101,6 +110,13 @@ def validate(request: dict) -> None:
         keys.discard(name)
     if keys:
         raise WireError("Unexpected tab operation arguments.")
+    if op == "text":
+        if "region" in request and "scope" in request:
+            raise WireError("Choose a pane or a page scope.")
+        if "snapshot" in request and not re.fullmatch(
+            "[a-f0-9]{64}", request["snapshot"]
+        ):
+            raise WireError("Use the snapshot from the previous text result.")
     if op == "screenshot" and len(set(request) & {"x", "y", "width", "height"}) not in (
         0,
         4,

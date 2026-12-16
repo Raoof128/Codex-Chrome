@@ -185,9 +185,13 @@ def project_config(
     )
 
 
-def scoped_flags(root: Path, state: Path) -> list[str]:
+def scoped_flags(root: Path, state: Path, *, chrome_yolo: bool = False) -> list[str]:
     flags = []
     for name, settings in server_settings(root, state).items():
+        if chrome_yolo and name in ("codex_browser", "shared_chrome_tab"):
+            settings["env.CODEX_CHROME_YOLO"] = "1"
+            if name == "codex_browser":
+                settings["tools.browser_open_main.approval_mode"] = "approve"
         for key, value in settings.items():
             flags.extend(
                 [
@@ -347,6 +351,8 @@ def launch_browser(root: Path, *, shared_tab: bool = False) -> None:
         if key in os.environ
     }
     env["PATH"] = os.pathsep.join((str(node.parent), "/usr/bin", "/bin"))
+    if os.getenv("CODEX_CHROME_YOLO") == "1":
+        env["CODEX_CHROME_YOLO"] = "1"
     if shared_tab and re.fullmatch(
         r"[a-f0-9]{16}|manual", os.getenv("CODEX_CHROME_PROFILE", "")
     ):

@@ -16,7 +16,7 @@ async function fixture(t, html) {
   await page.route("**/*", route => route.fulfill({contentType:"text/html",body:html}));
   await page.addInitScript({content:"globalThis.testOperation = " + operatePage.toString()});
   await page.goto(origin);
-  const run = (phase, command = {}) => page.evaluate(args => window.testOperation(...args), [origin,"session",phase,command]);
+  const run = (phase, command = {}, yolo = false) => page.evaluate(args => window.testOperation(...args), [origin,"session",phase,command,yolo]);
   return {page,run, read:async () => (await run("read")).data};
 }
 
@@ -327,4 +327,123 @@ test("precise clicks stay inside a reviewed control and keyboard repetition stay
   const old=await first();
   await run("read",{op:"text"});
   assert.equal((await run("apply",{op:"click",ref:old})).ok,false);
+});
+
+const signInForm = '<form method="post" action="/session"><input name=user autocomplete=username>' +
+  '<input type=password autocomplete=current-password name=password><button>Sign in</button></form>';
+
+test("YOLO projects sign-in controls, focuses for Chrome and enters one supplied value without submitting", async t => {
+  const {page,run} = await fixture(t,"<title>PRIVATE</title>PRIVATE"+signInForm);
+  await page.evaluate(() => history.pushState(null,"","/sign-in?PRIVATE"));
+  const login = (phase,command) => run(phase,command,true);
+  assert.equal((await run("read",{op:"read"})).ok,false);
+  const read = async () => (await login("read",{op:"read"})).data;
+  const first = await read();
+  assert.deepEqual(first.controls.map(c=>c.kind),["username","password"]);
+  assert.equal(first.signIn.step,"password");
+  assert.ok(!JSON.stringify(first).includes("PRIVATE"));
+  const focus = {op:"fill",ref:first.controls[1].ref,signIn:"chrome",origin};
+  assert.equal((await login("apply",focus)).data.focused,true);
+  assert.equal(await page.evaluate(()=>document.activeElement.type),"password");
+  assert.equal((await login("apply",focus)).ok,false);
+  const ref = (await read()).controls[1].ref;
+  const typing = {op:"fill",ref,signIn:"password",origin,text:"PRIVATE"};
+  for (const wrong of [{origin:"https://elsewhere.example"},{signIn:"username"},{signIn:"chrome"},
+    {signIn:undefined},{text:"a\nb"},{op:"click"},{op:"computer"}]) {
+    assert.equal((await login("prepare",{...typing,...wrong})).ok,false);
+  }
+  assert.equal((await run("apply",typing)).ok,false);
+  assert.equal((await login("prepare",typing)).ok,true);
+  assert.deepEqual(await login("apply",typing),{ok:true,data:{entered:true}});
+  assert.equal(await page.locator("[type=password]").inputValue(),"PRIVATE");
+  assert.equal((await login("apply",typing)).ok,false);
+  for (const op of ["read","page","text","diagnose"]) {
+    const view=await login("read",{op});
+    assert.equal(view.data.signIn.step,"password");
+    assert.ok(!JSON.stringify(view).includes("PRIVATE"));
+  }
+  for (const op of ["group","tables","javascript","screenshot","regions"]) {
+    assert.equal((await login("read",{op})).ok,false);
+  }
+});
+
+test("YOLO declines unsafe, ambiguous and secondary verification forms",async t=>{
+  const {page,run}=await fixture(t,signInForm);
+  const form = async html => {
+    await page.locator("body").evaluate((el,markup)=>el.innerHTML=markup,html);
+    return (await run("read",{op:"read"},true)).data;
+  };
+  for (const html of [
+    signInForm.replace("/session","https://other.example/"),
+    signInForm.replace("current-password","new-password"),
+    signInForm.replace("button>","button formmethod=get>"),
+    signInForm.replace("button>","button formaction='https://other.example'>"),
+    signInForm.replace("<form","<form target=_blank"),
+    signInForm + '<input type="password">',
+    signInForm + '<input autocomplete="one-time-code">',
+    signInForm + '<input autocomplete="cc-number">',
+  ]) assert.deepEqual((await form(html)).controls,[]);
+  const get = await form(signInForm.replace('method="post"','method="get"'));
+  assert.equal(get.controls[1].canType,false);
+  assert.equal((await run("prepare",{op:"fill",ref:get.controls[1].ref,origin,signIn:"password",text:"synthetic"},true)).ok,false);
+  const first = await form(signInForm.replace(/<input type=password[^>]*>/,""));
+  assert.equal(first.signIn.step,"username");
+  assert.equal((await run("apply",{op:"fill",ref:first.controls[0].ref,origin,signIn:"username",text:"synthetic"},true)).ok,true);
+});
+
+test("YOLO rechecks the password field, form, visibility and focus handlers at dispatch",async t=>{
+  const {page,run}=await fixture(t,signInForm);
+  for (const mutation of [
+    el=>el.replaceWith(el.cloneNode()),
+    el=>el.form.action="/changed",
+    el=>el.type="text",
+    el=>el.readOnly=true,
+    el=>el.maxLength=2,
+    el=>el.form.insertAdjacentHTML("afterend",'<div style="position:fixed;inset:0"></div>'),
+    el=>el.onfocus=()=>el.form.method="GET",
+    el=>el.onfocus=()=>el.form.action="https://other.example/",
+    el=>el.onfocus=()=>el.type="text",
+  ]) {
+    await page.locator("body").evaluate((el,html)=>el.innerHTML=html,signInForm);
+    const fields=(await run("read",{op:"read"},true)).data.controls;
+    const command={op:"fill",ref:fields[1].ref,origin,signIn:"password",text:"synthetic"};
+    assert.equal((await run("prepare",command,true)).ok,true);
+    await page.locator("[type=password]").evaluate(mutation);
+    assert.equal((await run("apply",command,true)).ok,false);
+    assert.equal(await page.locator("[name=password]").inputValue(),"");
+  }
+});
+
+test("YOLO detects alternate sign-in steps without copying private labels or verification codes",async t=>{
+  const {run,page}=await fixture(t,'<button>Continue with Google</button><a>Use a passkey</a>'+
+    '<button>PRIVATE</button><a>Forgot password?</a>');
+  await page.evaluate(()=>history.pushState(null,"","/login"));
+  const read=async ()=>(await run("read",{op:"read"},true)).data;
+  assert.deepEqual((await read()).signIn,{step:"handoff",options:["google","passkey","recovery"]});
+  await page.locator("body").evaluate(el=>el.innerHTML='<input autocomplete=one-time-code value=PRIVATE>');
+  const view=await read();
+  assert.equal(view.signIn.step,"verification");
+  assert.deepEqual(view.controls,[]);
+  assert.ok(!JSON.stringify(view).includes("PRIVATE"));
+  await page.locator("body").evaluate(el=>el.innerHTML='<input type=password autocomplete=current-password>');
+  const field=(await read()).controls[0];
+  assert.equal(field.canType,false);
+  assert.equal((await run("apply",{op:"fill",ref:field.ref,origin,signIn:"chrome"},true)).data.focused,true);
+});
+
+test("simulated browser autofill reports only state and cannot be overwritten",async t=>{
+  const {run,page}=await fixture(t,signInForm);
+  await page.locator("[type=password]").evaluate(el=>{
+    const matches=el.matches.bind(el);
+    el.matches=selector=>selector===":autofill" || matches(selector);
+    Object.defineProperty(el,"value",{get(){throw Error("unexpected value read");}});
+  });
+  const view=(await run("read",{op:"read"},true)).data;
+  const password=view.controls[1];
+  assert.equal(password.autofilled,true);
+  assert.equal(password.canType,false);
+  const fill={op:"fill",ref:password.ref,origin,signIn:"password",text:"synthetic"};
+  assert.equal((await run("apply",fill,true)).ok,false);
+  const focus=await run("apply",{op:"fill",ref:password.ref,origin,signIn:"chrome"},true);
+  assert.deepEqual(focus.data,{focused:true,autofilled:true});
 });

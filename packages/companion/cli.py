@@ -168,7 +168,18 @@ def main(argv=None) -> int:
             tail = (
                 args.host_args[1:] if args.host_args[:1] == ["--"] else args.host_args
             )
-            os.execv(host, [str(host), *scoped_flags(ROOT, state), *tail])
+            # Only a leading switch counts. Never scan a prompt, option value
+            # or child command for a word that could grant browser authority.
+            first = tail[0] if tail else None
+            chrome_yolo = first in (
+                "--chrome-yolo",
+                "--yolo",
+                "--dangerously-bypass-approvals-and-sandbox",
+            )
+            if first == "--chrome-yolo":
+                tail = tail[1:]
+            flags = scoped_flags(ROOT, state, chrome_yolo=chrome_yolo)
+            os.execv(host, [str(host), *flags, *tail])
         elif args.command == "browser-mcp":
             launch_browser(ROOT)
         elif args.command == "shared-tab-mcp":

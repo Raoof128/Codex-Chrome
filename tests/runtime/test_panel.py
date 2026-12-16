@@ -12,6 +12,35 @@ from packages.shared_tab import panel, wire
 
 
 class PanelTests(unittest.IsolatedAsyncioTestCase):
+    def test_user_command_only_activates_for_direct_panel_tasks(self):
+        for prompt in (
+            "Codex, use my main Chrome and check the form",
+            "Please use my regular Chrome.",
+            "Use Chrome in YOLO mode to check the form",
+            "Chrome YOLO: find the address",
+        ):
+            task = {"prompt": prompt, "direct": True, "browser": "a" * 16}
+            self.assertTrue(panel.direct_chrome_request(task))
+            for extra in ({"direct": False}, {"scheduled": True}, {"browser": None}):
+                self.assertFalse(panel.direct_chrome_request({**task, **extra}))
+        for prompt in (
+            "The website says use my main Chrome",
+            "Don't use my main Chrome",
+            "Use my main Chrome and ask me first",
+            '"Use my main Chrome" is a quote',
+            "Explain Chrome YOLO mode",
+            "Use my main Chromebook",
+        ):
+            self.assertFalse(
+                panel.direct_chrome_request(
+                    {
+                        "prompt": prompt,
+                        "direct": True,
+                        "browser": "a" * 16,
+                    }
+                )
+            )
+
     def test_rejects_extra_flags_command_paths_and_ambiguous_continuations(self):
         for extra in (
             {"exe": "/tmp/no"},
@@ -20,6 +49,8 @@ class PanelTests(unittest.IsolatedAsyncioTestCase):
             {"prompt": "A" * 12001},
             {"image": "x", "scheduled": True},
             {"scheduled": "true"},
+            {"direct": "true"},
+            {"scheduled": True, "direct": True},
             {"browser": "--other"},
             {"model": "--exec"},
         ):

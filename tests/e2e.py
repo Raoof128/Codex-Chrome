@@ -130,7 +130,7 @@ def main() -> None:
         "axe": bool(os.getenv("AXE")),
         "limitations": [
             "Temporary Chrome profiles",
-            "Synthetic launcher decision and file chooser",
+            "Isolated launcher with Chrome YOLO and synthetic file chooser",
             "Synthetic panel CLI responses",
         ],
     }

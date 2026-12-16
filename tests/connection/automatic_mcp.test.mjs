@@ -31,7 +31,7 @@ test('stdio discovery stays idle, clients own separate profiles, and disconnect 
   assert.equal(catalog.length, 9);
   const main = catalog.find(tool => tool.name === 'browser_open_main');
   assert.ok(main, 'Expected the main Chrome launcher in the catalog');
-  assert.deepEqual(Object.keys(main.inputSchema.properties), ['url']);
+  assert.deepEqual(Object.keys(main.inputSchema.properties).sort(), ['url','userIntent']);
   assert.equal(main.inputSchema.properties.url.type, 'string');
   assert.deepEqual(main.inputSchema.required ?? [], []);
   assert.equal(main.inputSchema.additionalProperties, false);
@@ -47,6 +47,14 @@ test('stdio discovery stays idle, clients own separate profiles, and disconnect 
   assert.equal((await second.call('browser_read')).isError, true);
   const secondStart = await second.call('browser_open');
   assert.equal(secondStart.structuredContent?.title, 'Companion library');
+  const extracted = await first.call('browser_read', {extract:'main',query:'offline library'});
+  assert.match(extracted.structuredContent?.text ?? '',/offline library/);
+  assert.equal(extracted.structuredContent.matches,1);
+  assert.equal(extracted.structuredContent.links,undefined);
+  assert.equal((await first.call('browser_read',{query:'missing scope'})).isError,true);
+  const firstChunk = (await first.call('browser_read',{extract:'page',limit:12})).structuredContent;
+  const rest = (await first.call('browser_read',{extract:'page',offset:firstChunk.nextOffset,snapshot:firstChunk.snapshot})).structuredContent;
+  assert.equal(firstChunk.text.length+rest.text.length,firstChunk.totalUnits);
   const link = start.structuredContent.links.find(item => item.label === 'Reading guide');
   assert.equal((await second.call('browser_follow', { ref: link.ref })).isError, true);
   await first.client.close();

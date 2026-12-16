@@ -31,8 +31,20 @@ const actionNames = {
 };
 function review(pending) {
   clearInterval(timer);
-  el("attachment").value = "";
-  el("attachment").hidden = pending?.op !== "upload";
+  // An OS picker can outlive the request that opened it. A new input keeps
+  // the previous selection from being delivered to a later upload.
+  const picker = el("attachment").cloneNode(false);
+  el("attachment").replaceWith(picker);
+  picker.hidden = pending?.op !== "upload";
+  const immediate = !picker.hidden && displayed?.yolo === true;
+  el("allow").hidden = immediate;
+  el("deny").textContent = immediate ? "Cancel" : "Deny";
+  if (immediate) {
+    picker.addEventListener("change", () => {
+      if (picker.files.length && displayed?.pending?.token === pending.token)
+        void decide(true);
+    });
+  }
   el("details").replaceChildren();
   el("details").scrollTop = 0;
   el("remaining").hidden = true;
@@ -42,6 +54,7 @@ function review(pending) {
     "Action",
     actionNames[pending.op] || (pending.kind === "link" ? "Follow a link" : "Click a control"),
   );
+  if (immediate) detail("YOLO", "Choosing a file attaches it immediately.");
   detail("Target", pending.label);
   detail("Option", pending.option);
   detail("Context", pending.context);
@@ -111,6 +124,7 @@ async function refresh() {
     else if (state.recording) message("Recording a short GIF. Stop all sessions to discard it.", "warning");
     else if (state.debugging) message("Debugger attached to this tab.", "warning");
     else if (state.connecting) message("Connecting to Codex…");
+    else if (state.yolo) message("YOLO is on. Actions run without review.", "warning");
     else if (state.shared) message("Codex can work on this tab.");
     else if (state.chats)
       message(state.chats + " automatic session" + (state.chats === 1 ? "" : "s") + " connected.");
@@ -200,44 +214,41 @@ el("panel").onclick = () => {
       el("message").textContent = "Cannot open the panel in this window.";
     });
 };
-for (const [id, allow] of [
-  ["allow", true],
-  ["deny", false],
-]) {
-  el(id).addEventListener("click", async () => {
-    const pending = displayed?.pending;
-    if (!pending || el(id).disabled) return;
-    el("allow").disabled = el("deny").disabled = true;
-    let file;
-    try {
-      if (
-        allow &&
-        pending.needsDownload &&
-        !(await chrome.permissions.request({ permissions: ["downloads"] }))
-      )
-        throw Error("Save permission was declined.");
-      if (allow && pending.op === "upload") {
-        const source = el("attachment").files[0];
-        if (!source || source.size > 10 * 1024 * 1024) throw Error("Choose a file up to 10 MB.");
-        const data = await new Promise((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(reader.result.split(",")[1]);
-          reader.onerror = () => reject(Error("File unavailable."));
-          reader.readAsDataURL(source);
-        });
-        file = { name: source.name, type: source.type, data };
-      }
-      if (displayed?.pending?.token !== pending.token) return;
-      await submit("decision", { token: pending.token, allow, file });
-    } catch (error) {
-      message(error.message, "error");
-    } finally {
-      if (displayed?.pending?.token === pending.token) {
-        el("allow").disabled = Date.now() >= pending.expiresAt;
-        el("deny").disabled = false;
-      }
+el("allow").addEventListener("click", () => void decide(true));
+el("deny").addEventListener("click", () => void decide(false));
+async function decide(allow) {
+  const pending = displayed?.pending;
+  if (!pending || el(allow ? "allow" : "deny").disabled || Date.now() >= pending.expiresAt) return;
+  el("allow").disabled = el("deny").disabled = true;
+  let file;
+  try {
+    if (
+      allow &&
+      pending.needsDownload &&
+      !(await chrome.permissions.request({ permissions: ["downloads"] }))
+    )
+      throw Error("Save permission was declined.");
+    if (allow && pending.op === "upload") {
+      const source = el("attachment").files[0];
+      if (!source || source.size > 10 * 1024 * 1024) throw Error("Choose a file up to 10 MB.");
+      const data = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result.split(",")[1]);
+        reader.onerror = () => reject(Error("File unavailable."));
+        reader.readAsDataURL(source);
+      });
+      file = { name: source.name, type: source.type, data };
     }
-  });
+    if (displayed?.pending?.token !== pending.token) return;
+    await submit("decision", { token: pending.token, allow, file });
+  } catch (error) {
+    message(error.message, "error");
+  } finally {
+    if (displayed?.pending?.token === pending.token) {
+      el("allow").disabled = Date.now() >= pending.expiresAt;
+      el("deny").disabled = false;
+    }
+  }
 }
 chrome.runtime.onMessage.addListener((message) => {
   if (message?.event === "shared-tab-updated") void refresh();

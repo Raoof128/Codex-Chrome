@@ -5,7 +5,6 @@ from contextlib import asynccontextmanager, closing
 import json
 import os
 from pathlib import Path
-import shutil
 import sqlite3
 import subprocess
 import sys
@@ -16,7 +15,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from packages.companion.mcp_catalog import METHODS  # noqa: E402
-from packages.companion.registration import SHARED_TAB_TOOLS, project_config  # noqa: E402
+from packages.companion.registration import (  # noqa: E402
+    SHARED_TAB_TOOLS,
+    TERMINAL_HOSTS,
+    project_config,
+)
 from packages.companion.security import setup  # noqa: E402
 from packages.protocol import validate_exchange  # noqa: E402
 
@@ -115,6 +118,20 @@ async def exercise_browser(rpc, context: dict) -> tuple[list[str], int, list[str
     start = await call("browser_open")
     if start["url"] != "https://companion.test/":
         raise ValueError("Unexpected browser start page")
+    hit = await call("browser_read", {"extract": "main", "query": "offline library"})
+    if hit["matches"] != 1 or "offline library" not in hit["text"]:
+        raise ValueError("Host missed the requested article passage")
+    chunk = await call("browser_read", {"extract": "page", "limit": 13})
+    tail = await call(
+        "browser_read",
+        {
+            "extract": "page",
+            "offset": chunk["nextOffset"],
+            "snapshot": chunk["snapshot"],
+        },
+    )
+    if len(chunk["text"] + tail["text"]) != chunk["totalUnits"]:
+        raise ValueError("Host did not reconstruct the complete fixture")
     await call("browser_scroll", {"direction": "down"})
     read = await call("browser_read")
     guide = await call(
@@ -229,11 +246,18 @@ async def codex_host(executable: str, work: Path, state: Path):
             await proc.wait()
 
 
+def terminal_executable() -> str:
+    # Match the launcher and the broker's executable identity check. Shell
+    # wrappers on PATH may require Node, absent from the isolated host PATH.
+    for path in TERMINAL_HOSTS:
+        if path.is_file() and os.access(path, os.X_OK):
+            return str(path)
+    raise ValueError("Cannot find the registered Codex CLI")
+
+
 async def request_main_chrome() -> dict:
     """Opt-in launcher check. Leave the system confirmation to the operator."""
-    cli = shutil.which("codex")
-    if not cli:
-        raise ValueError("Codex CLI not on PATH")
+    cli = terminal_executable()
     with tempfile.TemporaryDirectory(prefix="cc-main-", dir="/tmp") as temp:
         root = Path(temp)
         state = root / "state"
@@ -321,9 +345,7 @@ async def exercise(
 
 
 async def run() -> dict:
-    cli = shutil.which("codex")
-    if not cli:
-        raise ValueError("Codex CLI not on PATH")
+    cli = terminal_executable()
     with tempfile.TemporaryDirectory(prefix="cc-hosts-", dir="/tmp") as temp:
         root = Path(temp)
         state = root / "state"
