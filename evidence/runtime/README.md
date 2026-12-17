@@ -16,6 +16,10 @@ Chrome for Testing 159.0.8154.6 ran `node tests/shared_tab_smoke.mjs --automatic
 
 All 23 installed host and extension file hashes matched. The Chrome card and live automatic connection reported 0.11.0. In regular Chrome, a temporary example.org tab stayed selected by the task and inactive in Chrome before and after reading its title and body. The test closed its tabs and stopped the connections. Form interactions used synthetic pages only.
 
+### Reproduce the v0.11.0 source archive
+
+Run `make package` at [release commit `26fcc41`](https://github.com/Raoof128/Codex-Chrome/commit/26fcc4178facafc4590083b494c4eea2ed6e26e7). The SHA-256 of `dist/codex-chrome-companion-0.11.0.zip` is `35425d496c2c17d670bb5f03b31e15eacd8de520002462225bc09ccd845d36d1`. All 449 entries and file modes matched the release tree. Only README troubleshooting and installation wording changed after the full test run. The 31 launcher and worker tests passed again before commit. This history is part of the package, so adding this entry changes the checksum for later builds.
+
 ## 16 December 2026 · v0.10.0 sign-in fields
 
 [Release commit `6d09ae6`](https://github.com/Raoof128/Codex-Chrome/commit/6d09ae60538e303253a4c853bcbc260aae4e87a3) brought the direct YOLO requests, loaded-text reader and sign-in controls to `main` together. The entries for 0.8.0 through 0.9.0 below document the earlier local builds.
