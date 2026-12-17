@@ -1,7 +1,7 @@
 import {createWorkflows} from "./workflows.mjs";
 import {detach, setupInspector, inspect} from "./inspector.mjs";
 import {base64, discardRecording, encodeGif, recordDemo, recordingAction} from "./gif.mjs";
-import {createAutomatic, originOf} from "./automatic.mjs";
+import {access, createAutomatic, originOf} from "./automatic.mjs";
 import {moveViewport} from "./scroll.mjs";
 import {operatePage} from "./page.mjs";
 
@@ -120,19 +120,35 @@ async function selected() {
   return tab;
 }
 
-async function verify(s, reading = false) {
+// Fail closed for new operations. In particular, captureVisibleTab targets
+// the active tab of a window, so it must never use the background path.
+const backgroundOps = new Set([
+  "read", "text", "page", "locate", "regions", "read_region", "read_messages",
+  "find", "wait", "diagnose", "tables", "performance", "scroll", "scroll_region",
+  "click", "fill", "select_option", "computer", "javascript", "group_read", "shortcuts",
+]);
+function inBackground(s, command) {
+  return Boolean(s.channel && !command.signIn && backgroundOps.has(command.op));
+}
+
+async function verify(s, reading = false, background = false) {
   if (!live(s) || !s.ready) throw Error("Sharing ended.");
   await workflows.ready;
-  if (s.tabId && !workflows.check(s.origin)) throw new PageUnavailable("The site is blocked or access is paused.");
   if (!s.tabId) throw new PageUnavailable("Choose an HTTPS tab using tab_list and tab_select.");
-  const win = await chrome.windows.getLastFocused();
+  if (s.channel && !(await chrome.permissions.contains(access)))
+    throw new PageUnavailable("Automatic access is off.");
+  const win = background ? null : await chrome.windows.getLastFocused();
   const tab = await chrome.tabs.get(s.tabId);
+  if (!live(s) || tab.id !== s.tabId || automatic.owner(tab.id) !== s) throw Error("Sharing ended.");
+  if (!workflows.check(s.origin)) throw new PageUnavailable("The site is blocked or access is paused.");
   if (originOf(tab.url) !== s.origin || (tab.pendingUrl && originOf(tab.pendingUrl) !== s.origin)) {
     stop(s, "Sharing stopped when the site changed.");
     throw Error("Sharing ended.");
   }
-  if (!live(s) || tab.incognito || tab.windowId !== s.windowId || !tab.active || tab.windowId !== win.id || win.state === "minimized" ||
-      tab.discarded || tab.frozen) throw new PageUnavailable("Open the shared tab and try again.");
+  if (tab.incognito || tab.windowId !== s.windowId || tab.discarded || tab.frozen)
+    throw new PageUnavailable("The shared tab moved, was discarded or is frozen. Ask the user to restore it.");
+  if (!background && (!tab.active || tab.windowId !== win.id || win.state === "minimized"))
+    throw new PageUnavailable("This operation needs the shared tab in front. Ask the user to select it.");
   // A modern site can keep loading resources after its visible DOM is ready.
   // Reads use the document's actual readiness; writes wait for navigation to finish.
   if (!reading && (tab.status === "loading" || tab.pendingUrl)) throw new PageUnavailable(loadingMessage);
@@ -149,6 +165,7 @@ function finish(s, id, result) {
   clearTimeout(s.pending?.timer);
   s.pending = null;
   s.work = null;
+  s.foregroundWork = false;
   if (live(s)) {
     if (s.tabId) badge(s.tabId, s.recording?.active ? "REC" : s.inspector ? "DEV" : workflows.yolo(s) ? "YOLO" : "ON");
     send(s, {type:"result", id, ...result});
@@ -157,7 +174,8 @@ function finish(s, id, result) {
 }
 
 async function inject(s, phase, command) {
-  await verify(s, phase === "read" || phase === "viewport");
+  const background = inBackground(s, command);
+  await verify(s, phase === "read" || phase === "viewport", background);
   const doc = s.documentId;
   if (phase !== "read" && !doc) throw Error("Read the shared tab again.");
   if (!live(s) || s.work !== command.id) throw Error("Sharing ended.");
@@ -169,13 +187,13 @@ async function inject(s, phase, command) {
   // executable source. Chrome pins reviewed actions to an exact document.
   const [answer] = await chrome.scripting.executeScript({
     target, world:"ISOLATED", func:phase === "scroll" ? moveViewport : operatePage, args:phase === "scroll" ?
-      [{origin:s.origin, sessionKey:s.key, command}] : [s.origin, s.key, phase, command, allowSignIn]
+      [{origin:s.origin, sessionKey:s.key, command, background}] : [s.origin, s.key, phase, command, allowSignIn, background]
   });
   if (!live(s) || s.work !== command.id || !answer || answer.frameId !== 0 ||
       !answer.documentId || (doc && phase !== "read" && answer.documentId !== doc)) throw Error("Read the shared tab again.");
   if (!answer.result?.ok) return {ok:false,error:answer.result?.error || "This page is unavailable for sharing."};
   if (phase === "read" || phase === "viewport") {
-    await verify(s, true);
+    await verify(s, true, background);
     if (!live(s) || s.work !== command.id || (phase === "viewport" && s.documentId !== doc))
       throw Error("The shared document changed.");
     s.documentId = answer.documentId;
@@ -306,6 +324,7 @@ async function readGroup(s,command) {
 async function prepare(s,command) {
   if (command.op === "shortcut_run") {
     if (!s.channel) return {ok:false,error:"Use automatic access to run saved shortcuts."};
+    await verify(s);
     const item=(await workflows.shortcuts()).find(row => row.id === command.shortcut);
     if (!item) return {ok:false,error:"Unknown shortcut."};
     command.approvedPrompt=item.prompt;
@@ -316,6 +335,7 @@ async function prepare(s,command) {
     return {ok:true,data:{label:"Resize this window to "+command.width+" × "+command.height}};
   }
   if (command.op === "gif") {
+    await verify(s);
     const exporting=command.action==="export";
     return {ok:true,data:{label:exporting ? "Save GIF locally" : "Record this visible tab for up to 24 frames",
       needsDownload:exporting,context:"Frames can contain private information."}};
@@ -413,6 +433,7 @@ async function receive(s, message) {
     return;
   }
   s.work = id;
+  s.foregroundWork = !inBackground(s, message);
   const command = {id,op,...(targeted ? {ref} : {}), ...(op === "fill" && text !== undefined ? {text} : {}),
     ...(login ? {signIn:message.signIn,origin:message.origin} : {}),
     ...(op === "select_option" ? {option} : {}), ...(query !== undefined ? {query} : {})};
@@ -521,8 +542,14 @@ async function receive(s, message) {
     // A screenshot needs Chrome's activeTab grant from the toolbar gesture.
     workflows.alert(workflows.yolo(s)
       ? "Choose a file in Codex Shared Tab to attach it immediately."
-      : "Review the pending browser action in Codex Shared Tab.");
-    if (!["screenshot","gif","upload"].includes(op)) chrome.action.openPopup({windowId:s.windowId}).catch(() => {});
+      : "Select the task tab and open Codex Shared Tab to review the action.");
+    if (!["screenshot","gif","upload"].includes(op)) {
+      // Never display a review over an unrelated tab or another application.
+      const win = await chrome.windows.getLastFocused();
+      if (win.id === s.windowId && win.focused !== false && (await selected())?.id === s.tabId &&
+          live(s) && s.pending?.token === token)
+        chrome.action.openPopup({windowId:s.windowId}).catch(() => {});
+    }
   } catch (error) {
     finish(s, id, {ok:false,error:error instanceof PageUnavailable ? error.message : "The shared page is unavailable. Select it and read again."});
   }
@@ -625,7 +652,8 @@ async function popup(request) {
     const here = s && tab?.id === s.tabId && origin === s.origin;
     const pending = here && s.pending;
     return {ok:true, tabId:tab?.id, windowId:tab?.windowId, origin, shared:Boolean(here && s.ready), connecting:Boolean(here && !s.ready),
-      elsewhere:Boolean(!here && sessions().length), hostReady, offers, notice:lastNotice,
+      elsewhere:Boolean(!here && sessions().length), reviewElsewhere:automatic.all().some(chat => chat.pending && chat.tabId !== tab?.id),
+      hostReady, offers, notice:lastNotice,
       automatic:automatic.enabled, online:automatic.ready, chats:automatic.all().length,
       yolo:!!here && workflows.yolo(s),
       debugging:!!here && !!s.inspector, recording:!!here && !!s.recording?.active, paused:workflows.paused,
@@ -696,11 +724,15 @@ chrome.tabs.onDetached.addListener(id => {
 });
 function leaveTab(s) {
   cleanup(s);
+  // An automatic channel owns a tab, independent of the user's selection.
+  // Preserve document pins and pending reviews. Decisions still require the
+  // original tab, origin and one-time token. Never carry a capture across.
+  if (s.channel && !s.foregroundWork) return;
   if (!s.keepPaired || !s.ready || s.work) {
     stop(s, "Sharing ended when you switched away.");
     return;
   }
-  // verify() checks foreground tab and origin for every operation. Forget
+  // Manual grants require the foreground for every operation. Forget
   // the document so returning to it requires a fresh read before any write.
   s.documentId = null;
 }

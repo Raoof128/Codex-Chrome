@@ -250,7 +250,7 @@ try {
       assert.ok((await success('tab_read')).text.includes(siblingMarker));
       await success('tab_stop');
       console.log(JSON.stringify({browser:version,automatic:true,existing:true,newGroup:true,history:true,restart:true,
-        shortcuts:true,siteBlock:true,gifFrames:true,backgroundGroup:true,console:true,network:true,batch:true,
+        shortcuts:true,siteBlock:true,gifFrames:true,backgroundActions:true,foregroundSelectionPreserved:true,backgroundGroup:true,console:true,network:true,batch:true,
         isolation:true,staleDenied:true,protectedTabCloseDenied:true,stop:true,reviewedScreenshot:true}));
     }
   } else {
@@ -420,6 +420,31 @@ try {
   }
 }
 
+// Sampling only at the end would miss a tab that briefly stole focus.
+// Listen in the disposable extension, without recording user input or URLs.
+async function watchSelection(worker) {
+  await worker.evaluate(async () => {
+    const [front] = await chrome.tabs.query({active:true, lastFocusedWindow:true});
+    const watch = {id:front.id, windowId:front.windowId, changes:0};
+    watch.listener = event => {
+      if (event.windowId === watch.windowId && event.tabId !== watch.id) watch.changes++;
+    };
+    chrome.tabs.onActivated.addListener(watch.listener);
+    self.selectionWatch = watch;
+  });
+}
+
+async function assertSelectionKept(worker) {
+  const result = await worker.evaluate(async () => {
+    const watch = self.selectionWatch;
+    const [front] = await chrome.tabs.query({active:true, lastFocusedWindow:true});
+    chrome.tabs.onActivated.removeListener(watch.listener);
+    delete self.selectionWatch;
+    return {sameTab:front?.id === watch.id, changes:watch.changes};
+  });
+  assert.deepEqual(result, {sameTab:true, changes:0});
+}
+
 async function exerciseAutomatic({origin, selected, sibling, cdp, transport, profile, launchBrowser}) {
   const other = new Client({name:'isolated-chat',version:'1'});
   await other.connect(transport());
@@ -451,9 +476,12 @@ async function exerciseAutomatic({origin, selected, sibling, cdp, transport, pro
     assert.equal((await other.callTool({name:'tab_select',arguments:{tab:ref}})).isError,true);
     await success('tab_select',{tab:ref});
     assert.ok((await success('tab_read')).text.includes(siblingMarker));
-    await selected.bringToFront();
-    assert.equal((await call('tab_read')).isError,true);
     const listing = await success('tab_list');
+    assert.ok(listing.tabs.some(row => row.selected && !row.active));
+    assert.ok(listing.tabs.some(row => !row.selected && row.active));
+    assert.match((await success('tab_text')).text,/Sibling-only calendar/);
+    assert.equal((await call('tab_screenshot')).isError,true);
+    assert.equal((await call('tab_debug',{action:'start'})).isError,true);
     assert.ok(listing.tabs.every(row => !row.title && !row.url));
     assert.equal((await call('tab_select',{tab:ref})).isError,true);
     await success('tab_select',{tab:listing.tabs.find(row => row.active).tab});
@@ -536,18 +564,22 @@ async function exerciseAutomatic({origin, selected, sibling, cdp, transport, pro
       await until(async () => (await call('tab_console')).isError, 'debugger disconnected via toolbar');
     } finally { await debugPopup.close(); }
     assert.equal((await success('tab_debug',{action:'stop'})).debugging,false);
-    const created = await success('tab_open' ,{url:origin+'/catalogue'});
+    await watchSelection(worker);
+    const created = await success('tab_open',{url:origin+'/catalogue'});
     assert.equal(created.created,true);
+    assert.ok((await success('tab_list',{origin})).tabs.some(row => row.created && row.selected && !row.active));
     const groups = await worker.evaluate(async () => (await chrome.tabGroups.query({})).map(g => g.title));
     assert.ok(groups.includes('Codex'));
     const group = await success('tab_group_read');
     assert.equal(group.pages.length,1);
     assert.match(group.pages[0].text,/Red/);
+    await assertSelectionKept(worker);
     await sibling.bringToFront();
     const background=await success('tab_group_read');
     assert.equal(background.pages[0].title,'Catalogue');
     assert.ok(!JSON.stringify(background).includes(siblingMarker));
     const own=(await success('tab_list',{origin})).tabs.find(t => t.created);
+    await watchSelection(worker);
     await success('tab_select',{tab:own.tab});
     const table = await success('tab_tables');
     assert.deepEqual(table.tables,[[['Colour'],['Red']]]);
@@ -560,7 +592,9 @@ async function exerciseAutomatic({origin, selected, sibling, cdp, transport, pro
     assert.equal((await success('tab_read')).title,'Store guide');
     await success('tab_reload');
     assert.equal((await success('tab_read')).title,'Store guide');
+    assert.ok((await success('tab_list',{origin})).tabs.some(row => row.selected && row.created && !row.active));
     assert.ok((await success('tab_close')).closed);
+    await assertSelectionKept(worker);
     assert.equal((await call('tab_read')).isError,true);
     assert.deepEqual(await success('tab_stop'),{state:'idle'});
     assert.equal((await call('tab_read')).isError,true);
@@ -599,11 +633,13 @@ async function exerciseAutomatic({origin, selected, sibling, cdp, transport, pro
     assert.equal((await success('tab_share')).reviewMode, 'yolo');
     const before = basket;
     const button = (await success('tab_read')).controls.find(c=>c.label==='Add sketchbook to basket');
+    await sibling.bringToFront();
     await success('tab_click',{ref:button.ref});
     await until(()=>basket===before+1, 'one YOLO click without popup');
     assert.equal((await call('tab_click',{ref:button.ref})).isError,true);
     await success('tab_stop');
     assert.equal(basket,before+1);
+    await selected.bringToFront();
     if (full) await checkYoloFiles({worker,selected,origin,success,call,cdp,connectPopup,scratch,until});
 
     await panel.bringToFront();
@@ -618,8 +654,27 @@ async function exerciseAutomatic({origin, selected, sibling, cdp, transport, pro
     // setting, launcher flag, toolbar click or environment override.
     assert.equal((await success('tab_share',{userIntent:'use_main_chrome'})).reviewMode,'yolo');
     const requested = (await success('tab_read')).controls.find(c=>c.label==='Find supplies');
+    await sibling.bringToFront();
+    await sibling.evaluate(() => {
+      const field = document.body.appendChild(document.createElement('input'));
+      field.id = 'user-draft';
+      field.focus();
+      field.value = 'still typing';
+      field.setSelectionRange(6,12);
+    });
+    await watchSelection(worker);
     await success('tab_fill',{ref:requested.ref,text:'direct request'});
     assert.equal(await selected.locator('[name=query]').inputValue(),'direct request');
+    assert.ok((await success('tab_read')).text.includes(signedInMarker));
+    await success('tab_scroll',{direction:'down',pixels:50});
+    assert.ok((await success('tab_list',{origin})).tabs.some(row => row.selected && !row.active));
+    await assertSelectionKept(worker);
+    assert.deepEqual(await sibling.evaluate(() => {
+      const field = document.activeElement;
+      return [field.id, field.value, field.selectionStart, field.selectionEnd];
+    }), ['user-draft','still typing',6,12]);
+    await sibling.locator('#user-draft').evaluate(element => element.remove());
+    await selected.bringToFront();
     // Keep the real extension, native host, bridge and MCP in the loop. Use
     // only ephemeral inputs on the local HTTPS fixture with no form dispatch.
     await selected.evaluate(() => {

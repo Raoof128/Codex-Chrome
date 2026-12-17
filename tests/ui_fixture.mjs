@@ -70,7 +70,7 @@ export async function uiFixture(
       tabs: { onActivated: event, onUpdated: event },
       windows: { onFocusChanged: event },
       runtime: {
-        getManifest: () => ({ version: "0.10.0" }),
+        getManifest: () => ({ version: "0.11.0" }),
         getURL: (src) => location.origin + "/" + src,
         onMessage: event,
         sendMessage: async (request) => {

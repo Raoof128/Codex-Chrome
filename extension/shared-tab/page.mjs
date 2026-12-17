@@ -1,11 +1,15 @@
 // Serialized by chrome.scripting.executeScript into the extension's isolated
 // world. Page scripts cannot reach the reference map or pass code to this API.
-export async function operatePage(origin, sessionKey, phase, command = {}, allowSignIn = false) {
+export async function operatePage(origin, sessionKey, phase, command = {}, allowSignIn = false, background = false) {
   // Playwright passes one argument for the disposable public reader.
   // The extension supplies the same fixed parameters as individual arguments.
   if (Array.isArray(origin)) [origin, sessionKey, phase, command] = origin;
   const fail = error => ({ok: false, error});
-  if (window !== window.top || (document.visibilityState !== "visible" && command.op !== "group") ||
+  // Only the service worker can opt a permitted automatic operation into
+  // hidden-page access. Public readers and manual grants stay visible-only.
+  const available = () => document.visibilityState === "visible" ||
+    (document.visibilityState === "hidden" && (background === true || command.op === "group"));
+  if (window !== window.top || document.prerendering || !available() ||
       location.protocol !== "https:" || location.origin !== origin) {
     return fail("Open the shared tab and try again.");
   }
@@ -140,8 +144,9 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
 
     let kind = "button", destination = "", choices, selection;
     if (element instanceof HTMLAnchorElement) {
-      if (!element.hasAttribute("href") ||
-          (element.target && !["_self","_top"].includes(element.target.toLowerCase()))) return null;
+      // A base target also affects links with no explicit target.
+      const target = element.target || document.querySelector("base[target]")?.target || "_self";
+      if (!element.hasAttribute("href") || !["_self","_top"].includes(target.toLowerCase())) return null;
       const url = urlOf(element.href);
       if (!url || url.protocol !== "https:" || url.origin !== origin || url.username || url.password) return null;
       kind = element.hasAttribute("download") ? "download" : "link";
@@ -178,7 +183,7 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
     const form = element.form;
     let action = "";
     if (form) {
-      const target = (element.getAttribute("formtarget") || form.target || "_self").toLowerCase();
+      const target = (element.getAttribute("formtarget") || form.target || document.querySelector("base[target]")?.target || "_self").toLowerCase();
       if (!["_self","_top"].includes(target)) return null;
       const url = urlOf(element.getAttribute("formaction") || form.action || location.href);
       if (!url || url.origin !== origin || url.protocol !== "https:" || url.username || url.password) return null;
@@ -549,7 +554,7 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
       const payload = JSON.stringify([sessionKey,href,region,scope,query,text]);
       const hash = await crypto.subtle.digest("SHA-256",new TextEncoder().encode(payload));
       const snapshot = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2,"0")).join("");
-      if (location.href !== href || document.visibilityState !== "visible" ||
+      if (location.href !== href || !available() ||
           (command.snapshot && snapshot !== command.snapshot))
         return fail("Page text changed. Restart at offset 0 without a snapshot.");
       if (pane && (!pane.valid() || globalThis[stateKey] !== current || Date.now() >= current.expiresAt)) return stale();
@@ -669,7 +674,7 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
         observer.observe(watch,{subtree:true, childList:true, characterData:true, attributes:true, attributeFilter:["aria-busy"]});
         quiet();
       });
-      if (globalThis[stateKey] !== current || document.visibilityState !== "visible" ||
+      if (globalThis[stateKey] !== current || !available() ||
           current.href !== location.href || Date.now() >= current.expiresAt || !watch.isConnected || (scoped && !saved.valid())) return stale();
       if (!guard(document) || (root.getRootNode() !== document && !guard(root.getRootNode()))) return fieldError();
     }
@@ -908,6 +913,8 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
     choice = matches[0];
   }
   const pointer=command.op === "computer" && !["upload","download"].includes(item.kind);
+  if (background && pointer && command.shift && item.kind === "link")
+    return fail("Use tab_open for a new background tab.");
   // Check the hit target at review and again at dispatch. A moving page must
   // never turn an approved position into an action on a different control.
   const precise=pointer && command.x !== undefined;

@@ -1,6 +1,6 @@
-# Signed-in workflows in v0.10.0
+# Signed-in workflows in v0.11.0
 
-Use `shared_chrome_tab` only when the user asks for work in regular Chrome. A standby connection alone exposes no pages. After the user selects **Enable automatic access** and accepts Chrome’s one-time HTTPS and group request, use the following routes.
+Use `shared_chrome_tab` only when the user asks for work in regular Chrome. Background work is the default for automatic access. Start directly in the intended session and leave the user’s active window alone. A standby connection alone exposes no pages. After the user selects **Enable automatic access** and accepts Chrome’s one-time HTTPS and group request, use the following routes.
 
 - For the current tab start with `tab_share`. For an existing named tab use `tab_list` with its exact origin, then `tab_select`. For a new tab use `tab_open`. If the intended page is ambiguous, clarify before reading private content. Verify the resulting origin even after redirects.
 - For multiple profiles use `tab_browsers`, match the ID shown in the intended panel’s **Access** section and call `tab_select_browser` first. IDs change on restart. Never choose arbitrarily. After a switch discard the old references. If the first request used an old reference, the selected profile is retained. Call `tab_list` with the requested origin, then `tab_select` with a fresh result.
@@ -28,8 +28,8 @@ A question mark marks an optional argument. Use an empty object when there are n
 | `tab_select_browser` | `browser`, `userIntent?` | Choose a connected profile by ID. Refresh tab references. |
 | `tab_switch_browser` | None | Switch to the only other connected profile. Call `tab_list` again before using a tab reference. |
 | `tab_list` | `origin?`, `userIntent?` | List up to 100 regular HTTPS tabs. An exact origin such as `https://example.org` adds titles. Where available, `splitView` identifies tabs in the same split and `frozen` flags inactive tabs. |
-| `tab_select` | `tab` | Focus a tab from the latest list. References expire after two minutes or a URL change. |
-| `tab_open` | `url`, `userIntent?` | Open an HTTPS tab in this chat’s Codex group. |
+| `tab_select` | `tab` | Target a tab from the latest list without activating it. References expire after two minutes or a URL change. |
+| `tab_open` | `url`, `userIntent?` | Open an inactive HTTPS tab in this chat’s Codex group. |
 | `tab_group` | None | Add the selected tab to this group. This grants no permission to close it. |
 | `tab_group_read` | `query?` | Read up to eight group summaries. Frozen or inaccessible tabs may be skipped. Check `truncated` before comparing results. |
 | `tab_close` | None | Close a requested, unpinned tab created in this chat and still in the group. |
@@ -74,7 +74,7 @@ A question mark marks an optional argument. Use an empty object when there are n
 
 For `tab_computer` choose `left_click`, `right_click`, `hover`, `scroll_to`, `double_click`, `triple_click`, `drag` with a second `ref` as `to`, or `key`. Multiple clicks are limited to ordinary text controls. Optional viewport `x` and `y` must land inside the same visible control for pointer input. Keys include arrows, Enter, Escape, Tab, Home, End, PageUp, PageDown and Space. Shift is optional. Only navigation keys support repetition up to ten. Synthetic events can be ignored by the site. Inspect the outcome. Use `tab_fill` for text and `tab_scroll` for movement.
 
-Debug only at the user’s request. Stay on the selected tab. Switch away or stop to discard records. The last 100 console and network entries are kept separately. `clear:true` empties that buffer after reading. Filtering cannot guarantee removal of private data. Read-only expressions include `document.title`, `location.origin`, `innerWidth`, `innerHeight`, `document.querySelectorAll("button").length` and `document.querySelector("main").getBoundingClientRect()` with simple selectors.
+For approvals, screenshots, GIF recording, sign-in entry, file actions, resizing, debugging and shortcut handoffs, ask the user to select the task tab first. Never activate another tab as a fallback. Debug only at the user’s request. Stay on the selected tab. Switch away or stop to discard records. The last 100 console and network entries are kept separately. `clear:true` empties that buffer after reading. Filtering cannot guarantee removal of private data. Read-only expressions include `document.title`, `location.origin`, `innerWidth`, `innerHeight`, `document.querySelectorAll("button").length` and `document.querySelector("main").getBoundingClientRect()` with simple selectors.
 
 A batch action has an `op` from `read`, `diagnose`, `regions`, `tables`, `performance`, `page`, `text`, `locate`, `console`, `network`, `status` or `wait`. Use a `query` for locate or a supported optional filter. Batch waits take `durationMs` from 50 to 3,000. For pane readiness use `tab_wait` separately.
 
@@ -87,7 +87,7 @@ Use a fresh `tab_read` before requesting a screenshot or GIF. Outside YOLO, open
 - **connected**. An automatic profile is available. Use `tab_share`, `tab_list` then `tab_select`, or `tab_open` to choose the intended tab.
 
 - **waiting**. Show the eight-digit code in this chat, including leading zeroes. If this is the only waiting chat, the user can press **Command+Shift+Y** on the intended tab. This keeps idle pairing enabled and automatic link following off. Otherwise the user chooses **Share with chat** beside the matching code in the popup. Manual entry lasts five minutes.
-- **paired**. Keep the selected tab in front while acting. Automatic mode can switch using fresh tab references. Use `tab_regions` for a conversation or `tab_read` for page controls. With **Stay paired when I switch tabs**, return to the original idle tab and read again. Switching during an operation, closing the tab or leaving the origin ends access.
+- **paired**. Automatic access stays on the chosen tab while the user works elsewhere. Read, scroll, fill, click and navigate in that tab. In listings, `selected` is the task target and `active` is the user’s selection. Use `tab_regions` for a conversation or `tab_read` for page controls. For manual pairing, keep the shared tab in front. With **Stay paired when I switch tabs**, return to the original idle tab and read again. Switching during an operation, closing the tab or leaving the origin ends access.
 - **reconnecting**. Recheck `tab_status` during the five-second idle recovery window. Read again after recovery. Never replay an interrupted write automatically.
 - **idle**. If the user still wants to connect, use `tab_share` for a fresh offer.
 

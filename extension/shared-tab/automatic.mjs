@@ -39,7 +39,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // Use a known HTTPS history entry. A blind browser Back can land on a local
 // file, browser settings, or another origin invisible to the extension.
 function historyStep(origin, direction) {
-  if (location.origin !== origin || document.visibilityState !== "visible" || !window.navigation)
+  if (location.origin !== origin || document.prerendering || !window.navigation)
     return false;
   const entry = navigation.entries()[navigation.currentEntry.index + direction];
   if (!entry?.url || new URL(entry.url).origin !== origin) return false;
@@ -66,6 +66,7 @@ export function createAutomatic({ hostName, manual, notify, badge, receive, stop
     cleanup(s);
     if (s.tabId) badge(s.tabId, "");
     s.tabId = s.windowId = s.documentId = null;
+    s.signInDocument = null;
     s.origin = "";
     s.key = crypto.randomUUID();
   }
@@ -256,7 +257,7 @@ export function createAutomatic({ hostName, manual, notify, badge, receive, stop
       !live(s) ||
       !usable(tab) ||
       !workflows.check(originOf(tab.url)) ||
-      !tab.active ||
+      tab.frozen ||
       (owner(tab.id) && owner(tab.id) !== s)
     )
       return failure("That tab is unavailable or belongs to another chat. Use tab_list.");
@@ -282,12 +283,8 @@ export function createAutomatic({ hostName, manual, notify, badge, receive, stop
       (owner(tab.id) && owner(tab.id) !== s)
     )
       return stale;
-    await chrome.windows.update(tab.windowId, { focused: true });
-    if (!live(s)) return stale;
-    await chrome.tabs.update(tab.id, { active: true });
-    const current = await chrome.tabs.get(entry.id);
-    if (current.url !== entry.url || current.windowId !== entry.window) return stale;
-    return bind(s, current);
+    // Selecting a task target never changes the user's tab or window.
+    return bind(s, tab);
   }
 
   async function group(s, id) {
@@ -303,7 +300,7 @@ export function createAutomatic({ hostName, manual, notify, badge, receive, stop
       await sleep(80);
       if (!live(s)) break;
       const tab = await chrome.tabs.get(id);
-      if (!tab.active || tab.incognito || tab.discarded) break;
+      if (tab.frozen || tab.incognito || tab.discarded) break;
       if (!tab.pendingUrl && tab.status === "complete") {
         if (!usable(tab) || originOf(tab.url) !== expected) break;
         return bind(s, tab);
@@ -345,12 +342,16 @@ export function createAutomatic({ hostName, manual, notify, badge, receive, stop
         s.documentId = null;
         return await select(s, tab);
       }
-      const win = await chrome.windows.getLastFocused({ windowTypes: ["normal"] });
-      if (!live(s) || win.incognito || win.state === "minimized")
-        return failure("Open a regular Chrome window.");
+      // Only the initial share and the first new tab use the last window.
+      // All subsequent operations use this chat's exact target.
+      let win;
+      if (op === "start" || (op === "open" && s.groupWindow == null)) {
+        win = await chrome.windows.getLastFocused({ windowTypes: ["normal"] });
+        if (!live(s) || win.incognito) return failure("Open a regular Chrome window.");
+      }
       if (op === "open") {
         if (s.created.size >= 24) return failure("This chat already has 24 open tabs.");
-        const created = await chrome.tabs.create({ url, active: true, windowId: s.groupWindow ?? win.id });
+        const created = await chrome.tabs.create({ url, active: false, windowId: s.groupWindow ?? win.id });
         if (!live(s)) return failure("Session ended.");
         s.created.add(created.id);
         s.groupWindow = created.windowId;
@@ -358,27 +359,29 @@ export function createAutomatic({ hostName, manual, notify, badge, receive, stop
         await group(s, created.id);
         return await settled(s, created.id, originOf(url));
       }
-      const [active] = await chrome.tabs.query({ active: true, windowId: win.id });
-      if (op === "start") return bind(s, active);
+      if (op === "start") {
+        const [active] = await chrome.tabs.query({ active: true, windowId: win.id });
+        return bind(s, active);
+      }
+      const id = s.tabId;
+      const target = id && await chrome.tabs.get(id);
       if (
-        !live(s) ||
-        !s.tabId ||
-        !workflows.check(s.origin) ||
-        active?.id !== s.tabId ||
-        usable(active) !== s.origin ||
-        active.windowId !== s.windowId
+        !live(s) || !target || id !== s.tabId || owner(id) !== s ||
+        !workflows.check(s.origin) || target.frozen ||
+        usable(target) !== s.origin || target.windowId !== s.windowId
       )
         return failure("Select the intended tab again with tab_list and tab_select.");
-      const id = s.tabId;
       if (op === "group") {
-        if (active.groupId !== -1 && active.groupId !== s.group)
+        if (target.groupId !== -1 && target.groupId !== s.group)
           return failure("This tab already belongs to a different group.");
-        if (active.groupId !== s.group) await group(s, id);
-        s.groupWindow = win.id;
+        if (s.groupWindow != null && target.windowId !== s.groupWindow)
+          return failure("The Codex group is in another window.");
+        if (target.groupId !== s.group) await group(s, id);
+        s.groupWindow = target.windowId;
         return success({ ...state(s), grouped: true });
       }
       if (op === "close") {
-        if (!s.created.has(id) || active.groupId !== s.group || active.pinned)
+        if (!s.created.has(id) || target.groupId !== s.group || target.pinned)
           return failure("Only a tab opened in this chat’s Codex group can be closed.");
         release(s);
         await chrome.tabs.remove(id);

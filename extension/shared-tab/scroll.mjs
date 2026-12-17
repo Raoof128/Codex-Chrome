@@ -1,6 +1,6 @@
 // Serialized into the browser by both readers. No selectors or executable
 // strings come from the caller. The extension also pins the document ID.
-export function moveViewport({origin, sessionKey, command}) {
+export function moveViewport({origin, sessionKey, command, background = false}) {
   const fail = error => ({ok:false, error});
   const {direction, pixels} = command;
   if (!["up","down","left","right","top","bottom"].includes(direction) ||
@@ -9,7 +9,8 @@ export function moveViewport({origin, sessionKey, command}) {
   let pane;
   if (sessionKey !== null) {
     const state = globalThis.__codexSharedTab;
-    if (window !== window.top || document.visibilityState !== "visible" ||
+    if (window !== window.top || document.prerendering ||
+        (document.visibilityState !== "visible" && !(background === true && document.visibilityState === "hidden")) ||
         location.protocol !== "https:" || location.origin !== origin ||
         state?.sessionKey !== sessionKey || state.href !== location.href || Date.now() >= state.expiresAt)
       return fail("Read the shared tab again.");

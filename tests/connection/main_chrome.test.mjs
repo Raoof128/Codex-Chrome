@@ -29,6 +29,24 @@ function simulated({ chromeYolo = false, confirmMain = async request => request.
 
 const bound = { identity: 'test-owned-lock' };
 
+test('discovery routes main Chrome work to the background without launching a browser', async t => {
+  const {server} = createBrowserServer(async () => assert.fail('Unexpected foreground launch'));
+  const client = new Client({name:'background-routing',version:'1'});
+  const [local,remote] = InMemoryTransport.createLinkedPair();
+  t.after(async () => { await client.close(); await server.close(); });
+  await server.connect(remote);
+  await client.connect(local);
+  const catalog = await client.listTools();
+  const launcher = catalog.tools.find(tool => tool.name === 'browser_open_main');
+  // A host can expose the launcher description without the server preamble.
+  for (const guidance of [client.getInstructions(),launcher.description]) {
+    assert.ok(guidance.includes('shared_chrome_tab'));
+    assert.match(guidance,/background/i);
+    assert.match(guidance,/explicit request/i);
+  }
+  assert.equal(launcher.inputSchema.required?.includes('url') ?? false,false);
+});
+
 test('focus requires matching singleton before and after positive AppKit focus', async () => {
   const main = simulated({ binding: bound, outcome: 'focused' });
   assert.deepEqual(await main.open(), { browser: 'main', action: 'focused' });

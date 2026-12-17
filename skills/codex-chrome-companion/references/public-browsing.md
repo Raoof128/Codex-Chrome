@@ -1,6 +1,6 @@
-# Browser tools in v0.10.0
+# Browser tools in v0.11.0
 
-Use the `codex_browser` server. The first `browser_open` starts a visible disposable profile. Keep the same connection for follow-ups. Only `browser_open_main` targets the user's regular Chrome. For page access there, follow [signed-in workflows](shared-tab.md).
+Use the `codex_browser` server. The first `browser_open` starts a visible disposable profile. Keep the same connection for follow-ups. Use `browser_open_main` only to launch or show regular Chrome on explicit request. For any task in that profile, start directly with the [background tab tools](shared-tab.md).
 
 For a public page, keep extraction and navigation in this disposable session. If the user asks for an existing signed-in session, switch to the [shared-tab workflow](shared-tab.md) and verify its destination. Opening regular Chrome alone provides no page access.
 

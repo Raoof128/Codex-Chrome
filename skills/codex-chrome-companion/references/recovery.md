@@ -2,10 +2,12 @@
 
 ## Check each layer
 
-1. **Codex chat.** Discover `codex_browser` and `shared_chrome_tab` in the current host. For v0.10.0 expect nine browser tools and 47 shared tools. A previously opened chat can retain an older catalog.
+1. **Codex chat.** Discover `codex_browser` and `shared_chrome_tab` in the current host. For v0.11.0 expect nine browser tools and 47 shared tools. A previously opened chat can retain an older catalog.
 2. **Server.** Call `tab_capabilities({})` before pairing. Check `serverVersion`, `tools` and `maxFillUtf16`. To compare, pass the shared tool names actually exposed to this chat as `clientTools`, omitting any MCP prefix. An omitted list returns `missingFromClient: null`. An empty result array after comparison means every advertised tool was present. If the call itself is missing, check the registration below.
 3. **Extension.** In an automatic session, check `extensionVersion` with `tab_status`. To check without selecting a tab, use `tab_browsers`, select the intended profile with `tab_select_browser`, check status and finish with `tab_stop`. After pairing, `tab_diagnose({})` also reports the running version and page diagnostics. It returns no page text. If an older extension cannot diagnose, check its version on `chrome://extensions`. Installing new files and loading them into Chrome are separate steps.
 4. **Page.** After diagnosis request fresh `tab_regions` or `tab_read` results. Check the selected pane and page state before assuming the page is empty.
+
+If selecting a task tab raises Chrome or switching tabs blocks ordinary reads, check that the running extension reports 0.11.0 or later. Preserve active shares before reloading. For a frozen or discarded task tab, wait for the user to restore it and read again. A foreground requirement for a capture or sign-in action is expected.
 
 If `tab_browsers` returns an empty list, check **Enable automatic access** in Chrome. A manual offer is still available. The panel distinguishes **Manual**, **Connecting**, **Connected** and **Paused**. A local companion connection by itself does not grant page access. The user can resume from **Access**. For several connections use the ID shown under Access. Refresh the list after a Chrome restart. After switching profiles, the old tab references expire. If one is rejected, call `tab_list` on the chosen profile. If a new action returns a site restriction, respect the policy. A popup review requires the intended tab to be selected. Click the toolbar icon for capture and attachment review.
 
@@ -28,7 +30,7 @@ Reloading **Codex Shared Tab** ends an active share. Leave an active share runni
 
 ## Sign-in and extraction
 
-- If `tab_fill` rejects `signIn` or `origin`, compare the server, running extension and current chat schema. Version 0.10.0 supports both arguments. Open a fresh chat after an upgrade. A regular field fill cannot substitute for a sign-in operation.
+- If `tab_fill` rejects `signIn` or `origin`, compare the server, running extension and current chat schema. Version 0.10.0 and later support both arguments. Open a fresh chat after an upgrade. A regular field fill cannot substitute for a sign-in operation.
 - If Chrome only focuses a field, check `autofilled` on a fresh `tab_read`. An unmatched field does not reveal whether a saved login exists. Chrome may require the user to select an account. [Sign-in steps](shared-tab.md#sign-in)
 - If a snapshot changes, discard the partial read and restart with the same scope and query at offset zero without a snapshot. Never combine chunks from different snapshots. For a stale pane, rediscover and verify the intended conversation first.
 

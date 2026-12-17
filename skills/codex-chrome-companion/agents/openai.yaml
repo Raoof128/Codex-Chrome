@@ -1,4 +1,7 @@
 interface:
   display_name: "Codex Chrome Companion"
-  short_description: "Read Chrome pages, search conversations and fill forms"
-  default_prompt: "Use $codex-chrome-companion to find the deadline in the article open in my current Chrome tab and quote the relevant sentence."
+  short_description: "Work in Chrome tabs in the background"
+  default_prompt: "Use $codex-chrome-companion to summarize my current Chrome tab in the background while I keep working."
+
+policy:
+  allow_implicit_invocation: true

@@ -378,3 +378,79 @@ test("sign-in never enters a review popup or reaches the page on a manual share"
   assert.equal(scripts.length,1);
   assert.ok(!JSON.stringify(await ui({ui:"status"})).includes("synthetic"));
 });
+
+test("automatic actions stay pinned through tab and window switches, including mid-read", async t => {
+  const {chrome,tab,port,ui,command,scripts,onActivated} = await controls(t,{automatic:true});
+  chrome.permissions.enabled=true;
+  await ui({ui:"access"});
+  port.onMessage.emit({type:"ready"});
+  const channel="a".repeat(32);
+  await command("start","start",{channel,chromeYolo:true});
+  const original=chrome.scripting.executeScript;
+  chrome.scripting.executeScript=async request=>{
+    assert.equal(request.target.tabId,tab.id);
+    assert.equal(request.args[5],true);
+    if (request.args[2]==="read") {
+      tab.active=false;
+      onActivated.emit({tabId:9,windowId:tab.windowId});
+      chrome.windows.onFocusChanged.emit(6);
+      chrome.windows.getLastFocused=async()=>({id:6,state:"normal"});
+      chrome.tabs.query=async()=>[{id:9,windowId:6,active:true}];
+    }
+    return original(request);
+  };
+  await command("read","read",{channel});
+  assert.equal(port.sent.at(-1).ok,true);
+  await command("click","click",{channel,ref:"item"});
+  assert.equal(port.sent.at(-1).ok,true);
+  assert.deepEqual(scripts.at(-1).target,{tabId:tab.id,documentIds:["doc1"]});
+  for (const [op,extra] of [["screenshot",{}],["gif",{action:"start"}],["debug",{action:"start"}],
+    ["resize",{width:800,height:600}],["upload",{ref:"file"}],["download",{ref:"link"}],
+    ["fill",{ref:"login",signIn:"chrome",origin:new URL(tab.url).origin}]]) {
+    await command(op,op,{channel,...extra});
+    assert.match(port.sent.at(-1).error,/in front/);
+  }
+  for (const field of ["frozen","discarded","incognito"]) {
+    tab[field]=true;
+    await command(field,"read",{channel});
+    assert.equal(port.sent.at(-1).ok,false);
+    tab[field]=false;
+  }
+  assert.equal(scripts.length,3);
+});
+
+test("background selection never activates a window and only the target can approve", async t => {
+  const {chrome,tab,port,ui,command,scripts,onActivated} = await controls(t,{automatic:true});
+  chrome.permissions.enabled=true;
+  await ui({ui:"access"});
+  port.onMessage.emit({type:"ready"});
+  const channel="c".repeat(32);
+  const other={...tab,id:7,active:true};
+  tab.active=false;
+  let front=other,popups=0;
+  chrome.tabs.query=async opts=>opts.active ? [front] : [tab,other];
+  chrome.action.openPopup=async()=>{ popups++; };
+  await command("list","list",{channel});
+  const ref=port.sent.at(-1).data.tabs.find(row=>!row.active).tab;
+  await command("select","select",{channel,tab:ref});
+  assert.equal(port.sent.at(-1).ok,true);
+  await command("read","read",{channel});
+  await command("click","click",{channel,ref:"item"});
+  assert.equal(popups,0);
+  assert.equal((await ui({ui:"status"})).pending,null);
+  assert.equal((await ui({ui:"status"})).reviewElsewhere,true);
+  front=tab;
+  tab.active=true;
+  onActivated.emit({tabId:tab.id,windowId:tab.windowId});
+  const {token}=(await ui({ui:"status"})).pending;
+  tab.active=false;
+  front=other;
+  onActivated.emit({tabId:other.id,windowId:tab.windowId});
+  assert.equal((await ui({ui:"decision",tabId:other.id,token,allow:true})).ok,false);
+  assert.equal(scripts.length,2);
+  tab.active=true;
+  front=tab;
+  assert.equal((await ui({ui:"decision",token,allow:true})).ok,true);
+  assert.equal(scripts.at(-1).phase,"apply");
+  assert.equal(scripts.at(-1).target.tabId,tab.id);
+});

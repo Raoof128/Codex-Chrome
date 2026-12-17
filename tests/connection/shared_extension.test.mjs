@@ -447,3 +447,24 @@ test("simulated browser autofill reports only state and cannot be overwritten",a
   const focus=await run("apply",{op:"fill",ref:password.ref,origin,signIn:"chrome"},true);
   assert.deepEqual(focus.data,{focused:true,autofilled:true});
 });
+
+test("only the trusted background argument enables hidden page operations",async t=>{
+  const {page,run}=await fixture(t,'<main>Example content</main><input type="search" aria-label="Find"><button>Go</button>');
+  await page.evaluate(()=>Object.defineProperty(document,"visibilityState",{value:"hidden"}));
+  assert.equal((await run("read",{op:"read",background:true},true)).ok,false);
+  const background=(phase,command)=>page.evaluate(args=>window.testOperation(...args),[origin,"session",phase,command,false,true]);
+  const text=await background("read",{op:"text",limit:5});
+  assert.ok(text.data.snapshot);
+  const result=await background("read",{op:"read"});
+  const ref=result.data.controls.find(item=>item.label==="Find").ref;
+  const command={op:"fill",ref,text:"draft"};
+  assert.equal((await background("prepare",command)).ok,true);
+  assert.equal((await run("apply",command)).ok,false);
+  assert.equal((await background("apply",command)).ok,true);
+  assert.equal(await page.locator("input").inputValue(),"draft");
+});
+
+test("inherited new-window targets cannot open a foreground tab",async t=>{
+  const {read}=await fixture(t,'<base target="_blank"><a href="/next">New tab</a><a target="_self" href="/here">Same tab</a><form><button>Submit</button></form>');
+  assert.deepEqual((await read()).controls.map(item=>item.label),["Same tab"]);
+});

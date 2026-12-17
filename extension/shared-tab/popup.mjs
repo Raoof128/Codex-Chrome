@@ -126,6 +126,7 @@ async function refresh() {
     else if (state.connecting) message("Connecting to Codex…");
     else if (state.yolo) message("YOLO is on. Actions run without review.", "warning");
     else if (state.shared) message("Codex can work on this tab.");
+    else if (state.reviewElsewhere) message("Select the task tab to review a pending action.", "warning");
     else if (state.chats)
       message(state.chats + " automatic session" + (state.chats === 1 ? "" : "s") + " connected.");
     else if (state.elsewhere) message("Return to the tab you shared to continue.");
@@ -136,7 +137,7 @@ async function refresh() {
         ? "Automatic connection is on"
         : "Reconnecting to Chrome…";
     el("access-info").textContent = automatic
-      ? "Codex can use signed-in HTTPS tabs on request. Turn off access to prevent new connections."
+      ? "Codex works in the background on requested HTTPS tabs. You can switch tabs while it works."
       : "Connect existing and new HTTPS tabs on request, including signed-in sites. Review sensitive actions in the toolbar.";
     el("toggle").textContent = automatic ? "Turn off automatic access" : "Enable automatic access";
     el("toggle").classList.toggle("granted", !!automatic);

@@ -2,6 +2,20 @@
 
 For installation and activation, see the [current setup guide](../../README.md#upgrade-an-existing-installation). Each dated entry records its own tested version. Earlier tool counts, permissions and connection experiments describe those builds.
 
+## 17 December 2026 · v0.11.0 background tabs
+
+[Automatic tasks](../../README.md#background-work) now select existing tabs without raising Chrome and create inactive tabs in the task group. A switch of tabs or windows preserves the task’s document references. Manual pairing, site policy, review and foreground capture checks remain in effect. No permission changes were needed.
+
+The full local `make e2e` run passed 350 tests (126 contracts, 12 fixtures, 92 Python runtime and 120 Node) with zero failures, errors, cancellations or skips. All 17 reader cases passed. The [tool inventory](tool-coverage-0.11.0.json) covers all 65 tools, including 47 shared, nine browser and nine fixture tools. Both installed Codex hosts and the native Swift panel passed. The three synthetic workflows made 109 calls with no duplicate effects. The native panel made another 20 calls.
+
+All 24 interface states passed with axe-core 4.11.4. An initial run with 4.10.3 stopped on inconclusive contrast results and a keyboard warning. The project's 4.11.4 audit completed 18 contrast rechecks and reported zero violations. An independent keyboard check in Chrome 159 reached the scrollable popup message with Tab and scrolled it with End.
+
+The installed Codex skill defaults to automatic background work. Both terminal and desktop Codex discovered the enabled user skill from the project and home directories. Fresh server catalogs directed main Chrome tasks to the shared tab tools. The foreground launcher is reserved for explicit requests to show Chrome. Existing Codex chats may retain earlier tool descriptions.
+
+Chrome for Testing 159.0.8154.6 ran `node tests/shared_tab_smoke.mjs --automatic --full` and `node tests/shared_tab_smoke.mjs --reconnect` in temporary profiles. The automatic checks covered inactive selection and creation, reads and scrolling, navigation, filling and clicking while another tab was selected, retained foreground draft focus, and refusal of background screenshots and debugger attachment. Manual sharing denied a background read and resumed on the original tab. An activation listener caught no transient task-tab switches during background creation, selection, navigation, closing, filling or scrolling. The foreground draft kept its text, focus and selected range. Separate worker tests covered switching windows during a read and denying approval from a different tab.
+
+All 23 installed host and extension file hashes matched. The Chrome card and live automatic connection reported 0.11.0. In regular Chrome, a temporary example.org tab stayed selected by the task and inactive in Chrome before and after reading its title and body. The test closed its tabs and stopped the connections. Form interactions used synthetic pages only.
+
 ## 16 December 2026 · v0.10.0 sign-in fields
 
 [Release commit `6d09ae6`](https://github.com/Raoof128/Codex-Chrome/commit/6d09ae60538e303253a4c853bcbc260aae4e87a3) brought the direct YOLO requests, loaded-text reader and sign-in controls to `main` together. The entries for 0.8.0 through 0.9.0 below document the earlier local builds.
