@@ -2,6 +2,12 @@
 
 For installation and activation, see the [current setup guide](../../README.md#upgrade-an-existing-installation). Each dated entry records its own tested version. Earlier tool counts, permissions and connection experiments describe those builds.
 
+## 21 December 2026 · v0.12.0 source release
+
+Run `make package` at [commit `dd51949`](https://github.com/Raoof128/Codex-Chrome/commit/dd51949ff954cd4484a5efbc750afa3cf827aff2) to reproduce `dist/codex-chrome-companion-0.12.0.zip`. Its SHA-256 is `11df9c7a328c464e8f3cd10f9ab4d270cf54f1ade281f7231ebd45920f9c368d`. A clean export of that commit produced the same bytes. All 454 files and their modes matched the Git tree. This history is part of the ZIP, so subsequent entries change its checksum.
+
+The release differs from the archive used for the clean installation test in three documents only. We updated the skill, its shared-tab reference and this history after activation. All 406 tests passed again with `make check`. On 21 December, 59 focused worker, shared-server and skill checks passed with zero failures, cancellations or skips. The release checks also verified 211 local documentation links outside the original plan pack and found no secrets in the staged changes. All results are local.
+
 ## 19–20 December 2026 · v0.12.0 local audit
 
 The [file-by-file audit](audit-0.12.0.md) records checks for every path in the starting checkout and the new test and coverage files. The [tool inventory](tool-coverage-0.12.0.json) lists successful calls by mode. This entry records local testing. It makes no claim about a hosted build or a published release.
