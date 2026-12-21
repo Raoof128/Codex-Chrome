@@ -66,8 +66,10 @@ struct PanelSmoke {
                     model.transfer()
                     try await wait { model.usable && model.status?.owner == args[2] }
                 case "stop":
-                    await model.stop().value
-                    guard !model.renewing, model.status?.latchEnabled == false,
+                    let stopped = model.stop()
+                    guard model.stopping, !model.usable, !model.renewing else { throw Failure.state }
+                    await stopped.value
+                    guard !model.stopping, !model.renewing, model.status?.latchEnabled == false,
                           model.message.hasPrefix("Stop acknowledged") else { throw Failure.state }
                 case "close":
                     await model.closeWindow().value

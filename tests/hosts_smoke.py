@@ -1,6 +1,7 @@
 """Exercise the real registered Companion from both installed macOS Codex hosts."""
 
 import asyncio
+import errno
 from contextlib import asynccontextmanager, closing
 import json
 import os
@@ -417,8 +418,16 @@ if __name__ == "__main__":
         subprocess.SubprocessError,
         sqlite3.Error,
     ) as exc:
-        print(
-            f"Host smoke failed: {exc if isinstance(exc, ValueError) else type(exc).__name__}",
-            file=sys.stderr,
-        )
+        # Show which operation failed without dumping process arguments, paths,
+        # page bodies or other private diagnostics from a host.
+        detail = str(exc) if isinstance(exc, ValueError) else type(exc).__name__
+        if isinstance(exc, OSError):
+            detail += " " + errno.errorcode.get(exc.errno, "unknown errno")
+        trace = exc.__traceback__
+        where = []
+        while trace:
+            if trace.tb_frame.f_globals.get("__name__") == __name__:
+                where.append(f"{trace.tb_frame.f_code.co_name}:{trace.tb_lineno}")
+            trace = trace.tb_next
+        print(f"Host smoke failed: {detail} at {' > '.join(where)}", file=sys.stderr)
         raise SystemExit(1)

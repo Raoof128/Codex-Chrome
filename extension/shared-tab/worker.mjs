@@ -8,6 +8,7 @@ import {operatePage} from "./page.mjs";
 const hostName = "com.codex_chrome.shared_tab";
 const popupUrl = chrome.runtime.getURL("popup.html");
 const loadingMessage = "The shared tab is still loading. Read again in a moment.";
+const expiredMessage = "Approval expired. Request the action again.";
 class PageUnavailable extends Error {}
 let session = null;
 let lastNotice = "";
@@ -131,6 +132,22 @@ function inBackground(s, command) {
   return Boolean(s.channel && !command.signIn && backgroundOps.has(command.op));
 }
 
+// On macOS Chrome can mark its own window unfocused while the toolbar
+// popup holds focus. Ask the popup at dispatch time. An old decision or
+// an open popup alone says nothing about the current foreground window.
+async function focusedPopup(s) {
+  try {
+    const reply = await chrome.runtime.sendMessage({event:"shared-tab-focus"});
+    if (reply?.focused !== true || reply.tabId !== s.tabId || reply.windowId !== s.windowId)
+      return false;
+    const tab = await selected();
+    return live(s) && tab?.id === s.tabId && tab.windowId === s.windowId &&
+      !tab.incognito && !tab.pendingUrl && originOf(tab.url) === s.origin;
+  } catch {
+    return false;
+  }
+}
+
 async function verify(s, reading = false, background = false) {
   if (!live(s) || !s.ready) throw Error("Sharing ended.");
   await workflows.ready;
@@ -147,7 +164,10 @@ async function verify(s, reading = false, background = false) {
   }
   if (tab.incognito || tab.windowId !== s.windowId || tab.discarded || tab.frozen)
     throw new PageUnavailable("The shared tab moved, was discarded or is frozen. Ask the user to restore it.");
-  if (!background && (!tab.active || tab.windowId !== win.id || win.state === "minimized"))
+  // The last Chrome window may still report an active tab while the user
+  // works in another app. Foreground-only requests cannot use that window.
+  if (!background && (!tab.active || tab.windowId !== win.id || win.state === "minimized" ||
+      (s.channel && win.focused === false && !await focusedPopup(s))))
     throw new PageUnavailable("This operation needs the shared tab in front. Ask the user to select it.");
   // A modern site can keep loading resources after its visible DOM is ready.
   // Reads use the document's actual readiness; writes wait for navigation to finish.
@@ -177,7 +197,8 @@ async function inject(s, phase, command) {
   const background = inBackground(s, command);
   await verify(s, phase === "read" || phase === "viewport", background);
   const doc = s.documentId;
-  if (phase !== "read" && !doc) throw Error("Read the shared tab again.");
+  if (phase !== "read" && !doc)
+    throw new PageUnavailable(command.region ? "Use tab_regions to choose a fresh pane." : "Use tab_read to get fresh controls before this action.");
   if (!live(s) || s.work !== command.id) throw Error("Sharing ended.");
   const allowSignIn = workflows.yolo(s);
   if (command.signIn && (!allowSignIn || command.origin !== s.origin || s.signInDocument !== doc ||
@@ -383,7 +404,7 @@ async function receive(s, message) {
   const extras = {debug:["action"],console:["query","errors","limit","clear"],network:["query","limit","clear"],
     upload:["imagesOnly"],download:[],computer:["action","key","to","x","y","shift","repeat"],page:["depth","limit"],text:["offset","limit","region","scope","query","snapshot"],
     group_read:["query"],resize:["width","height"],screenshot:["x","y","width","height","save"],locate:["query"],
-    gif:["action"],javascript:["expression"],shortcuts:[],shortcut_run:["shortcut"]};
+    gif:["action"],javascript:["expression"],shortcuts:[],shortcut_run:["shortcut"],scroll:["target"]};
   const extra = Object.hasOwn(extras,op) ? extras[op] : null;
   for (const key of extra ?? []) allowed.add(key);
   if (scoped) allowed.add("region");
@@ -415,6 +436,7 @@ async function receive(s, message) {
       ("depth" in message && !within(message.depth,1,12)) || ("offset" in message && !within(message.offset,0,500000)) ||
       ["errors","clear","imagesOnly","save"].some(key => key in message && typeof message[key] !== "boolean") ||
       ("scope" in message && ("region" in message || !["page","main"].includes(message.scope))) ||
+      ("target" in message && message.target !== "page") ||
       ("snapshot" in message && (typeof message.snapshot !== "string" || !/^[0-9a-f]{64}$/.test(message.snapshot))) ||
       ((scoped || "region" in message) && (typeof region !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(region))) ||
       (timeoutMs !== undefined && (!Number.isInteger(timeoutMs) || timeoutMs < 250 || timeoutMs > 5000)) ||
@@ -534,7 +556,7 @@ async function receive(s, message) {
     const token = crypto.randomUUID();
     const duration = op === "fill" && text.length > 256 ? 75000 : 45000;
     s.pending = {command, preview:prepared.data, token, expiresAt:Date.now()+duration, timer:setTimeout(() => {
-      finish(s, id, {ok:false,error:"Approval expired. Request the action again."});
+      finish(s, id, {ok:false,error:expiredMessage});
     }, duration)};
     badge(s.tabId, "?");
     notify();
@@ -688,6 +710,13 @@ async function popup(request) {
   if (request.ui !== "decision" || !s?.ready || s.tabId !== tab.id || s.origin !== origin || !s.pending ||
       s.pending.token !== request.token || typeof request.allow !== "boolean") return {ok:false,error:"That action is no longer pending."};
   const {command,timer} = s.pending;
+  // Chrome may delay the timer while the popup is choosing a file or
+  // requesting a permission. Check the deadline at the point of approval.
+  if (Date.now() >= s.pending.expiresAt) {
+    const expired = {ok:false,error:expiredMessage};
+    finish(s, command.id, expired);
+    return expired;
+  }
   clearTimeout(timer);
   s.pending = null;
   notify();
@@ -700,6 +729,7 @@ async function popup(request) {
 chrome.runtime.onMessage.addListener((request, sender, respond) => {
   if (sender.id === chrome.runtime.id && sender.url === chrome.runtime.getURL("panel.html") && request?.action) {
     workflows.panel(request).then(data => respond({ok:true,data:{...data,automatic:automatic.enabled,online:automatic.ready,browser:automatic.browser,
+      yoloActive:automatic.all().some(s=>s.tabId && workflows.yolo(s)),
       reviewing:sessions().some(s=>!!s.pending)}}),
       error => respond({ok:false,error:error.message || "Panel operation unavailable."}));
     return true;
@@ -728,6 +758,12 @@ function leaveTab(s) {
   // Preserve document pins and pending reviews. Decisions still require the
   // original tab, origin and one-time token. Never carry a capture across.
   if (s.channel && !s.foregroundWork) return;
+  if (s.channel && s.pending) {
+    // A pending foreground review has not dispatched. Retire its token
+    // without making the chat reconnect or follow the newly selected tab.
+    finish(s, s.work, {ok:false,error:"Review cancelled when the task tab lost focus. No action was taken."});
+    return;
+  }
   if (!s.keepPaired || !s.ready || s.work) {
     stop(s, "Sharing ended when you switched away.");
     return;

@@ -17,8 +17,12 @@ import { Client } from '../spikes/connection/node_modules/@modelcontextprotocol/
 import { StdioClientTransport } from '../spikes/connection/node_modules/@modelcontextprotocol/sdk/dist/esm/client/stdio.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
+const workflowModel = process.argv.includes('--workflow-model');
+const modelTest = workflowModel || process.argv.includes('--extractor-model');
 const auto = process.argv.includes('--automatic');
 const full = process.argv.includes('--full');
+const minimized = process.argv.includes('--minimized');
+const windowsOnly = !full && (minimized || process.argv.includes('--two-windows'));
 const exercised = new Set();
 const scratch = await mkdtemp(join(tmpdir(), 'codex-selected-tab-smoke-'));
 const originId = 'napjlmnohemcckhlcdjamdppcpheajaa';
@@ -71,6 +75,7 @@ function fixture(req, res) {
     return res.end('Companion fixture text');
   }
   if (req.url === '/sibling') return res.end('<h1>' + siblingMarker + '</h1>');
+  if (req.url === '/typing') return res.end('<label>Unrelated work <textarea id="draft"></textarea></label>');
   if (req.url === '/catalogue' && member)
     return res.end('<title>Catalogue</title><table><tr><th>Colour</th></tr><tr><td>Red</td></tr></table>');
   if (req.url === '/guide' && member) return res.end('<title>Store guide</title><h1>Store guide</h1>');
@@ -195,6 +200,9 @@ try {
   const origin = 'https://127.0.0.1:' + shop.address().port;
   const launchBrowser = (folder=profile) => chromium.launchPersistentContext(folder, {
     env: {...process.env, HOME:scratch},
+    // A fixed Playwright viewport resets window bounds when a tab opens.
+    // Leave Chrome's native bounds alone during the minimized-window test.
+    ...(minimized ? {viewport:null} : {}),
     channel: 'chromium', headless: false, chromiumSandbox: true, ignoreDefaultArgs: ['--disable-extensions'],
     // CDP's loadUnpacked is session-scoped. Configure the fixture extension on
     // each browser launch so the restart test exercises its startup hooks.
@@ -237,8 +245,10 @@ try {
   await client.connect(transport());
   if (auto) {
     await exerciseAutomatic({origin, selected, sibling, cdp, transport, profile, launchBrowser});
-    if (process.argv.includes('--extractor-model')) {
-      console.log('Verified Codex extraction in the temporary profile.');
+    if (modelTest) {
+      console.log('Verified Codex model turn in the temporary profile.');
+    } else if (windowsOnly) {
+      console.log(JSON.stringify({browser:version, automatic:true, twoWindows:true}));
     } else {
       await browserContext.close();
       browserContext = await launchBrowser();
@@ -340,7 +350,7 @@ try {
     async () => assert.equal(await selected.locator('input').inputValue(), ''));
   assert.ok(!fill.isError, fill.content[0]?.text);
   assert.equal(await selected.locator('input').inputValue(), 'pencils');
-  const draft = 'Long draft\n' + 'سلام، امروز می‌نویسم 👋 English paragraph.\n'.repeat(120);
+  const draft = ('Long draft\n' + 'سلام، امروز می‌نویسم 👋 English paragraph.\n'.repeat(120)).padEnd(32000, '界');
   const note = (await success('tab_read')).controls.find(c => c.label === 'Message');
   assert.ok(note);
   const longFill = await review('tab_fill', { ref:note.ref, text:draft }, '#allow', 'Message',
@@ -430,6 +440,10 @@ async function watchSelection(worker) {
       if (event.windowId === watch.windowId && event.tabId !== watch.id) watch.changes++;
     };
     chrome.tabs.onActivated.addListener(watch.listener);
+    watch.focus = id => {
+      if (id !== chrome.windows.WINDOW_ID_NONE && id !== watch.windowId) watch.changes++;
+    };
+    chrome.windows.onFocusChanged.addListener(watch.focus);
     self.selectionWatch = watch;
   });
 }
@@ -439,10 +453,114 @@ async function assertSelectionKept(worker) {
     const watch = self.selectionWatch;
     const [front] = await chrome.tabs.query({active:true, lastFocusedWindow:true});
     chrome.tabs.onActivated.removeListener(watch.listener);
+    chrome.windows.onFocusChanged.removeListener(watch.focus);
     delete self.selectionWatch;
     return {sameTab:front?.id === watch.id, changes:watch.changes};
   });
   assert.deepEqual(result, {sameTab:true, changes:0});
+}
+
+// The first group must open where the task started, even if the user has
+// switched windows since selection. Check both the active window and the
+// inactive task window, including transient changes and ongoing editing.
+async function exerciseTwoWindows(origin, worker) {
+  const list = await success('tab_list', {origin, userIntent:'use_main_chrome'});
+  assert.equal(list.reviewMode, 'yolo');
+  const shop = list.tabs.filter(row => row.title === 'Fixture shop');
+  assert.equal(shop.length, 1);
+  assert.equal((await success('tab_select', {tab:shop[0].tab})).origin, origin);
+  const task = await worker.evaluate(async () => {
+    const [active] = await chrome.tabs.query({lastFocusedWindow:true, active:true});
+    return {id:active.id, windowId:active.windowId};
+  });
+  const writing = origin + '/typing';
+  const win = await worker.evaluate(async url =>
+    (await chrome.windows.create({url, focused:true})).id, writing);
+  const stillMinimized = () => worker.evaluate(async id => {
+    const task = await chrome.windows.get(id);
+    return task.state === 'minimized' && !task.focused;
+  }, task.windowId);
+  try {
+    const editor = await until(() => browserContext.pages().find(p => p.url() === writing), 'test writer');
+    await editor.locator('#draft').fill('writing in another window');
+    await until(() => editor.evaluate(() => document.hasFocus()), 'focused test writer');
+    await editor.locator('#draft').evaluate(field => {
+      field.setSelectionRange(3, 11);
+      field.onblur = () => { field.dataset.blurred = 'yes'; };
+    });
+    if (minimized) {
+      await worker.evaluate(id => chrome.windows.update(id, {state:'minimized'}), task.windowId);
+      await until(stillMinimized, 'minimized task window');
+    }
+    await watchSelection(worker);
+    await worker.evaluate(id => {
+      const watch = self.selectionWatch;
+      watch.activation = event => { if (event.windowId === id) watch.changes++; };
+      chrome.tabs.onActivated.addListener(watch.activation);
+    }, task.windowId);
+    assert.match((await success('tab_text')).text, /Members-only sketchbook/);
+    assert.equal((await success('tab_open', {url:origin + '/'})).origin, origin);
+    const windows = await worker.evaluate(async () =>
+      (await chrome.tabs.query({groupId: (await chrome.tabGroups.query({title:'Codex'})).at(-1).id}))
+        .map(tab => ({windowId:tab.windowId, active:tab.active})));
+    assert.deepEqual(windows, [{windowId:task.windowId, active:false}]);
+    if (minimized) assert.ok(await stillMinimized(), 'opening a tab restored the task window');
+    assert.match((await success('tab_text')).text, /End of catalogue/);
+    const panel = await success('tab_scroll', {direction:'bottom'});
+    assert.equal(panel.scroll.target, 'panel');
+    assert.ok(panel.scroll.atBottom);
+    const bottom = await success('tab_scroll', {direction:'bottom', target:'page'});
+    assert.equal(bottom.scroll.target, 'page');
+    assert.ok(bottom.scroll.moved && bottom.scroll.atBottom);
+    assert.match(bottom.text, /End of catalogue/);
+    assert.ok((await success('tab_scroll', {direction:'top', target:'page'})).scroll.atTop);
+    assert.ok((await success('tab_scroll', {direction:'top'})).scroll.atTop);
+    const pane = (await success('tab_regions')).panes.find(p => p.role === 'log');
+    assert.match((await success('tab_text', {region:pane.region})).text, /Older fixture row/);
+    const field = (await success('tab_read')).controls.find(c => c.label === 'Message');
+    await success('tab_fill', {ref:field.ref, text:'task draft'});
+    const target = await until(async () => {
+      for (const page of browserContext.pages()) {
+        if (page.url() === origin + '/' && await page.evaluate(() =>
+          document.querySelector('textarea')?.value === 'task draft')) return page;
+      }
+    }, 'background draft');
+    // Playwright can emulate page visibility. Use Chrome's tab selection
+    // and window focus, independently of document.hidden.
+    const focus = await worker.evaluate(async () => {
+      const [group] = await chrome.tabGroups.query({title:'Codex'});
+      const [tab] = await chrome.tabs.query({groupId:group.id});
+      return {active:tab.active, focused:(await chrome.windows.get(tab.windowId)).focused};
+    });
+    assert.deepEqual(focus, {active:false, focused:false});
+    if (minimized) assert.ok(await stillMinimized(), 'reading or editing restored the task window');
+    for (const [name, args] of [['tab_screenshot', {}], ['tab_debug', {action:'start'}]]) {
+      const rejected = await call(name, args);
+      assert.ok(rejected.isError);
+      assert.match(rejected.content[0].text, /foreground|select|active/i);
+    }
+    const link = (await success('tab_read')).controls.find(c => c.label === 'Store guide');
+    await success('tab_click', {ref:link.ref});
+    await target.waitForURL(origin + '/guide', {timeout:5000});
+    assert.equal((await success('tab_read')).title, 'Store guide');
+    assert.ok((await success('tab_close')).closed);
+    assert.deepEqual(await success('tab_stop'), {state:'idle'});
+    await worker.evaluate(() => chrome.tabs.onActivated.removeListener(self.selectionWatch.activation));
+    await assertSelectionKept(worker);
+    if (minimized) assert.ok(await stillMinimized(), 'clicking or closing restored the task window');
+    const active = await worker.evaluate(async windowId =>
+      (await chrome.tabs.query({windowId, active:true}))[0].id, task.windowId);
+    assert.equal(active, task.id);
+    assert.deepEqual(await editor.locator('#draft').evaluate(el =>
+      [document.hasFocus(), document.activeElement === el, el.dataset.blurred || '', el.value,
+        el.selectionStart, el.selectionEnd]), [true, true, '', 'writing in another window', 3, 11]);
+    console.log(JSON.stringify({backgroundWindows:2, minimized, taskWindowPreserved:true,
+      editorPreserved:true, nestedScroll:true}));
+  } finally {
+    if (minimized)
+      await worker.evaluate(id => chrome.windows.update(id, {state:'normal'}), task.windowId);
+    await worker.evaluate(id => chrome.windows.remove(id), win);
+  }
 }
 
 async function exerciseAutomatic({origin, selected, sibling, cdp, transport, profile, launchBrowser}) {
@@ -459,10 +577,31 @@ async function exerciseAutomatic({origin, selected, sibling, cdp, transport, pro
     const profiles=await success('tab_browsers');
     assert.equal(profiles.browsers.length,1);
     assert.ok(profiles.current);
-    if (process.argv.includes('--extractor-model')) {
+    if (modelTest) {
       await success('tab_stop');
-      await exerciseExtractorModel({root, scratch, selected, profile:profiles.current});
+      if (workflowModel) {
+        const {exerciseWorkflowModel} = await import('./extractor_e2e.mjs');
+        await sibling.bringToFront();
+        const watcher = browserContext.serviceWorkers().find(w => w.url().includes(originId));
+        await watchSelection(watcher);
+        const receipt = await exerciseWorkflowModel({root, scratch, selected, profile:profiles.current});
+        await assertSelectionKept(watcher);
+        console.log(JSON.stringify({...receipt,foregroundPreserved:true}));
+      } else {
+        await exerciseExtractorModel({root, scratch, selected, profile:profiles.current});
+      }
       return;
+    }
+    if (full || windowsOnly) {
+      await success('tab_stop');
+      const worker = browserContext.serviceWorkers().find(w => w.url().includes(originId));
+      await sibling.bringToFront();
+      await exerciseTwoWindows(origin, worker);
+      if (windowsOnly) return;
+      await selected.bringToFront();
+      const reset = await success('tab_list', {origin});
+      assert.equal(reset.tabs.length, 2);
+      initial.tabs = reset.tabs;
     }
     const paired = await success('tab_share');
     assert.equal(paired.state,'paired');
@@ -484,6 +623,7 @@ async function exerciseAutomatic({origin, selected, sibling, cdp, transport, pro
     assert.equal((await call('tab_debug',{action:'start'})).isError,true);
     assert.ok(listing.tabs.every(row => !row.title && !row.url));
     assert.equal((await call('tab_select',{tab:ref})).isError,true);
+    assert.equal((await call('tab_read')).isError,true,'failed selection must detach the older tab');
     await success('tab_select',{tab:listing.tabs.find(row => row.active).tab});
     await success('tab_read');
     await exerciseExtractor({selected,call,success,mode:'automatic'});
@@ -623,12 +763,20 @@ async function exerciseAutomatic({origin, selected, sibling, cdp, transport, pro
     await panel.locator('#mode').selectOption('yolo');
     assert.match(await panel.locator('#modeHelp').innerText(), /without review/);
     await panel.locator('#block').fill(origin);
-    await panel.locator('#settings button.primary').click();
-    await until(async () => (await panel.locator('#notice').innerText())==='Access settings updated.','access setting saved');
-    await until(async () => (await success('tab_list',{origin})).tabs.length===0,'site block');
+    // Each policy save revokes current channels. Wait for this save's
+    // acknowledgement, since a previous success notice can still be visible.
+    const saveAccess = async () => {
+      await panel.locator('#unsaved').waitFor({state:'visible',timeout:5000});
+      await panel.locator('#settings button.primary').click();
+      await panel.locator('#unsaved').waitFor({state:'hidden',timeout:5000});
+      await until(async () => (await panel.locator('#notice').innerText())==='Access settings updated.','access setting saved');
+    };
+    await saveAccess();
+    assert.equal((await success('tab_list',{origin})).tabs.length,0,'site block');
+    await success('tab_stop');
     await panel.locator('#block').fill('');
-    await panel.locator('#settings button.primary').click();
-    await until(async () => (await success('tab_list',{origin})).tabs.length>0,'removing site block');
+    await saveAccess();
+    assert.ok((await success('tab_list',{origin})).tabs.length>0,'removing site block');
     await selected.bringToFront();
     assert.equal((await success('tab_share')).reviewMode, 'yolo');
     const before = basket;
@@ -644,7 +792,7 @@ async function exerciseAutomatic({origin, selected, sibling, cdp, transport, pro
 
     await panel.bringToFront();
     await panel.locator('#mode').selectOption('auto');
-    await panel.locator('#settings button.primary').click();
+    await saveAccess();
     await until(()=>worker.evaluate(async ()=>(await chrome.storage.local.get('policy')).policy.mode==='auto'),
       'return to automatic navigation');
     await selected.bringToFront();
@@ -666,6 +814,30 @@ async function exerciseAutomatic({origin, selected, sibling, cdp, transport, pro
     await success('tab_fill',{ref:requested.ref,text:'direct request'});
     assert.equal(await selected.locator('[name=query]').inputValue(),'direct request');
     assert.ok((await success('tab_read')).text.includes(signedInMarker));
+    // Exercise custom menu controls through every layer while the sibling has focus.
+    await selected.evaluate(() => {
+      const menu = document.createElement('section');
+      menu.id = 'menu-check';
+      menu.innerHTML = '<div role="button" data-tooltip="More actions" aria-expanded="false" style="height:24px"></div>' +
+        '<div role="menuitem" hidden>Expand notes</div>';
+      menu.firstChild.onmousedown = () => {
+        menu.firstChild.setAttribute('aria-expanded','true');
+        menu.lastChild.hidden = false;
+      };
+      menu.firstChild.onclick = () => { menu.dataset.duplicate = 'yes'; };
+      menu.lastChild.onclick = () => { menu.dataset.opened = 'yes'; };
+      document.body.prepend(menu);
+    });
+    const more = (await success('tab_locate',{query:'More actions'})).controls[0];
+    assert.equal(more.expanded,false);
+    await success('tab_computer',{ref:more.ref,action:'left_click'});
+    const menu = await success('tab_read');
+    assert.equal(menu.controls.find(c=>c.label==='More actions')?.expanded,true);
+    const notes = menu.controls.find(c=>c.role==='menuitem' && c.label==='Expand notes');
+    await success('tab_click',{ref:notes.ref});
+    assert.deepEqual(await selected.locator('#menu-check').evaluate(el=>({...el.dataset})),{opened:'yes'});
+    await selected.locator('#menu-check').evaluate(el=>el.remove());
+    await success('tab_read');
     await success('tab_scroll',{direction:'down',pixels:50});
     assert.ok((await success('tab_list',{origin})).tabs.some(row => row.selected && !row.active));
     await assertSelectionKept(worker);

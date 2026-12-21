@@ -42,6 +42,19 @@ test("narrow and short panels leave room for chat and keep Send beside the model
     );
   }
 });
+test("a task-scoped YOLO session is visible without changing profile settings", async (t) => {
+  const page = await fixture(t, {
+    state: { automatic: true, online: true, policy: { mode: "auto" }, yoloActive: true },
+  });
+  await page.locator("#status").filter({ hasText: "YOLO" }).waitFor();
+  assert.equal(await page.locator("#mode").inputValue(), "auto");
+  await page.evaluate(() => {
+    window.preview.yoloActive = false;
+    window.refreshFixture();
+  });
+  await page.locator("#status").filter({ hasText: "Connected" }).waitFor();
+});
+
 test("keyboard suggestions and slash shortcuts fill a draft without running it", async (t) => {
   const page = await fixture(t, {
     state: { shortcuts: [{ id: "a", name: "Brief", prompt: "Review the weekly report." }] },

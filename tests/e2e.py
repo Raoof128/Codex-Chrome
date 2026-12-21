@@ -49,8 +49,9 @@ def main() -> None:
     suite = run("check", "make", "check", timeout=480)
     if not re.search(r"^✔ browser_open_main focuses and routes", suite, re.M):
         raise AssertionError("Main launcher integration must pass, including on macOS")
-    if not re.search(r"^ℹ skipped 0$", suite, re.M) or re.search(
-        r"skipped=[1-9]", suite
+    if (
+        not re.search(r"^ℹ skipped 0$", suite, re.M)
+        or re.search(r"^ℹ (?:skipped|cancelled|todo) [1-9]|skipped=[1-9]", suite, re.M)
     ):
         raise AssertionError("A suite was skipped")
     py = list(map(int, re.findall(r"^Ran (\d+) tests", suite, re.M)))
@@ -83,10 +84,10 @@ def main() -> None:
         assert data["status"] == "passed" and not data["duplicateEffects"]
         invoked.update(data["successfulTools"])
         families[family] = data["mcpCalls"]
-    if not (ROOT / "dist/Companion Control.app").exists():
-        if list(running()):
-            raise RuntimeError("An operator window is in use")
-        run("compile", "make", "panel")
+    # A previously built bundle may still contain old Python modules or Swift code.
+    if list(running()):
+        raise RuntimeError("An operator window is in use")
+    run("compile", "make", "panel")
     native = json.loads(
         run(
             "swift-panel",
@@ -104,14 +105,33 @@ def main() -> None:
     )
     fixtures = exact(METHODS, invoked, "fixture")
     calls = {}
+    background = []
     for mode, flags in [
         ("manual", ["--reconnect"]),
         ("automatic", ["--automatic", "--full"]),
+        ("minimized", ["--automatic", "--minimized"]),
     ]:
         log = run(mode, "node", "tests/shared_tab_smoke.mjs", *flags)
         data = json.loads(log.strip().splitlines()[-1])
-        assert data["mode"] == mode
+        assert data["mode"] == ("manual" if mode == "manual" else "automatic")
         exact(SHARED_TAB_TOOLS, data["catalog"], mode)
+        if mode != "manual":
+            records = (json.loads(line) for line in log.splitlines() if line.startswith("{"))
+            checks = [item for item in records if "backgroundWindows" in item]
+            assert checks == [
+                {
+                    "backgroundWindows": 2,
+                    "minimized": mode == "minimized",
+                    "taskWindowPreserved": True,
+                    "editorPreserved": True,
+                    "nestedScroll": True,
+                }
+            ]
+            background.extend(checks)
+        if mode == "minimized":
+            # The main exercises must already cover every registered tool.
+            assert set(data["passed"]) <= set(calls["automatic"])
+            continue
         calls[mode] = data["passed"]
     shared = exact(SHARED_TAB_TOOLS, calls["manual"] + calls["automatic"], "shared")
     results = {
@@ -122,6 +142,7 @@ def main() -> None:
         "node": node,
         "shared": shared,
         "byMode": calls,
+        "background": background,
         "browser": public,
         "fixture": fixtures,
         "fixtureCalls": families,

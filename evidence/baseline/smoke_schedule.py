@@ -1,6 +1,7 @@
 """Emit unexecuted H0 smoke ledger rows for one comparison tier and surface."""
 
 import argparse
+from copy import deepcopy
 import hashlib
 import json
 import re
@@ -39,7 +40,7 @@ def schedule(tier: str, surface: str, configurations: list[str]):
                 for configuration in order:
                     sequence += 1
                     yield dict(
-                        template,
+                        deepcopy(template),
                         attemptId=f"{tier}.{surface}.{family}.{seed}.{repeat}.{configuration}",
                         tier=tier,
                         phase="exploratory_smoke",

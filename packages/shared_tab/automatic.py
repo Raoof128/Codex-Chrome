@@ -194,6 +194,10 @@ class AutomaticClient:
         authenticated = []
         try:
             for path in candidates:
+                browser = hashlib.sha256(path.name.encode()).hexdigest()[:16]
+                # A pinned panel should not open channels in other profiles.
+                if choice is not None and browser != choice:
+                    continue
                 peer = None
                 try:
                     info = path.lstat()
@@ -213,7 +217,6 @@ class AutomaticClient:
                             await receive(source), "host", proof(key, "host", nonce)
                         ):
                             raise WireError("Invalid host response.")
-                    browser = hashlib.sha256(path.name.encode()).hexdigest()[:16]
                     authenticated.append((source, peer, browser))
                     peer = None
                 except (FileNotFoundError, ConnectionRefusedError):
@@ -227,13 +230,14 @@ class AutomaticClient:
                         peer.close()
             if discover:
                 return [browser for _, _, browser in authenticated]
-            if choice is not None:
-                for i, (_, _, browser) in enumerate(authenticated):
-                    if browser == choice:
-                        self.close()
-                        self.source, self.peer, self.browser = authenticated.pop(i)
-                        return True
-                raise WireError("That browser disconnected. Use tab_browsers again.")
+            if choice is not None and not authenticated:
+                if os.getenv("CODEX_CHROME_PROFILE"):
+                    raise WireError(
+                        "Panel browser disconnected. Start a new task in that profile."
+                    )
+                raise WireError(
+                    "That browser disconnected. Use tab_browsers then tab_select_browser."
+                )
             if len(authenticated) > 1:
                 raise WireError(AMBIGUOUS)
             if not authenticated:

@@ -20,11 +20,19 @@ PROMPT = (
 
 
 def model_events(
-    prompt: str, *, manual: bool = False, fixture: tuple[Path, str] | None = None
+    prompt: str,
+    *,
+    manual: bool = False,
+    fixture: tuple[Path, str] | None = None,
+    fixture_workflow: bool = False,
 ) -> tuple[int, list[dict]]:
     with tempfile.TemporaryDirectory(prefix="companion-codex-check-") as work:
         # Use the same browser routing instructions as a new chat in the installed project.
-        (Path(work) / "AGENTS.md").write_bytes((ROOT / "AGENTS.md").read_bytes())
+        guidance = (ROOT / "AGENTS.md").read_text()
+        # Host skill discovery and shell access are disabled in this sandbox.
+        # Provide the same installed routing guidance without enabling either.
+        skill = ROOT / "skills/codex-chrome-companion/SKILL.md"
+        (Path(work) / "AGENTS.md").write_text(guidance + "\n" + skill.read_text())
         command = [
             str(ROOT / "companion"),
             "codex",
@@ -76,6 +84,8 @@ def model_events(
                     'mcp_servers.shared_chrome_tab.enabled_tools=["tab_status","tab_share","tab_stop"]',
                 )
             )
+        if fixture_workflow and fixture is None:
+            raise ValueError("Only a temporary fixture may run a workflow")
         if fixture is not None:
             home, profile = fixture
             if (
@@ -88,12 +98,30 @@ def model_events(
                 raise ValueError("Require a temporary Chrome fixture profile")
             # Both the installation key (HOME) and the temporary browser ID
             # must match. Never fall back to the operator's normal Chrome.
+            tools = [
+                "tab_share",
+                "tab_status",
+                "tab_text",
+                "tab_read",
+                "tab_regions",
+                "tab_find",
+                "tab_scroll",
+                "tab_stop",
+            ]
+            if fixture_workflow:
+                # The test panel selects the mode. The CLI has no navigation,
+                # publishing, desktop or file tools, only this local fixture.
+                tools.extend(
+                    ["tab_list", "tab_select", "tab_locate", "tab_click", "tab_fill"]
+                )
+                command.extend(
+                    ("-c", 'mcp_servers.shared_chrome_tab.env.CODEX_CHROME_YOLO="1"')
+                )
             for setting in (
                 "mcp_servers.codex_browser.enabled=false",
                 f"mcp_servers.shared_chrome_tab.env.HOME={json.dumps(str(home))}",
                 f"mcp_servers.shared_chrome_tab.env.CODEX_CHROME_PROFILE={json.dumps(profile)}",
-                'mcp_servers.shared_chrome_tab.enabled_tools=["tab_share","tab_status",'
-                '"tab_text","tab_read","tab_regions","tab_find","tab_scroll","tab_stop"]',
+                f"mcp_servers.shared_chrome_tab.enabled_tools={json.dumps(tools)}",
             ):
                 command.extend(("-c", setting))
         env = {

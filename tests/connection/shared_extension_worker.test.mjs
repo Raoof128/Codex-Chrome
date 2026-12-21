@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {setImmediate as turn} from "node:timers/promises";
 import test from "node:test";
+import {record} from "../../extension/shared-tab/inspector.mjs";
 
 function event() {
   const listeners = [];
@@ -43,6 +44,7 @@ async function controls(t,{automatic=false,shortcuts,policy}={}) {
   background.onMessage.emit({type:"ready"});
   const sender = {id:chrome.runtime.id,url:prefix+"popup.html"};
   const ui = request => new Promise(resolve=>onMessage.emit({tabId:tab.id,origin,...request},sender,resolve));
+  const panel = request => new Promise(resolve=>onMessage.emit(request,{...sender,url:prefix+"panel.html"},resolve));
   t.after(async () => {
     try { await ui({ui:"stop"}); if (automatic) { chrome.permissions.enabled=false; await ui({ui:"access"}); } }
     finally { if (previous) globalThis.chrome=previous; else delete globalThis.chrome; }
@@ -59,7 +61,7 @@ async function controls(t,{automatic=false,shortcuts,policy}={}) {
     port.onMessage.emit({type:"command",id,op,...extra});
     await turn();
   };
-  return {tab,chrome,ui,port,scripts,pair,command,onUpdated,onActivated,background,alarm,retries};
+  return {tab,chrome,ui,panel,port,scripts,pair,command,onUpdated,onActivated,background,alarm,retries};
 }
 
 test("only the paired document can apply a write after an exact popup decision", async t => {
@@ -96,6 +98,21 @@ test("loss of activeTab URL on a navigation ends the existing share", async t =>
   assert.equal((await ui({ui:"status"})).shared,false);
   assert.equal((await ui({ui:"decision",token:pending.token,allow:true})).ok,false);
   assert.equal(scripts.filter(s=>s.phase==="apply").length,0);
+});
+
+test("a late decision cannot beat an overdue approval timer", async t => {
+  const {pair,command,ui,port,scripts}=await controls(t);
+  await pair();
+  await command("read","read");
+  await command("click","click",{ref:"elem"});
+  const pending=(await ui({ui:"status"})).pending;
+  t.mock.method(Date,"now",()=>pending.expiresAt);
+  const decision=await ui({ui:"decision",token:pending.token,allow:true});
+  assert.equal(decision.ok,false);
+  assert.match(decision.error,/expired/);
+  assert.equal(port.sent.at(-1).error,decision.error);
+  assert.equal((await ui({ui:"status"})).pending,null);
+  assert.equal(scripts.some(s=>s.phase==="apply"),false);
 });
 
 test("switching tabs stops sharing", async t => {
@@ -222,6 +239,9 @@ test("scroll requires a fresh document, rejects invalid distances and never foll
   await pair();
   await command("start","scroll",{direction:"down"});
   assert.equal(port.sent.at(-1).ok,false);
+  assert.match(port.sent.at(-1).error,/tab_read/);
+  await command("pane","scroll_region",{direction:"down",region:crypto.randomUUID()});
+  assert.match(port.sent.at(-1).error,/tab_regions/);
   await command("r","read");
   await command("bad","scroll",{direction:"down",pixels:10001});
   assert.equal(scripts.length,1);
@@ -229,6 +249,27 @@ test("scroll requires a fresh document, rejects invalid distances and never foll
   await command("s","scroll",{direction:"top"});
   assert.equal(port.sent.at(-1).ok,false);
   assert.equal(scripts.length,1);
+});
+
+test("page scroll forwards only an explicit document target and never widens a region",async t=>{
+  const {pair,command,port,scripts}=await controls(t);
+  await pair();
+  await command("r","read");
+  for (const [op,extra] of [
+    ["scroll",{target:"main"}], ["scroll",{target:null}],
+    ["scroll_region",{region:crypto.randomUUID(),target:"page"}]
+  ]) {
+    await command("bad",op,{direction:"down",...extra});
+    assert.match(port.sent.at(-1).error,/Unsupported/);
+  }
+  assert.equal(scripts.length,1);
+  await command("doc","scroll",{target:"page",direction:"bottom"});
+  for (let i=0;i<40 && port.sent.at(-1).id!=="doc";i++)
+    await new Promise(resolve=>setTimeout(resolve,10));
+  assert.equal(port.sent.at(-1).ok,true);
+  assert.equal(scripts[1].phase,"scroll");
+  assert.equal(scripts[1].command.target,"page");
+  assert.equal(scripts[2].phase,"viewport");
 });
 
 test("automatic access waits for permission, binds on request and revokes pending work when turned off",async t => {
@@ -250,8 +291,12 @@ test("automatic access waits for permission, binds on request and revokes pendin
   await command("change","click",{channel,ref:"item"});
   const pending = (await ui({ui:"status"})).pending;
   assert.ok(pending);
+  chrome.permissions.onRemoved.emit({permissions:["notifications"],origins:[]});
+  await turn();
+  assert.equal(port.ended,false);
+  assert.equal((await ui({ui:"status"})).pending.token,pending.token);
   chrome.permissions.enabled = false;
-  chrome.permissions.onRemoved.emit();
+  chrome.permissions.onRemoved.emit({origins:["https://*/*"]});
   await turn();
   assert.equal((await ui({ui:"status"})).online,false);
   assert.equal(port.ended,true);
@@ -295,6 +340,48 @@ test("automatic channels restrict tab metadata, URLs and close authority",async 
   assert.equal((await ui({ui:"status"})).chats,0);
 });
 
+test("diagnostics filter multiline secret labels before returning a console entry",()=>{
+  const inspector={contexts:new Set([1]),console:[]};
+  record(inspector,"Runtime.consoleAPICalled",{
+    executionContextId:1,type:"error",args:[{type:"string",value:"Request rejected. Authorization:\nsynthetic-example"}],
+  });
+  assert.equal(inspector.console[0].text,"Request rejected. [filtered]");
+});
+
+test("native errors reach the panel but unrelated frames and stderr stay out of history",async t=>{
+  const {chrome,panel,port}=await controls(t,{policy:{}});
+  const saved=[];
+  chrome.storage.local.set=async data=>saved.push(data.history[0].messages.at(-1).answer);
+  const message="The selected model is unavailable.";
+  assert.ok((await panel({action:"send",prompt:"Read the page"})).ok);
+  await Promise.all(port.onMessage.emit({type:"error",error:message,stderr:"sensitive"}));
+  assert.equal(saved[0],message);
+  assert.ok((await panel({action:"send",prompt:"Read the page"})).ok);
+  await Promise.all(port.onMessage.emit({type:"unrecognized",error:"sensitive"}));
+  assert.match(saved[1],/could not finish/);
+  assert.doesNotMatch(JSON.stringify(saved),/sensitive/);
+});
+
+test("a slow policy read cannot replace a newer pause",async t=>{
+  const {chrome,panel}=await controls(t,{policy:{mode:"auto"}});
+  await panel({action:"status"});
+  const delayed=Promise.withResolvers();
+  let first=true;
+  chrome.storage.local.get=async key=>{
+    if (key!=="policy") return {};
+    if (first) { first=false; return delayed.promise; }
+    return {policy:{mode:"manual",paused:true}};
+  };
+  chrome.storage.onChanged.emit({policy:{}},"local");
+  chrome.storage.onChanged.emit({policy:{}},"local");
+  await turn();
+  delayed.resolve({policy:{mode:"auto",paused:false}});
+  await turn();
+  const {data}=await panel({action:"status"});
+  assert.equal(data.paused,true);
+  assert.equal(data.policy.mode,"manual");
+});
+
 test("reviewed shortcut hands the selected tab to the panel and passes its profile",async t=>{
   const shortcuts=[{id:"one",name:"Inspect",prompt:"Read this page"}];
   const {chrome,port,ui,command}=await controls(t,{automatic:true,shortcuts});
@@ -318,6 +405,197 @@ test("reviewed shortcut hands the selected tab to the panel and passes its profi
   assert.equal(port.sent.at(-1).data.state,"paired");
 });
 
+test("failed selection clears the old target without losing the automatic channel",async t=>{
+  const {chrome,port,ui,command,tab,scripts}=await controls(t,{automatic:true});
+  chrome.permissions.enabled=true;
+  await ui({ui:"access"});
+  port.onMessage.emit({type:"ready"});
+  const channel="d".repeat(32);
+  const other={...tab,id:2,active:false};
+  chrome.tabs.get=async id=>id===tab.id?tab:other;
+  chrome.tabs.query=async opts=>opts.active?[tab]:[tab,other];
+  for (const reason of ["frozen","moved","stale"]) {
+    other.frozen=false;
+    await command("start","start",{channel});
+    await command("list","list",{channel});
+    const ref=port.sent.at(-1).data.tabs.at(-1).tab;
+    if (reason==="frozen") other.frozen=true;
+    if (reason==="moved") other.windowId++;
+    if (reason==="stale") await command("relist","list",{channel});
+    await command("select","select",{channel,tab:ref});
+    assert.match(port.sent.at(-1).error,reason==="frozen"?/frozen/:/tab_list/);
+    await command("read","read",{channel});
+    assert.match(port.sent.at(-1).error,/tab_select/);
+    assert.equal(scripts.length,0);
+  }
+  other.frozen=false;
+  await command("list","list",{channel});
+  await command("select","select",{channel,tab:port.sent.at(-1).data.tabs.at(-1).tab});
+  await command("read","read",{channel});
+  assert.equal(scripts.at(-1).target.tabId,other.id);
+});
+
+test("opening a slow site waits for a committed HTTPS destination but permits a read while resources load",async t=>{
+  const {chrome,tab,port,ui,command,scripts}=await controls(t,{automatic:true});
+  chrome.permissions.enabled=true;
+  await ui({ui:"access"});
+  port.onMessage.emit({type:"ready"});
+  const channel="e".repeat(32);
+  const created={...tab,id:9,active:false,status:"loading"};
+  let polls=0;
+  chrome.tabs.create=async opts=>{
+    assert.deepEqual(opts,{url:tab.url,active:false,windowId:tab.windowId});
+    return created;
+  };
+  chrome.tabs.group=async()=>2;
+  chrome.tabGroups={update:async()=>{}};
+  chrome.tabs.get=async id=>{
+    assert.equal(id,created.id);
+    if (++polls===1) return {...created,url:"about:blank",status:"complete"};
+    if (polls===2) return {...created,pendingUrl:tab.url};
+    return created;
+  };
+  await command("open","open",{channel,url:tab.url});
+  for (let i=0;i<100 && port.sent.at(-1).id!=="open";i++)
+    await new Promise(resolve=>setTimeout(resolve,25));
+  assert.equal(port.sent.at(-1).data?.state,"paired");
+  assert.equal(port.sent.at(-1).data.origin,new URL(tab.url).origin);
+  assert.ok(polls>=3);
+  await command("read","read",{channel});
+  assert.equal(scripts.at(-1).target.tabId,created.id);
+  await command("click","click",{channel,ref:"item"});
+  assert.match(port.sent.at(-1).error,/still loading/);
+  assert.equal(scripts.length,1);
+});
+
+test("another chat may select a free tab during review but cannot take the review target",async t=>{
+  const {chrome,tab,port,ui,command,scripts}=await controls(t,{automatic:true});
+  chrome.permissions.enabled=true;
+  await ui({ui:"access"});
+  port.onMessage.emit({type:"ready"});
+  const first="a".repeat(32), second="b".repeat(32);
+  const other={...tab,id:4,active:false};
+  chrome.tabs.query=async opts=>opts.active?[tab]:[tab,other];
+  chrome.tabs.get=async id=>id===other.id?other:tab;
+  await command("list","list",{channel:second});
+  const [busy,free]=port.sent.at(-1).data.tabs;
+  await command("start","start",{channel:first});
+  await command("read","read",{channel:first});
+  await command("click","click",{channel:first,ref:"item"});
+  const {token}=(await ui({ui:"status"})).pending;
+  await command("busy","select",{channel:second,tab:busy.tab});
+  assert.equal(port.sent.at(-1).ok,false);
+  await command("free","select",{channel:second,tab:free.tab});
+  assert.equal(port.sent.at(-1).ok,true);
+  await command("other","read",{channel:second});
+  assert.equal(scripts.at(-1).target.tabId,other.id);
+  let reloaded;
+  chrome.tabs.reload=async id=>{ reloaded=id; };
+  await command("reload","reload",{channel:second});
+  assert.equal(reloaded,other.id);
+  for (let i=0;i<50 && port.sent.at(-1).id!=="reload";i++)
+    await new Promise(resolve=>setTimeout(resolve,20));
+  assert.equal(port.sent.at(-1).ok,true);
+  assert.equal((await ui({ui:"status"})).pending.token,token);
+  assert.equal((await ui({ui:"decision",token,allow:true})).ok,true);
+  assert.equal(scripts.at(-1).target.tabId,tab.id);
+});
+
+for (const op of ["reload","navigate"]) {
+  test(`another chat cannot claim a pre-existing tab during ${op} but can select other tabs`,async t=>{
+    const {chrome,tab,port,ui,command,scripts,onUpdated}=await controls(t,{automatic:true});
+    chrome.permissions.enabled=true;
+    await ui({ui:"access"});
+    port.onMessage.emit({type:"ready"});
+    const first="a".repeat(32), second="b".repeat(32);
+    const other={...tab,id:4,active:false};
+    chrome.tabs.query=async opts=>opts.active?[tab]:[tab,other];
+    const entered=Promise.withResolvers(), resume=Promise.withResolvers();
+    let settling=false;
+    chrome.tabs.get=async id=>{
+      if (id===other.id) return other;
+      if (settling) {
+        settling=false;
+        entered.resolve();
+        await resume.promise;
+      }
+      return tab;
+    };
+    chrome.tabs.reload=chrome.tabs.update=async (id,options)=>{
+      if (options) tab.url=options.url;
+      onUpdated.emit(id,{status:"loading"},tab);
+      settling=true;
+    };
+    await command("start","start",{channel:first});
+    await command("move",op,{channel:first,...(op==="navigate"?{url:"https://shop.example/new"}:{})});
+    await entered.promise;
+    try {
+      await command("list","list",{channel:second});
+      const tabs=port.sent.at(-1).data.tabs;
+      assert.deepEqual(tabs.map(t=>t.active),[false]);
+      await command("free","select",{channel:second,tab:tabs[0].tab});
+      assert.equal(port.sent.at(-1).ok,true);
+      await command("other","read",{channel:second});
+      assert.equal(scripts.at(-1).target.tabId,other.id);
+    } finally {
+      resume.resolve();
+      await turn();
+    }
+    assert.equal(port.sent.at(-1).id,"move");
+    assert.equal(port.sent.at(-1).data.state,"paired");
+    await command("original","read",{channel:first});
+    assert.equal(scripts.at(-1).target.tabId,tab.id);
+    await command("close","close",{channel:first});
+    assert.match(port.sent.at(-1).error,/Only a tab opened/);
+  });
+}
+
+test("detaching during the final lookup cancels navigation and releases the reservation",async t=>{
+  const {chrome,tab,port,ui,command}=await controls(t,{automatic:true});
+  chrome.permissions.enabled=true;
+  await ui({ui:"access"});
+  port.onMessage.emit({type:"ready"});
+  const first="a".repeat(32), second="b".repeat(32);
+  const detached=Promise.withResolvers();
+  chrome.tabs.reload=async id=>{
+    chrome.tabs.get=async ()=>{
+      chrome.tabs.onDetached.emit(id);
+      tab.windowId++;
+      chrome.tabs.get=async()=>tab;
+      detached.resolve();
+      return tab;
+    };
+  };
+  await command("start","start",{channel:first});
+  await command("move","reload",{channel:first});
+  await detached.promise;
+  await turn();
+  assert.equal(port.sent.at(-1).id,"move");
+  assert.equal(port.sent.at(-1).ok,false);
+  await command("read","read",{channel:first});
+  assert.match(port.sent.at(-1).error,/tab_select/);
+  await command("list","list",{channel:second});
+  await command("select","select",{channel:second,tab:port.sent.at(-1).data.tabs[0].tab});
+  assert.equal(port.sent.at(-1).data.state,"paired");
+});
+
+test("a full inventory is truncated only when another eligible tab exists",async t=>{
+  const {chrome,tab,port,ui,command}=await controls(t,{automatic:true});
+  chrome.permissions.enabled=true;
+  await ui({ui:"access"});
+  port.onMessage.emit({type:"ready"});
+  const channel="9".repeat(32);
+  const tabs=Array.from({length:100},(_,i)=>({...tab,id:i+1}));
+  tabs.push({...tab,id:101,incognito:true});
+  chrome.tabs.query=async()=>tabs;
+  await command("list","list",{channel});
+  assert.equal(port.sent.at(-1).data.truncated,false);
+  tabs.push({...tab,id:102});
+  await command("list","list",{channel});
+  assert.equal(port.sent.at(-1).data.truncated,true);
+  assert.equal(port.sent.at(-1).data.tabs.length,100);
+});
+
 test("a stale reference on a newly switched browser preserves the connection without starting a chat", async t => {
   const {chrome,port,ui,command,scripts} = await controls(t,{automatic:true});
   chrome.permissions.enabled = true;
@@ -338,13 +616,14 @@ test("a stale reference on a newly switched browser preserves the connection wit
 
 for (const [mode,host,active] of [["auto",true,true],["yolo",false,true],["manual",true,false],["auto","true",false]]) {
   test(`automatic review policy ${mode}, host ${JSON.stringify(host)}`,async t=>{
-    const {chrome,port,ui,command,scripts}=await controls(t,{automatic:true,policy:{mode}});
+    const {chrome,port,ui,panel,command,scripts}=await controls(t,{automatic:true,policy:{mode}});
     chrome.permissions.enabled=true;
     await ui({ui:"access"});
     port.onMessage.emit({type:"ready"});
     const channel="f".repeat(32);
     await command("first","start",{channel,chromeYolo:host});
     assert.equal(port.sent.at(-1).data.reviewMode,active?"yolo":undefined);
+    assert.equal((await panel({action:"status"})).data.yoloActive,active);
     await command("read","read",{channel});
     await command("click","click",{channel,ref:"item",chromeYolo:!active});
     const status=await ui({ui:"status"});
@@ -357,6 +636,7 @@ for (const [mode,host,active] of [["auto",true,true],["yolo",false,true],["manua
     assert.equal((await ui({ui:"status"})).pending.op,"upload");
     await ui({ui:"stop"});
     assert.equal((await ui({ui:"status"})).chats,0);
+    assert.equal((await panel({action:"status"})).data.yoloActive,false);
   });
 }
 
@@ -417,6 +697,144 @@ test("automatic actions stay pinned through tab and window switches, including m
     tab[field]=false;
   }
   assert.equal(scripts.length,3);
+});
+
+test("the first background open follows the selected window even if the user switches windows",async t=>{
+  const {chrome,tab,port,ui,command,scripts}=await controls(t,{automatic:true});
+  chrome.permissions.enabled=true;
+  await ui({ui:"access"});
+  port.onMessage.emit({type:"ready"});
+  const channel="3".repeat(32);
+  await command("start","start",{channel});
+  chrome.windows.getLastFocused=async()=>({id:16,state:"normal"});
+  chrome.windows.onFocusChanged.emit(16);
+  let opened;
+  chrome.tabs.create=async opts=>(opened={...opts,id:10,status:"complete"});
+  let grouping;
+  chrome.tabs.group=async params=>{ grouping=params; return 4; };
+  chrome.tabGroups={update:async()=>{}};
+  chrome.tabs.get=async id=>id===tab.id?tab:opened;
+  await command("open","open",{channel,url:tab.url});
+  for (let i=0;i<50 && port.sent.at(-1).id!=="open";i++)
+    await new Promise(resolve=>setTimeout(resolve,20));
+  assert.equal(port.sent.at(-1).ok,true);
+  assert.equal(opened.windowId,tab.windowId);
+  assert.deepEqual(grouping,{tabIds:[opened.id],createProperties:{windowId:tab.windowId}});
+  assert.equal(opened.active,false);
+  await command("new","read",{channel});
+  assert.equal(scripts.at(-1).target.tabId,opened.id);
+});
+
+test("minimized and unfocused automatic windows keep reads available but defer foreground operations",async t=>{
+  const {chrome,tab,port,ui,command,scripts}=await controls(t,{automatic:true});
+  chrome.permissions.enabled=true;
+  await ui({ui:"access"});
+  port.onMessage.emit({type:"ready"});
+  const channel="4".repeat(32);
+  await command("start","start",{channel,chromeYolo:true});
+  let resized=0;
+  chrome.windows.update=async()=>{ resized++; return {width:800,height:600}; };
+  chrome.windows.onFocusChanged.emit(chrome.windows.WINDOW_ID_NONE);
+  for (const state of ["minimized","normal"]) {
+    chrome.windows.getLastFocused=async()=>({id:tab.windowId,focused:false,state});
+    await command("read","read",{channel});
+    assert.equal(scripts.at(-1).target.tabId,tab.id);
+    await command("resize","resize",{width:800,height:600,channel});
+    assert.equal(resized,0);
+    assert.match(port.sent.at(-1).error,/in front/);
+    await command("capture","screenshot",{channel});
+    assert.match(port.sent.at(-1).error,/in front/);
+  }
+  assert.equal(scripts.length,2);
+});
+
+test("only a focused toolbar popup on the same selected tab can account for window focus during review",async t=>{
+  const {chrome,tab,port,ui,command}=await controls(t,{automatic:true});
+  chrome.permissions.enabled=true;
+  await ui({ui:"access"});
+  port.onMessage.emit({type:"ready"});
+  const channel="8".repeat(32);
+  await command("start","start",{channel});
+  let resized=0;
+  chrome.windows.update=async()=>{ resized++; return {width:800,height:600}; };
+  const popup={focused:true, tabId:tab.id, windowId:tab.windowId};
+  const cases=[null, {...popup, focused:false}, {...popup, tabId:77}, {...popup, windowId:6}, popup];
+  for (const reply of cases) {
+    chrome.windows.getLastFocused=async()=>({id:tab.windowId,state:"normal",focused:true});
+    await command("size","resize",{width:800,height:600,channel});
+    const {token}=(await ui({ui:"status"})).pending;
+    chrome.windows.getLastFocused=async()=>({id:tab.windowId,state:"normal",focused:false});
+    chrome.runtime.sendMessage=async msg=>msg.event==="shared-tab-focus" ? reply : undefined;
+    await ui({ui:"decision",token,allow:true});
+    assert.equal(port.sent.at(-1).ok,reply===popup);
+  }
+  assert.equal(resized,1);
+});
+
+test("switching away during foreground review cancels only the review and keeps the background task pinned",async t=>{
+  const {chrome,tab,port,ui,command,scripts,onActivated}=await controls(t,{automatic:true});
+  chrome.permissions.enabled=true;
+  await ui({ui:"access"});
+  port.onMessage.emit({type:"ready"});
+  const channel="5".repeat(32);
+  await command("start","start",{channel});
+  await command("read","read",{channel});
+  await command("file","upload",{channel,ref:"item"});
+  const {token}=(await ui({ui:"status"})).pending;
+  tab.active=false;
+  onActivated.emit({windowId:tab.windowId,tabId:9});
+  assert.equal(port.sent.at(-1).id,"file");
+  assert.match(port.sent.at(-1).error,/review/i);
+  assert.equal((await ui({ui:"decision",token,allow:true})).ok,false);
+  await command("resume","read",{channel});
+  assert.equal(port.sent.at(-1).ok,true);
+  assert.equal(scripts.at(-1).target.tabId,tab.id);
+  assert.equal(scripts.some(s=>s.phase==="apply"),false);
+});
+
+test("closing unrelated tabs does not revoke the target and closing it never follows the active tab",async t=>{
+  const {chrome,tab,port,ui,command,scripts}=await controls(t,{automatic:true});
+  chrome.permissions.enabled=true;
+  await ui({ui:"access"});
+  port.onMessage.emit({type:"ready"});
+  const channel="6".repeat(32);
+  await command("start","start",{channel});
+  chrome.tabs.onRemoved.emit(17);
+  await command("first","read",{channel});
+  assert.equal(scripts.at(-1).target.tabId,tab.id);
+  chrome.tabs.onRemoved.emit(tab.id);
+  chrome.tabs.query=async()=>[{...tab,id:18}];
+  await command("closed","read",{channel});
+  assert.match(port.sent.at(-1).error,/tab_select/);
+  assert.equal(scripts.length,1);
+});
+
+test("automatic reconnect cannot replay a stale decision or carry the old target to the new host",async t=>{
+  const {chrome,port,ui,command,scripts,alarm,retries}=await controls(t,{automatic:true});
+  chrome.permissions.enabled=true;
+  await ui({ui:"access"});
+  port.onMessage.emit({type:"ready"});
+  const channel="7".repeat(32);
+  await command("start","start",{channel});
+  await command("read","read",{channel});
+  await command("change","click",{channel,ref:"item"});
+  const {token}=(await ui({ui:"status"})).pending;
+  const next={onMessage:event(),onDisconnect:event(),sent:[],
+    postMessage(message){this.sent.push(message);},disconnect(){}};
+  chrome.runtime.connectNative=()=>next;
+  port.onDisconnect.emit();
+  assert.ok(retries.includes("codex-automatic-reconnect"));
+  alarm.emit({name:"codex-automatic-reconnect"});
+  await turn();
+  next.onMessage.emit({type:"ready"});
+  assert.equal((await ui({ui:"status"})).online,true);
+  assert.equal((await ui({ui:"decision",token,allow:true})).ok,false);
+  await command("old","read",{channel});
+  next.onMessage.emit({type:"command",id:"new",op:"read",channel});
+  await turn();
+  assert.match(next.sent.at(-1).error,/tab_list/);
+  assert.equal(scripts.length,2);
+  assert.equal(scripts.some(s=>s.phase==="apply"),false);
 });
 
 test("background selection never activates a window and only the target can approve", async t => {

@@ -62,8 +62,13 @@ function projectPage({ wanted, viewport = false } = {}) {
   const root = document.body;
   const clipped = s => (s || '').replace(/\s+/g, ' ').trim().slice(0, 180);
   if (!root) return { title: '', text: '', items, truncated: false };
+  // A field called "method" or "elements" masks the corresponding form property.
+  // Consult the native accessors when projecting an ordinary GET search.
+  const formValue = (form, key) => Reflect.get(HTMLFormElement.prototype, key, form);
+  const attr = (el, name) => Element.prototype.getAttribute.call(el, name);
   const hidden = el => {
-    if (el.hidden || el.getAttribute('aria-hidden') === 'true' || el.inert || el.hasAttribute('contenteditable') ||
+    if (attr(el, 'hidden') !== null || attr(el, 'aria-hidden') === 'true' || attr(el, 'inert') !== null ||
+        attr(el, 'contenteditable') !== null || /^(textbox|searchbox)$/i.test(attr(el, 'role')) ||
         /^(HEAD|SCRIPT|STYLE|TEMPLATE|NOSCRIPT|SVG|IFRAME|OBJECT|EMBED|DIALOG|TEXTAREA|SELECT|VIDEO|AUDIO)$/.test(el.tagName)) return true;
     const style = getComputedStyle(el);
     return style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse' || style.opacity === '0';
@@ -92,15 +97,17 @@ function projectPage({ wanted, viewport = false } = {}) {
       if (el.tagName === 'A' && el.hasAttribute('href') && !el.hasAttribute('download') && !el.hasAttribute('ping')) {
         const name = label(el);
         if (name && el.href?.length <= 2048) add({ kind: 'link', label: name, url: el.href, sameWindow: !el.target || el.target === '_self' }, el);
-      } else if (el.tagName === 'FORM' && el.method.toLowerCase() === 'get' && !el.hasAttribute('target')) {
-        if (el.elements.length > 12) continue;
-        const fields = [...el.elements].filter(field => field.tagName !== 'FIELDSET');
+      } else if (el.tagName === 'FORM' && formValue(el, 'method') === 'get' && attr(el, 'target') === null && !document.querySelector('base[target]')) {
+        const elements = formValue(el, 'elements');
+        if (elements.length > 12) continue;
+        const fields = [...elements].filter(field => field.tagName !== 'FIELDSET');
         const input = fields.filter(f => f.tagName === 'INPUT' && ['text', 'search'].includes(f.type));
         if (input.length !== 1 || fields.some(f => f !== input[0] && !(['BUTTON', 'INPUT'].includes(f.tagName) && f.type === 'submit' && !f.hasAttribute('formaction') && !f.hasAttribute('formmethod')))) continue;
         const f = input[0];
-        if (f.disabled || f.readOnly || hidden(f) || !f.getClientRects().length || !/^(q|query|search|term|s|search_query)$/i.test(f.name)) continue;
-        const name = clipped(el.getAttribute('aria-label') || f.getAttribute('aria-label') || f.labels?.[0]?.innerText || f.placeholder || 'Search');
-        if (el.action.length <= 2048) add({ kind: 'search', label: name, url: el.action, field: f.name, role: el.getAttribute('role'), searchType: f.type }, f);
+        if (f.matches(':disabled') || f.readOnly || hidden(f) || !f.getClientRects().length || !/^(q|query|search|term|s|search_query)$/i.test(f.name)) continue;
+        const name = clipped(attr(el, 'aria-label') || f.getAttribute('aria-label') || f.labels?.[0]?.innerText || f.placeholder || 'Search');
+        const action = formValue(el, 'action');
+        if (action.length <= 2048) add({ kind: 'search', label: name, url: action, field: f.name, role: attr(el, 'role'), searchType: f.type }, f);
       } else if (el.tagName === 'SUMMARY' && el.parentElement?.tagName === 'DETAILS' && !el.querySelector('a,button,input,select,textarea,[contenteditable]')) {
         const name = label(el);
         if (name) add({ kind: 'control', label: name, open: el.parentElement.open }, el);
@@ -108,7 +115,7 @@ function projectPage({ wanted, viewport = false } = {}) {
     }
   }
   if (wanted) return matchCount === 1 ? matchedElement : null;
-  return { title: clipped(document.title), text: text.slice(0, 40000), items, truncated: visited >= 10000 || text.length >= 40000 || items.length >= 160 };
+  return { title: clipped(document.title), text: text.slice(0, 40000).replace(/[\uD800-\uDBFF]$/, ''), items, truncated: visited >= 10000 || text.length >= 40000 || items.length >= 160 };
 }
 
 const ASSETS = new Set(['stylesheet', 'image', 'font']);
@@ -284,8 +291,10 @@ export class AutomaticBrowser {
       const ref = randomUUID(); this.#refs.set(ref, item);
       ({ link: links, search: searches, control: controls }[item.kind]).push({ ref, label: item.label });
     }
-    const end = PAGE_SIZE * (offset + 1);
-    return { ...(scroll ? { scroll } : {}), url: this.#current, title: p.title, text: p.text.slice(offset * PAGE_SIZE, end), links, searches, controls,
+    // Both adjacent views must agree which side owns a split surrogate pair.
+    const boundary = index => /[\uDC00-\uDFFF]/.test(p.text[index] ?? '') ? index - 1 : index;
+    const end = boundary(PAGE_SIZE * (offset + 1));
+    return { ...(scroll ? { scroll } : {}), url: this.#current, title: p.title, text: p.text.slice(boundary(offset * PAGE_SIZE), end), links, searches, controls,
       truncated: p.truncated || p.items.length > REF_LIMIT || end < p.text.length, offset, nextOffset: !scroll && end < p.text.length ? offset + 1 : null, canGoBack: this.#history.length > 0 };
   }
   async #target(ref, kind) {

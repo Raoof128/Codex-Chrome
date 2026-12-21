@@ -322,6 +322,7 @@ async function refresh() {
   ]);
   if (check !== revision) return;
   state = { ...next, alerts };
+  const yolo = state.online && (state.policy.mode === "yolo" || state.yoloActive);
   const [status, tone] = state.disabled
     ? ["Disabled", "error"]
     : state.paused
@@ -330,19 +331,23 @@ async function refresh() {
         ? ["Review", "pending"]
         : state.recording
           ? ["Recording", "pending"]
-          : state.running
-            ? ["Working", "working"]
-            : state.online
-              ? state.policy.mode === "yolo" ? ["YOLO", "pending"] : ["Connected", "ready"]
-              : state.automatic
-                ? ["Connecting", "pending"]
-                : ["Manual", "idle"];
+          : yolo
+            ? ["YOLO", "pending"]
+            : state.running
+              ? ["Working", "working"]
+              : state.online
+                ? ["Connected", "ready"]
+                : state.automatic
+                  ? ["Connecting", "pending"]
+                  : ["Manual", "idle"];
   signal(el("status"), status, tone);
   el("status").title = state.reviewing
     ? "Review the pending action in the Codex Shared Tab toolbar popup."
-    : state.online
-      ? state.policy.mode === "yolo" ? "Automatic actions run without review" : "Automatic connection ready"
-      : "Use the toolbar for manual sharing";
+    : yolo
+      ? state.policy.mode === "yolo"
+        ? "Automatic actions run without review in this profile."
+        : "An active task can run actions without review. Your profile settings are unchanged."
+      : state.online ? "Automatic connection ready" : "Use the toolbar for manual sharing";
   el("reviewHint").hidden = !state.reviewing;
   renderChat();
   renderLibrary();
@@ -607,8 +612,8 @@ async function changeGrant(button, permission, granted) {
     button.disabled = false;
   }
 }
-el("toggle").onclick = () => changeGrant(el("toggle"), access, state.automatic);
-el("alerts").onclick = () => changeGrant(el("alerts"), { permissions: ["notifications"] }, state.alerts);
+el("toggle").onclick = () => state && changeGrant(el("toggle"), access, state.automatic);
+el("alerts").onclick = () => state && changeGrant(el("alerts"), { permissions: ["notifications"] }, state.alerts);
 el("mode").onchange = modeHelp;
 el("settings").oninput = (event) => {
   dirty = true;
@@ -655,6 +660,7 @@ el("pause").onclick = handle(async () => {
   notice(paused ? "Access paused. Current sessions stopped." : "Access resumed.");
 });
 el("report").onclick = () => {
+  if (!state) return;
   el("reportText").hidden = false;
   el("reportText").value = JSON.stringify(
     {

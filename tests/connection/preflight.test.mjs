@@ -13,6 +13,7 @@ test('preflight accepts only the current local fixture instance before pairing',
     assert.equal(req.url, '/.well-known/companion-fixture');
     assert.ok(!JSON.stringify(req.headers).includes(id));
     if (requests === 3) res.writeHead(302, { Location: '/elsewhere' }).end();
+    else if (requests === 4) res.writeHead(204, { 'X-Companion-Fixture': [id, id] }).end();
     else res.writeHead(204, { 'X-Companion-Fixture': id }).end();
   });
   server.listen(0, '127.0.0.1');
@@ -22,8 +23,9 @@ test('preflight accepts only the current local fixture instance before pairing',
     await checkFixtureService(url, id);
     await assert.rejects(checkFixtureService(url, 'b'.repeat(32)), /does not match/);
     await assert.rejects(checkFixtureService(url, id), /does not match/);
+    await assert.rejects(checkFixtureService(url, id), /does not match/);
     await assert.rejects(checkFixtureService(url, undefined), /started or restored/);
-    assert.equal(requests, 3);
+    assert.equal(requests, 4);
   } finally {
     await new Promise(resolve => server.close(resolve));
   }

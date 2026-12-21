@@ -155,6 +155,10 @@ async def model(gateway: str, url: str, prompt: str, job: Path, schema: Path, re
                     elif name == "item.completed":
                         receipt["hostReportedTools"].append(tool)
                 elif kind == "agent_message" and name == "item.completed":
+                    if item.get("phase") == "commentary":
+                        continue
+                    # A malformed final response must not reuse an earlier draft.
+                    answer = {}
                     try:
                         candidate = json.loads(item.get("text", ""))
                     except (TypeError, ValueError):
@@ -213,7 +217,8 @@ async def job_attempt(work: Path, receipt: dict):
     receipt["durationMs"] = None if started is None else round((time.monotonic() - started) * 1000)
     if not receipt.get("error") and (
         receipt.get("cliExitCode") == 0 and receipt["unexpectedToolEvents"] == 0
-        and not receipt["hostFailureLabels"] and receipt["cliEventCounts"].get("turn.completed") == 1
+        and not receipt["hostFailureLabels"] and not receipt["cliEventCounts"].get("turn.failed")
+        and receipt["cliEventCounts"].get("turn.completed") == 1
         and names == receipt["hostReportedTools"] and receipt["grade"]["passed"] and bool(names)
         and receipt["durationMs"] <= 120000
     ):

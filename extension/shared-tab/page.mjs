@@ -28,7 +28,9 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
   const clean = (value, max) => String(value ?? "").slice(0, Math.max(512,max * 4)).replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max).toWellFormed();
   const sensitive = /password|passwd|passcode|one.time|verification.?code|credit.?card|card.?number|security.?code|payment|cvv|cvc|cc.number|cc.exp|\botp\b|secret.?key|access.?token/i;
   const purchase = /place (?:your )?order|buy now|proceed to checkout|pay now|confirm purchase|submit order|complete purchase/i;
-  const excluded = 'script,style,noscript,template,svg,canvas,iframe,object,embed,pre,code,textarea,select,[contenteditable]:not([contenteditable="false"])';
+  const editors = '[contenteditable]:not([contenteditable="false" i]),[role="textbox" i],[role="searchbox" i]';
+  const excluded = 'script,style,noscript,template,svg,canvas,iframe,object,embed,pre,code,textarea,select,' + editors;
+  const customControl = '[role=button],[role=menuitem],[role=menuitemcheckbox],[role=menuitemradio],[role=tab],[role=option],[role=switch],[role=checkbox],[role=radio]';
   function visible(element) {
     if (!element.isConnected || element.closest('[hidden],[inert],[aria-hidden="true"]') ||
         !element.checkVisibility({checkOpacity:true, checkVisibilityCSS:true}) || !element.getClientRects().length) return false;
@@ -73,7 +75,8 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
     return fragments.join("").slice(0,limit);
   }
   function renderedText(node) {
-    if (!node.parentElement || !visible(node.parentElement)) return false;
+    if (!node.parentElement || !visible(node.parentElement) ||
+        getComputedStyle(node.parentElement).webkitTextSecurity !== "none") return false;
     const range = new Range();
     range.selectNodeContents(node);
     return Array.from(range.getClientRects()).some(rect => rect.width > 0 && rect.height > 0);
@@ -99,12 +102,22 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
     return words.join(" ");
   }
 
+  function labelledBy(element) {
+    const ids = element.getAttribute("aria-labelledby");
+    if (!ids) return "";
+    const root = element.getRootNode();
+    return clean(ids.slice(0,512).trim().split(/\s+/).slice(0,4).map(id => {
+      const label = root.getElementById(id);
+      return label && visible(label) ? visibleWords(label,140) : "";
+    }).join(" "),140);
+  }
   function caption(element) {
     return clean(element.getAttribute("aria-label") ||
       (element.labels && Array.from(element.labels).slice(0, 3).map(label => visibleWords(label, 140)).join(" ")) ||
       (element instanceof HTMLInputElement && ["submit","button"].includes(element.type) ? element.value : "") ||
       (element.tagName === "INPUT" || element.tagName === "TEXTAREA" ? element.placeholder : visibleWords(element, 140)) ||
-      element.getAttribute("title") || element.querySelector("img[alt]")?.alt, 140);
+      labelledBy(element) || element.getAttribute("title") || element.getAttribute("data-tooltip") ||
+      element.querySelector("img[alt]")?.alt, 140);
   }
 
   function shoppingContext(element, group) {
@@ -137,8 +150,18 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
   }
 
   function describe(element) {
-    if (!visible(element) || element.matches(":disabled,[aria-disabled=true]") ||
-        element.closest('[contenteditable]:not([contenteditable="false"])')) return null;
+    if (!(element instanceof HTMLElement) || !visible(element) || element.matches(":disabled") ||
+        element.closest('[aria-disabled="true" i],[contenteditable]:not([contenteditable="false" i])') ||
+        element.parentElement?.closest(editors)) return null;
+    // A click on a nested role can activate an enclosing link, disclosure,
+    // submitter or label. Only review the actual native control, including a
+    // labelled input. Recheck the composed ancestry even after preparation.
+    if (element instanceof HTMLLabelElement) return null;
+    for (let owner = element.assignedSlot || element.parentElement; owner;
+      owner = owner.assignedSlot || owner.parentElement || owner.getRootNode().host) {
+      if (owner.matches("a,button,summary") ||
+          (owner instanceof HTMLLabelElement && owner.control !== element)) return null;
+    }
     const label = caption(element);
     if (!label || sensitive.test(label) || purchase.test(label)) return null;
 
@@ -154,7 +177,7 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
     } else if ((element instanceof HTMLInputElement && ["search","text"].includes(element.type)) ||
                element instanceof HTMLTextAreaElement) {
       const semantics = [element.name,element.id,element.autocomplete,element.getAttribute("inputmode"),label].join(" ");
-      if (element.readOnly || /otp/i.test(semantics) || sensitive.test(semantics) ||
+      if (element.readOnly || element.matches('[aria-readonly="true" i]') || /otp/i.test(semantics) || sensitive.test(semantics) ||
           /\b(?:email|username|address|phone|postal|account|iban|pin|card|expiry|ssn|birth|numeric|transaction)\b/i.test(semantics) ||
           (element.autocomplete && !["on","off"].includes(element.autocomplete))) return null;
       kind = "field";
@@ -177,17 +200,22 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
       selection = element.checked;
     } else if (!(element instanceof HTMLButtonElement ||
                  (element instanceof HTMLInputElement && ["submit","button"].includes(element.type)) ||
-                 element.matches('[role="button"],summary'))) return null;
+                 (!element.matches("input,option") && element.matches("summary," + customControl)))) return null;
 
     // Never turn a submit button into a cross-origin or new-window form action.
     const form = element.form;
-    let action = "";
+    let action = "", method = "";
     if (form) {
-      const target = (element.getAttribute("formtarget") || form.target || document.querySelector("base[target]")?.target || "_self").toLowerCase();
+      // Named controls can mask form.action, form.target and even getAttribute.
+      const attr = key => Element.prototype.getAttribute.call(form,key);
+      const target = (element.getAttribute("formtarget") || attr("target") || document.querySelector("base[target]")?.target || "_self").toLowerCase();
       if (!["_self","_top"].includes(target)) return null;
-      const url = urlOf(element.getAttribute("formaction") || form.action || location.href);
+      const raw = element.getAttribute("formaction") ?? attr("action");
+      let url;
+      try { url = raw ? new URL(raw,document.baseURI) : new URL(location.href); } catch { return null; }
       if (!url || url.origin !== origin || url.protocol !== "https:" || url.username || url.password) return null;
       action = url.href;
+      method = attr("method");
     }
     const group = element.closest('article,[role=listitem],li,[data-component-type="s-search-result"]');
     const heading = group?.querySelector("h1,h2,h3,h4");
@@ -199,9 +227,16 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
       shopping = item.signature;
       context = item.summary;
     }
-    const submitValue = element.matches('input[type=submit],button[type=submit]') ? element.value : "";
-    const signature = JSON.stringify([kind,label,context,shopping,destination,action,selection,element.selectedIndex,element.id,element.name,element.type,submitValue,element.getAttribute("formmethod"),form?.method]);
-    return {kind,label,context,destination,signature,choices,selection};
+    const submitValue = element.type === "submit" ? element.value : "";
+    const state = {};
+    if (element.matches(customControl)) state.role = element.getAttribute("role");
+    for (const key of ["expanded","selected","pressed","checked"]) {
+      const value = element.getAttribute("aria-" + key);
+      if (value === "true" || value === "false") state[key] = value === "true";
+      else if (value === "mixed" && ["pressed","checked"].includes(key)) state[key] = value;
+    }
+    const signature = JSON.stringify([kind,label,context,shopping,destination,action,selection,element.selectedIndex,element.id,element.name,element.type,submitValue,element.getAttribute("formmethod"),method,state,element.getAttribute("aria-controls")]);
+    return {kind,label,context,destination,signature,choices,selection,state};
   }
 
   // A pane grant only lives in the isolated world of this document. The caller
@@ -217,6 +252,19 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
     if (fields.length > 2000) return false;
     for (const field of fields) if (protectedField(field)) return false;
     return true;
+  }
+  // Text and metadata reads also pin a document in the worker. Let a later
+  // scroll use that pin without retaining any page text or granting controls.
+  function rememberRead(references = new Map(), regions = new Map()) {
+    if (current) {
+      clearTimeout(current.expiry);
+      delete current.canScroll;
+      current.references.clear();
+      if (current.regions !== regions) current.regions?.clear();
+    }
+    const expiry = setTimeout(() => { references.clear(); regions.clear(); },120000);
+    globalThis[stateKey] = {sessionKey,href:location.href,references,regions,expiry,expiresAt:Date.now()+120000,
+      canScroll:() => guard(document)};
   }
   const fieldError = () => fail("This page contains a protected field.");
   // Only the worker chooses sign-in mode. Return a fixed vocabulary even if
@@ -259,7 +307,7 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
         // A site can use JS-only inputs. Chrome may still offer suggestions.
         return [username,password].filter(el => el && el.matches(
           'input[autocomplete~="username" i],input[autocomplete~="current-password" i]') &&
-          !el.matches(":disabled,[readonly],[aria-disabled=true]")).map(element => ({
+          !el.matches(":disabled,[readonly],[aria-readonly=true i]") && !el.closest("[aria-disabled=true i]")).map(element => ({
             element,form:null,kind:element === password ? "password" : "username",post:false,
             signature:JSON.stringify([element.type,element.name,element.id,element.autocomplete]),
           }));
@@ -277,7 +325,7 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
       const post = /^post$/i.test(attr(form,"method"));
       const result = [];
       for (const element of [username,password]) {
-        if (!element || element.matches(":disabled,[readonly],[aria-disabled=true]")) continue;
+        if (!element || element.matches(":disabled,[readonly],[aria-readonly=true i]") || element.closest("[aria-disabled=true i]")) continue;
         const kind = element === password ? "password" : "username";
         const signature = JSON.stringify([url.href,post,element.type,element.name,element.id,element.autocomplete]);
         result.push({element,form,kind,signature,post});
@@ -353,7 +401,11 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set;
     setter.call(element,command.text);
     element.dispatchEvent(new Event("input",{bubbles:true,composed:true}));
-    if (element.isConnected) element.dispatchEvent(new Event("change",{bubbles:true}));
+    // Detect a missing required value, a placeholder returning or replacement
+    // during input and change handlers without reading the credential back.
+    const accepted = () => valid() && !element.validity.valueMissing && !element.matches(":placeholder-shown");
+    if (accepted()) element.dispatchEvent(new Event("change",{bubbles:true}));
+    if (!accepted()) return fail("The sign-in field changed during entry. Check the result. Do not retry.");
     return {ok:true,data:{entered:true}};
   }
   // Recheck even for a prepared action. A sign-in overlay can appear during review.
@@ -380,11 +432,21 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
   if (command.op === "screenshot") {
     if (phase !== "prepare" || current?.sessionKey !== sessionKey || current.href !== location.href ||
         Date.now() >= current.expiresAt) return fail("Read the shared tab again.");
-    for (const el of document.querySelectorAll("input,textarea,iframe,object,embed,[contenteditable]")) {
-      if (visible(el) && intersects(el.getBoundingClientRect()) &&
-          (el.matches("iframe,object,embed,[contenteditable]") ||
-          (!el.matches("input[type=submit],input[type=button],input[type=checkbox],input[type=radio]") && el.value)))
-        return fail("Hide embedded content and filled fields before sharing a screenshot.");
+    // ARIA visibility doesn't affect pixels. Check rendered fields in open
+    // shadow roots too, declining if we cannot inspect the complete tree.
+    const roots = [document];
+    let remaining = 40000;
+    while (roots.length) {
+      const nodes = document.createTreeWalker(roots.pop(),NodeFilter.SHOW_ELEMENT);
+      for (let el; (el = nodes.nextNode());) {
+        if (--remaining < 0) return fail("The page is too large to check before sharing a screenshot.");
+        if (el.shadowRoot) roots.push(el.shadowRoot);
+        if (!el.matches("input,textarea,iframe,object,embed,[contenteditable],[role=textbox i],[role=searchbox i]") ||
+            !el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}) || !intersects(el.getBoundingClientRect())) continue;
+        if (!el.matches("input,textarea") || el.matches("input[type=password i],:autofill") ||
+            (!el.matches("input[type=submit],input[type=button],input[type=checkbox],input[type=radio]") && el.value))
+          return fail("Hide embedded content and filled fields before sharing a screenshot.");
+      }
     }
     return {ok:true,data:{viewport:[innerWidth,innerHeight],label:"Visible area of this tab",context:"The image can include private information. Check the whole viewport before sharing."}};
   }
@@ -399,7 +461,7 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
     current?.references.clear();
     if (!region) current?.regions?.clear();
     const skip = 'input,textarea,select,script,style,noscript,template,svg,object,embed,iframe,canvas,' +
-      'audio,video,[hidden],[inert],[aria-hidden="true" i],[contenteditable]:not([contenteditable="false" i]),[role="textbox"]';
+      'audio,video,[hidden],[inert],[aria-hidden="true" i],' + editors;
     let root = pane?.element ?? document.body;
     if (scope === "main") {
       if (region) return fail("Choose a pane or main content, not both.");
@@ -560,7 +622,14 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
       if (pane && (!pane.valid() || globalThis[stateKey] !== current || Date.now() >= current.expiresAt)) return stale();
       if (more) Object.assign(data,{nextOffset:end,snapshot});
     }
-    if (!region) data.title = clean(document.title,180);
+    if (!region) {
+      data.title = clean(document.title,180);
+      if (sessionKey !== null) {
+        // A newer read may have finished while the snapshot was hashing.
+        if (globalThis[stateKey] !== current) return fail("The shared tab changed. Read again.");
+        rememberRead();
+      }
+    }
     data.text = text.slice(offset,end);
     return {ok:true,data};
   }
@@ -583,8 +652,7 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
     return {ok:true,data};
   }
   if (phase === "read" && ["tables","performance"].includes(command.op)) {
-    current?.references.clear();
-    current?.regions?.clear();
+    if (sessionKey !== null) rememberRead();
     if (command.op === "performance") {
       const [navigation] = performance.getEntriesByType("navigation");
       const resources = performance.getEntriesByType("resource");
@@ -638,7 +706,7 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
     let visited = 0, length = 0, pending = false, shadows = 0, frames = 0;
     let draftAreas = 0, canvases = 0;
     const root = scoped ? saved.element : document.body;
-    const skip = '[hidden],[inert],[aria-hidden="true"],script,style,noscript,template,svg,canvas,iframe,object,embed,textarea,select,input,[contenteditable]:not([contenteditable="false"])';
+    const skip = '[hidden],[inert],[aria-hidden="true"],script,style,noscript,template,svg,canvas,iframe,object,embed,textarea,select,input,' + editors;
     const parentOf = el => el.parentElement || el.getRootNode().host;
     const blocked = el => {
       for (let host = el; host; host = host.getRootNode().host) {
@@ -715,8 +783,9 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
     function paneIdentity(el) {
       const heading = el.querySelector('header h1,header h2,:scope > h1,:scope > h2,[role="heading"]');
       return JSON.stringify([el.id, el.getAttribute("role"), el.getAttribute("aria-label"),
-        el.getAttribute("aria-labelledby"), el.getAttribute("data-conversation-id"),
-        el.getAttribute("data-thread-id"), heading && visibleWords(heading,140)]);
+        el.getAttribute("aria-labelledby"), labelledBy(el),
+        el.closest("[data-conversation-id]")?.getAttribute("data-conversation-id"),
+        el.closest("[data-thread-id]")?.getAttribute("data-thread-id"), heading && visibleWords(heading,140)]);
     }
     function offer(el) {
       if (panes.length >= 24) { reasons.add("region_limit"); return; }
@@ -784,18 +853,19 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
       buffered += raw.length;
     }
     function inspectControl(node) {
-      if (scoped || discovery || !node.matches('a[href],button,input,textarea,select,summary,[role="button"]')) return;
+      if (scoped || discovery || !node.matches("a[href],button,input,textarea,select,summary," + customControl)) return;
       if (viewport && !hit(node,node.getBoundingClientRect(),bounds(node))) return;
       const item = describe(node);
       if (!item) return;
-      const haystack=(item.label+" "+item.context+" "+item.kind).toLowerCase();
+      const haystack=[item.label,item.context,item.kind,item.state.role].join(" ").toLowerCase();
       if (terms.length ? !terms.every(term => haystack.includes(term)) : query && !haystack.includes(query)) return;
       const list = item.kind === "link" ? links : controls;
       if (list.length >= (list === links ? 140 : 100)) { reasons.add("control_limit"); return; }
-      const ref = crypto.randomUUID();
+      // Keep action references visually distinct from tab and pane UUIDs.
+      const ref = "ctrl_" + crypto.randomUUID();
       references.set(ref,{element:node,signature:item.signature});
       const box = node.getBoundingClientRect();
-      list.push({ref,kind:item.kind,label:item.label,
+      list.push({ref,kind:item.kind,label:item.label,...item.state,
         ...(command.op === "page" ? {box:[box.x,box.y,box.width,box.height].map(Math.round)} : {}),
         ...(item.choices ? {options:item.choices} : {}),
         ...(typeof item.selection === "boolean" ? {checked:item.selection} : {}),
@@ -820,7 +890,7 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
         if (node.matches('[hidden],[inert],[aria-hidden="true"]')) continue;
         if (node.matches("iframe")) frames++;
         if (node.matches("canvas")) canvases++;
-        if (node.matches('textarea,[contenteditable]:not([contenteditable="false"])')) draftAreas++;
+        if (node.matches("textarea," + editors)) draftAreas++;
         if (command.op === "page" && node.matches("h1,h2,h3,h4,section,main,nav,aside,article,form,table,[role]") &&
             !node.closest(excluded) && visible(node)) {
           let depth=0;
@@ -888,19 +958,14 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
     }
     data.truncated = reasons.size > 0;
     data.reasons = [...reasons];
-    if (current) {
-      clearTimeout(current.expiry);
-      current.references.clear();
-      if (!scoped) current.regions?.clear();
-    }
-    const expiry = setTimeout(() => { references.clear(); regions.clear(); },120000);
-    globalThis[stateKey] = {sessionKey,href:location.href,references,regions,expiry,expiresAt:Date.now()+120000};
+    rememberRead(references,regions);
     return {ok:true,data};
   }
 
   if (!current || current.sessionKey !== sessionKey || current.href !== location.href || Date.now() >= current.expiresAt) return fail("Read the shared tab again.");
   if (current.signIn) return fieldError();
   const entry = current.references.get(command.ref);
+  if (!entry) return fail("Unknown or expired control. Use tab_read or tab_locate and copy the exact ref from the matching control.");
   const element = entry?.element;
   if (!element?.isConnected) return fail("Read the shared tab again.");
   const item = describe(element);
@@ -991,7 +1056,8 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
     const xy=precise ? {clientX:command.x,clientY:command.y} : point(element);
     if (!xy) return fail("Reveal the target and read the page again.");
     const shiftKey=command.shift===true;
-    const mouse=(type,detail=1)=>element.dispatchEvent(new MouseEvent(type,{...xy,shiftKey,button:type==="contextmenu"?2:0,bubbles:true,cancelable:true,detail}));
+    const mouse=(type,detail=1)=>element.dispatchEvent(new MouseEvent(type,{...xy,shiftKey,button:type==="contextmenu"?2:0,
+      buttons:type==="mousedown"?1:0,view:window,bubbles:true,cancelable:true,composed:true,detail}));
     if (command.action === "hover") { mouse("mouseover"); mouse("mouseenter"); mouse("mousemove"); }
     else if (command.action === "key") {
       if (!["Enter","Escape","Tab","ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Home","End","PageUp","PageDown","Space"].includes(command.key))
@@ -1012,8 +1078,18 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
         (source ? element : end).dispatchEvent(new DragEvent(type,{...(source?xy:dest),shiftKey,dataTransfer,bubbles:true,cancelable:true}));
       }
     } else if (command.action === "right_click") mouse("contextmenu");
-    else if (command.action === "left_click") mouse("click");
-    else if (["double_click","triple_click"].includes(command.action)) {
+    else if (command.action === "left_click") {
+      // Custom menus can act on mouse-down. Stop the gesture if a handler
+      // changes the reviewed control or opens an overlay over it.
+      const unchanged = () => available() && current.href === location.href && guard(document) &&
+        element.contains(document.elementFromPoint(xy.clientX,xy.clientY)) &&
+        describe(element)?.signature === item.signature;
+      mouse("mousedown");
+      if (unchanged()) {
+        mouse("mouseup");
+        if (unchanged()) mouse("click");
+      }
+    } else if (["double_click","triple_click"].includes(command.action)) {
       if (!["field","link"].includes(item.kind)) return fail("Multiple clicks require a text target.");
       if (item.kind === "link") return fail("Use one click for navigation.");
       mouse("dblclick",2);
@@ -1028,10 +1104,16 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
       return fail("The site changed the selection. Verify the result before another action.");
   } else if (command.op === "fill") {
     const prototype = element instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    const type = element.type;
+    const sameField = () => element.isConnected && element.type === type && current.href === location.href &&
+      available() && !element.matches(":autofill");
     Object.getOwnPropertyDescriptor(prototype, "value").set.call(element, command.text);
-    element.dispatchEvent(new Event("input", {bubbles:true}));
-    element.dispatchEvent(new Event("change", {bubbles:true}));
-    if (!element.isConnected || element.value !== command.text)
+    element.dispatchEvent(new InputEvent("input", {bubbles:true,composed:true,inputType:"insertReplacementText"}));
+    if (sameField()) element.dispatchEvent(new Event("change", {bubbles:true}));
+    // Controlled inputs may revert in a microtask. Yield without relying on
+    // animation frames or background timers, and never repeat the edit.
+    await Promise.resolve();
+    if (!sameField() || !guard(document) || element.value !== command.text)
       return fail("The site changed or replaced the field after input. Check the result before retrying.");
   } else if (item.kind === "link") {
     // An approved hyperlink follows its actual HTTPS address in the bound tab.

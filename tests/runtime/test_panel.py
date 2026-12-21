@@ -8,10 +8,94 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from packages.shared_tab import panel, wire
+from packages.shared_tab import bridge, panel, wire
 
 
 class PanelTests(unittest.IsolatedAsyncioTestCase):
+    def test_launcher_is_bound_to_the_verified_checkout(self):
+        bundle = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.enterContext(patch.object(panel.sys, "argv", [str(bundle / "host.pyz")]))
+        record = bundle / "installation.json"
+        install = {"autoKey": "0" * 64}
+        record.write_text(json.dumps(install))
+        record.chmod(0o600)
+        with self.assertRaisesRegex(panel.PanelError, "shared-tab-setup"):
+            panel.installed_launcher()
+        checkout = bundle / "checkout with spaces"
+        checkout.mkdir()
+        record.write_text(json.dumps({**install, "checkout": str(checkout)}))
+        launcher = checkout / "companion"
+        launcher.touch(mode=0o700)
+        self.assertEqual(panel.installed_launcher(), launcher)
+        launcher.unlink()
+        launcher.symlink_to(record)
+        with self.assertRaisesRegex(panel.PanelError, "launcher"):
+            panel.installed_launcher()
+
+    def test_preserves_disabled_or_alternate_connector(self):
+        home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.dict(os.environ, HOME=str(home)))
+        config = home / ".codex/config.toml"
+        config.parent.mkdir()
+        for setting in (
+            "enabled = false",
+            'url = "https://example.test"',
+            'command = "/other/companion"',
+            'args = ["browser-mcp"]',
+            "broken = [",
+        ):
+            original = "[mcp_servers.shared_chrome_tab]\n" + setting
+            config.write_text(original)
+            with self.assertRaises(panel.PanelError):
+                panel.check_registration(home / "companion")
+            self.assertEqual(config.read_text(), original)
+
+    async def test_large_tool_record_is_drained_before_final_answer(self):
+        stream = asyncio.StreamReader(limit=128)
+        stream.feed_data(b'{"tool":"' + b"x" * 512 + b'"}\n')
+        stream.feed_data(
+            b'{"type":"thread.started","thread_id":"' + b"-" * 36 + b'"}\n'
+        )
+        stream.feed_data(
+            b'{"type":"item.completed","item":{"type":"agent_message","text":"done"}}'
+        )
+        stream.feed_eof()
+        self.assertEqual(
+            await panel.events(stream),
+            {"type": "answer", "text": "done", "thread": None},
+        )
+
+    async def test_failure_and_progress_never_count_as_a_final_answer(self):
+        for phase, suffix in (
+            ("commentary", b""),
+            ("final_answer", b'{"type":"turn.failed"}\n'),
+        ):
+            stream = asyncio.StreamReader()
+            item = {"type": "agent_message", "phase": phase, "text": "pending"}
+            stream.feed_data(
+                wire.encode({"type": "item.completed", "item": item}) + b"\n" + suffix
+            )
+            stream.feed_eof()
+            self.assertEqual((await panel.events(stream))["text"], "")
+
+    async def test_panel_diagnostics_redact_private_failure_details(self):
+        async def request():
+            stream = asyncio.StreamReader()
+            body = wire.encode({"type": "panel", "prompt": "PRIVATE"})
+            stream.feed_data(wire.HEADER.pack(len(body)) + body)
+            stream.feed_eof()
+            with patch.object(bridge, "send") as send:
+                await bridge.run_native(stream, None)
+                frame = send.await_args.args[1]
+                self.assertEqual(frame["type"], "error")
+                self.assertNotIn("PRIVATE", frame["error"])
+                return frame["error"]
+
+        with patch.object(Path, "is_file", return_value=False):
+            self.assertIn("Homebrew", await request())
+        with patch.object(panel, "run_task", side_effect=OSError("PRIVATE")):
+            self.assertIn("unavailable", await request())
+
     def test_user_command_only_activates_for_direct_panel_tasks(self):
         for prompt in (
             "Codex, use my main Chrome and check the form",
@@ -45,6 +129,8 @@ class PanelTests(unittest.IsolatedAsyncioTestCase):
         for extra in (
             {"exe": "/tmp/no"},
             {"thread": "--last"},
+            {"thread": "-" * 36},
+            {"thread": "a" * 36},
             {"prompt": " "},
             {"prompt": "A" * 12001},
             {"image": "x", "scheduled": True},
@@ -90,18 +176,29 @@ echo '{"type":"item.completed","item":{"type":"agent_message","text":"done"}}'
             patch.object(Path, "is_file", return_value=True),
             patch.object(os, "access", return_value=True),
             patch.object(
-                panel, "scheduled_launcher", return_value=Path(home) / "companion"
+                panel, "installed_launcher", return_value=Path(home) / "companion"
             ),
             patch.object(asyncio, "create_subprocess_exec", synthetic),
         ):
             for params in (
                 {},
                 {"thread": thread, "model": "example-model"},
+                {"direct": True, "browser": "b" * 16},
                 {"scheduled": True, "browser": "a" * 16},
             ):
+                request = "my test prompt"
+                if params.get("direct"):
+                    config = Path(home) / ".codex/config.toml"
+                    config.parent.mkdir()
+                    config.write_text(
+                        "[mcp_servers.shared_chrome_tab]\n"
+                        'enabled_tools = ["tab_read"]\n'
+                        'tools.tab_read.approval_mode = "auto"\n'
+                    )
+                    request = "Codex, use my main Chrome and read this page"
                 sink = Sink()
                 await panel.run_task(
-                    {"type": "panel", "prompt": "my test prompt", **params},
+                    {"type": "panel", "prompt": request, **params},
                     asyncio.StreamReader(),
                     sink,
                 )
@@ -109,8 +206,28 @@ echo '{"type":"item.completed","item":{"type":"agent_message","text":"done"}}'
                     sink.result, {"type": "answer", "thread": thread, "text": "done"}
                 )
                 args = (work / "args").read_text()
-                self.assertNotIn("my test prompt", args)
-                self.assertIn("my test prompt", (work / "input").read_text())
+                self.assertNotIn(request, args)
+                self.assertIn(
+                    f'mcp_servers.shared_chrome_tab.command="{home}/companion"', args
+                )
+                self.assertIn(
+                    'mcp_servers.shared_chrome_tab.args=["shared-tab-mcp"]', args
+                )
+                self.assertNotIn("codex_browser", args)
+                if not params.get("scheduled"):
+                    self.assertNotIn("approval_mode", args)
+                    self.assertNotIn("enabled_tools", args)
+                    self.assertNotIn("--ignore-user-config", args)
+                if params.get("direct"):
+                    self.assertIn('CODEX_CHROME_PROFILE="bbbbbbbbbbbbbbbb"', args)
+                    self.assertIn('CODEX_CHROME_YOLO="1"', args)
+                else:
+                    self.assertNotIn("CODEX_CHROME_YOLO", args)
+                prompt = (work / "input").read_text()
+                self.assertTrue(prompt.endswith("User request follows.\n" + request))
+                self.assertIn("tab_open", prompt)
+                self.assertIn("tab_stop", prompt)
+                self.assertIn("Stay in the background", prompt)
                 if "thread" in params:
                     self.assertIn("resume\n" + thread, args)
                     self.assertIn("--model\nexample-model", args)

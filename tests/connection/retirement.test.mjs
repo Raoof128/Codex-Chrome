@@ -24,6 +24,9 @@ test('unconfirmed exit leaves the old generation fenced', async () => {
   await assert.rejects(slot.read(() => assert.fail()), /Slot unavailable/);
   await assert.rejects(slot.retire(async () => { throw new Error('Observer unavailable'); }));
   assert.equal(slot.phase, 'quarantined');
+  await slot.retire(async () => true);
+  assert.equal(slot.phase, 'retired');
+  await assert.rejects(slot.read(() => assert.fail()), /Slot unavailable/);
 });
 
 test('retirement fences pending confirmation and remains final', async () => {

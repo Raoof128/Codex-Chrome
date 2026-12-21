@@ -2,6 +2,40 @@
 
 For installation and activation, see the [current setup guide](../../README.md#upgrade-an-existing-installation). Each dated entry records its own tested version. Earlier tool counts, permissions and connection experiments describe those builds.
 
+## 19–20 December 2026 · v0.12.0 local audit
+
+The [file-by-file audit](audit-0.12.0.md) records checks for every path in the starting checkout and the new test and coverage files. The [tool inventory](tool-coverage-0.12.0.json) lists successful calls by mode. This entry records local testing. It makes no claim about a hosted build or a published release.
+
+The skill, project guide, MCP descriptions and panel guidance now distinguish tool search from resource discovery and keep tab, profile, pane and control IDs separate. A failed tab selection detaches its previous target. Background tasks retain ownership through navigation and a lost connection stays pinned to its intended profile. No Chrome permissions were added.
+
+Local validation ran 406 tests, comprising 126 contract, 20 fixture, 100 Python runtime and 160 Node tests. All passed with zero failures, errors or skips. Node reported zero cancellations and zero pending tests. The reader found no gaps in 17 scenarios. All 24 interface states passed with axe-core 4.11.4, zero violations and 18 contrast rechecks. The terminal and desktop Codex executables were exercised as separate app-server hosts. The host test does not drive the ChatGPT window.
+
+The extractor returned 177,045 UTF-16 units in eight chunks in both automatic and manual sharing. The first chunk contained 71,997 UTF-8 bytes. Each run rejected a stale snapshot and a changed pane. A separate benchmark on 300 synthetic paragraphs returned all 19,389 units in one call without scrolling. Across seven runs the median was 4.92 ms for extraction and 123.9 ms for 20 viewport calls including 19 scrolls. The comparison measures local browser functions on this page only.
+
+An early host test returned a generic OS error. The cause was not captured. A direct run and later integrated runs exercised both hosts successfully. The harness now reports the error number and failing function without dumping private arguments. The panel integration initially still expected a generic failure message and looked for the schedule constraint inside the user prompt. Its checks now require the specific bounded error and the constraint in the panel instructions.
+
+The three synthetic workflows made 109 calls and recorded zero duplicate effects. A separate native test made 20 calls. On one run the Swift panel acknowledged Stop before its status showed the disabled state. With a 1.55-second simulated response delay, the prior build allowed interaction during the refresh and returned stale status. The fixed model stayed locked during the refresh and returned disabled. The Swift build and operator integration subsequently passed. A later automatic check raced an access-rule update. Its test now waits for the current save to finish and starts a new listing after ending the blocked session. The affected automatic checks ran again with the earlier passing stages preserved. The source archive can be tested independently with the reproduction steps below.
+
+### Background windows and controls
+
+The two-window check failed when creating a new tab group moved the tab to a different window. The fix pins both the tab and its group. In Chrome for Testing, the user’s second test window kept focus, text and selection while Companion read a conversation, scrolled after extraction, entered a draft, followed a link and closed its own tab. Tab and window event listeners recorded no focus theft. Background screenshot and debugger requests were refused. The test used Chrome’s own selection state because Playwright can emulate document visibility.
+
+An early focus check rejected an approved screenshot when the Companion popup held focus. The worker now checks that the visible popup has focus and belongs to the selected tab and window. The full automatic exercise passed again, including screenshots, recording, transfers, debugger use, two profiles, cancellation and restart. The suite now repeats the two-window workflow with the task window minimized. Playwright’s default window sizing restored the minimized window when it created a page. Disabling viewport emulation for this check kept the native window bounds intact. Chrome reported the original task window minimized after creation, editing and closing. The editor in the other window kept focus and selected text.
+
+Both window checks moved a nested panel to its bottom and then used `tab_scroll` with `target:"page"` to reach the document footer. The standard pane operation rejects that option. The test report includes the results in `background`. Reproduce the minimized check with `node tests/shared_tab_smoke.mjs --automatic --minimized`.
+
+### Codex routing and discovery
+
+Initial model attempts looked in MCP resource lists. The updated skill explains how to find tools and use fresh references. A failed workflow reproduced an extra `origin` argument on a click with the correct control reference and mode. The SDK rejected it before dispatch. The skill, panel and server now specify the exact keys for ordinary clicks and drafts. Tests reject unexpected origins before dispatch. Diagnostics record whether the keys and control matched without logging identifiers or text.
+
+Three fresh signed-in CLI turns passed on temporary local pages. One found a random identifier after 1,500 rows without scrolling. Both checks of the named-tab workflow used different random values. Each selected the named tab while a different tab was active, read the requested pane, opened a control once, entered the matching draft once and stopped sharing. The model checks load the project instructions and skill text explicitly in a restricted workspace. Tool discovery in every client and behavior on arbitrary websites can still vary.
+
+Separately, both installed Codex executables listed the enabled user skill from the checkout and the home directory. The installed skill matched all five source files. All 23 native-host and extension payload files matched the checkout. The installation key was preserved. Chrome activation is separate from copying the files. A chat opened before the upgrade can retain the previous server version. The new version warning correctly identified a running 0.11.0 extension from a fresh 0.12.0 server. The check used metadata only, without attaching a tab.
+
+After the approved reload, regular Chrome and fresh servers both reported 0.12.0. The default session retained its review setting and the scoped CLI session reported YOLO. A live check opened a temporary example.org tab, extracted its title and body, scrolled the page and closed the tab. The task tab was inactive at each check. The first two checks had incorrect expectations about the title and tab references. The corrected check passed and the skill now explains both fields. No Chrome permissions changed.
+
+For reproduction, set `AXE` to the local axe-core 4.11.4 script, run `make e2e`, then run `make extractor-model-smoke` and `make workflow-model-smoke` separately with a signed-in Codex CLI. Each model test uses a new temporary profile and one model turn. Run `node tests/text_reader_benchmark.mjs` for the separate timing comparison.
+
 ## 17 December 2026 · v0.11.0 background tabs
 
 [Automatic tasks](../../README.md#background-work) now select existing tabs without raising Chrome and create inactive tabs in the task group. A switch of tabs or windows preserves the task’s document references. Manual pairing, site policy, review and foreground capture checks remain in effect. No permission changes were needed.

@@ -5,7 +5,7 @@ const safe = (value) =>
   String(value ?? "")
     .slice(0, 512)
     .replace(/https?:\/\/[^\s]+/gi, "[URL]")
-    .replace(/\b(?:bearer|cookie|authorization|password|token|secret|api.?key|session)\b.*/i, "[filtered]")
+    .replace(/\b(?:bearer|cookie|authorization|password|token|secret|api.?key|session)\b.*/is, "[filtered]")
     .replace(/[\w+/=-]{24,}/g, "[filtered]")
     .replace(/[\p{C}]/gu, " ")
     .toWellFormed();
@@ -26,7 +26,7 @@ export function record(inspector, method, params) {
   if (method === "Runtime.consoleAPICalled" && contexts.has(params.executionContextId)) {
     const text = (params.args || [])
       .slice(0, 6)
-      .map((a) => (["string", "number", "boolean"].includes(a.type) ? String(a.value) : "[object]"))
+      .map((a) => (["string", "number", "boolean"].includes(a.type) ? String(a.value).slice(0, 512) : "[object]"))
       .join(" ");
     remember(console, { type: params.type, text: safe(text) });
   }

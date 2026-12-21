@@ -60,7 +60,9 @@ export function createAutomatic({ hostName, manual, notify, badge, receive, stop
   const all = () => [...chats.values()];
   const owner = (id) =>
     id > 0
-      ? [manual(), ...chats.values()].find((s) => s && (s.tabId === id || s.created?.has(id)))
+      ? [manual(), ...chats.values()].find(
+          (s) => s && (s.tabId === id || s.navigatingId === id || s.created?.has(id)),
+        )
       : undefined;
   function release(s) {
     cleanup(s);
@@ -190,7 +192,12 @@ export function createAutomatic({ hostName, manual, notify, badge, receive, stop
 
   if (chrome.permissions) {
     chrome.permissions.onAdded.addListener(refresh);
-    chrome.permissions.onRemoved.addListener(() => {
+    chrome.permissions.onRemoved.addListener((removed) => {
+      // Notification and download preferences do not change tab access.
+      // Unknown or site permission changes still revoke authority immediately.
+      if (!removed?.origins?.length && removed?.permissions?.length &&
+          removed.permissions.every((name) => name === "notifications" || name === "downloads"))
+        return;
       // Revoke pending authority before the asynchronous permission check.
       enabled = false;
       disconnect();
@@ -214,6 +221,7 @@ export function createAutomatic({ hostName, manual, notify, badge, receive, stop
   async function list(s, origin) {
     const tabs = [],
       entries = new Map();
+    let truncated = false;
     const window = await chrome.windows.getLastFocused({ windowTypes: ["normal"] });
     const candidates = await chrome.tabs.query({ windowType: "normal" });
     for (const tab of candidates) {
@@ -225,7 +233,10 @@ export function createAutomatic({ hostName, manual, notify, badge, receive, stop
         (owner(tab.id) && owner(tab.id) !== s)
       )
         continue;
-      if (tabs.length === 100) break;
+      if (tabs.length === 100) {
+        truncated = true;
+        break;
+      }
       const ref = crypto.randomUUID();
       entries.set(ref, { id: tab.id, window: tab.windowId, url: tab.url, expires: Date.now() + 120000 });
       // Never enumerate paths, query strings or fragments. Titles require
@@ -249,7 +260,7 @@ export function createAutomatic({ hostName, manual, notify, badge, receive, stop
       });
     }
     s.tabs = entries;
-    return success({ ...state(s), tabs, truncated: tabs.length === 100 });
+    return success({ ...state(s), tabs, truncated });
   }
 
   function bind(s, tab) {
@@ -257,10 +268,11 @@ export function createAutomatic({ hostName, manual, notify, badge, receive, stop
       !live(s) ||
       !usable(tab) ||
       !workflows.check(originOf(tab.url)) ||
-      tab.frozen ||
       (owner(tab.id) && owner(tab.id) !== s)
     )
       return failure("That tab is unavailable or belongs to another chat. Use tab_list.");
+    if (tab.frozen)
+      return failure("That tab is frozen. Ask the user to restore it, then use tab_list and tab_select.");
     release(s);
     s.tabId = tab.id;
     s.windowId = tab.windowId;
@@ -287,20 +299,30 @@ export function createAutomatic({ hostName, manual, notify, badge, receive, stop
     return bind(s, tab);
   }
 
-  async function group(s, id) {
-    const params = { tabIds: [id] };
+  async function group(s, tab) {
+    const params = { tabIds: [tab.id] };
+    // Chrome otherwise creates a group in the current window, moving
+    // the task tab there and firing onDetached during the operation.
     if (s.group !== null) params.groupId = s.group;
+    else params.createProperties = { windowId: tab.windowId };
     s.group = await chrome.tabs.group(params);
-    if (live(s) && !params.groupId)
+    if (live(s) && params.createProperties)
       await chrome.tabGroups.update(s.group, { title: "Codex", color: "green" });
   }
 
-  async function settled(s, id, expected) {
-    for (let i = 0; i < 100 && live(s); i++) {
+  async function settled(s, id, expected, newlyOpened = false) {
+    const tracking = () => live(s) && owner(id) === s;
+    for (let i = 0; i < 100 && tracking(); i++) {
       await sleep(80);
-      if (!live(s)) break;
+      if (!tracking()) break;
       const tab = await chrome.tabs.get(id);
-      if (tab.frozen || tab.incognito || tab.discarded) break;
+      if (!tracking() || tab.frozen || tab.incognito || tab.discarded) break;
+      // Only a newly created task tab has no previous HTTPS document.
+      // Wait out its blank placeholder and any pending navigation. A committed
+      // page can be read once its DOM is ready even if subresources are slow.
+      if (newlyOpened && (!tab.url || tab.url === "about:blank")) continue;
+      if (newlyOpened && tab.status === "loading" && usable(tab) === expected)
+        return bind(s, tab);
       if (!tab.pendingUrl && tab.status === "complete") {
         if (!usable(tab) || originOf(tab.url) !== expected) break;
         return bind(s, tab);
@@ -318,7 +340,7 @@ export function createAutomatic({ hostName, manual, notify, badge, receive, stop
       Object.keys(message).some((k) => !["op", "id", "type", allowed[op]].includes(k)) ||
       (message.manual !== undefined && message.manual !== false) ||
       (origin !== undefined && (!origin || originOf(origin) !== origin)) ||
-      (op === "select" && (typeof tab !== "string" || !s.tabs.has(tab))) ||
+      (op === "select" && typeof tab !== "string") ||
       (["navigate", "open"].includes(op) &&
         (typeof url !== "string" ||
           url.length > 4096 ||
@@ -334,30 +356,38 @@ export function createAutomatic({ hostName, manual, notify, badge, receive, stop
     if (op === "status") return success({ ...state(s), extensionVersion: chrome.runtime.getManifest().version });
     if (op === "list") return list(s, origin);
     if (op === "start" && s.tabId) return success(state(s));
-    if ([manual(), ...chats.values()].some((other) => other && other !== s && other.work))
+    if (op === "select") {
+      // A stale or frozen target must never fall back to the previous page.
+      // bind checks ownership again after the Chrome lookup. An unrelated
+      // chat awaiting review need not block this selection.
+      release(s);
+      return select(s, tab);
+    }
+    // A review in another automatic chat can wait for up to 75 seconds.
+    // Navigation stays on our own reserved tab or creates a new inactive one.
+    const backgroundNavigation = ["open", "navigate", "back", "forward", "reload"].includes(op);
+    if ([manual(), ...chats.values()].some((other) =>
+      other && other !== s && other.work && !(backgroundNavigation && other.channel && other.pending)))
       return failure("Another chat is using Chrome. Wait for its action to finish.");
     s.managing = true;
     try {
-      if (op === "select") {
-        s.documentId = null;
-        return await select(s, tab);
-      }
-      // Only the initial share and the first new tab use the last window.
-      // All subsequent operations use this chat's exact target.
+      // Once a task has a window, opening its first group must not follow
+      // the user into another window. An existing group takes precedence.
+      const taskWindow = s.groupWindow ?? s.windowId;
       let win;
-      if (op === "start" || (op === "open" && s.groupWindow == null)) {
+      if (op === "start" || (op === "open" && taskWindow == null)) {
         win = await chrome.windows.getLastFocused({ windowTypes: ["normal"] });
         if (!live(s) || win.incognito) return failure("Open a regular Chrome window.");
       }
       if (op === "open") {
         if (s.created.size >= 24) return failure("This chat already has 24 open tabs.");
-        const created = await chrome.tabs.create({ url, active: false, windowId: s.groupWindow ?? win.id });
+        const created = await chrome.tabs.create({ url, active: false, windowId: taskWindow ?? win.id });
         if (!live(s)) return failure("Session ended.");
         s.created.add(created.id);
         s.groupWindow = created.windowId;
         release(s);
-        await group(s, created.id);
-        return await settled(s, created.id, originOf(url));
+        await group(s, created);
+        return await settled(s, created.id, originOf(url), true);
       }
       if (op === "start") {
         const [active] = await chrome.tabs.query({ active: true, windowId: win.id });
@@ -376,7 +406,7 @@ export function createAutomatic({ hostName, manual, notify, badge, receive, stop
           return failure("This tab already belongs to a different group.");
         if (s.groupWindow != null && target.windowId !== s.groupWindow)
           return failure("The Codex group is in another window.");
-        if (target.groupId !== s.group) await group(s, id);
+        if (target.groupId !== s.group) await group(s, target);
         s.groupWindow = target.windowId;
         return success({ ...state(s), grouped: true });
       }
@@ -400,9 +430,13 @@ export function createAutomatic({ hostName, manual, notify, badge, receive, stop
       else if (op === "navigate") await chrome.tabs.update(id, { url });
       else return failure("Unknown tab operation.");
       const expected = url ? originOf(url) : s.origin;
+      // Invalidate old document access while retaining ownership of just
+      // this tab. A pre-existing tab must never acquire close authority.
+      if (s.tabId === id) s.navigatingId = id;
       release(s);
       return await settled(s, id, expected);
     } finally {
+      s.navigatingId = null;
       s.managing = false;
     }
   }
@@ -410,6 +444,7 @@ export function createAutomatic({ hostName, manual, notify, badge, receive, stop
   function forget(id) {
     for (const s of chats.values()) {
       s.created.delete(id);
+      if (s.navigatingId === id) s.navigatingId = null;
       const previousGroup = s.group;
       if (Number.isInteger(previousGroup))
         void chrome.tabs

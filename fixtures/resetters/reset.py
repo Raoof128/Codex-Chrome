@@ -22,7 +22,7 @@ CREATE TABLE events (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, subject TEXT NO
 
 
 def reset(state: Path, family: str, variant: int) -> dict:
-    if family not in FAMILIES or variant not in range(1, 5):
+    if family not in FAMILIES or type(variant) is not int or variant not in range(1, 5):
         raise ValueError("Unknown task or smoke variant")
     definition = Path(__file__).resolve().parents[1] / "task-definitions" / f"{family}.json"
     prompt = json.loads(definition.read_text(encoding="utf-8"))["prompt"]

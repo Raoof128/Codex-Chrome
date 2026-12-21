@@ -135,6 +135,8 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
             ("text", {"scope": "main", "snapshot": "a" * 64, "offset": 240000}),
             ("read", {}),
             ("scroll", {"direction": "down", "pixels": 500}),
+            ("scroll", {"direction": "bottom", "target": "page"}),
+            ("scroll_region", {"region": pane, "direction": "up", "pixels": 100}),
             ("read", {"query": "Pencils [2] + 🛒"}),
             ("fill", {"ref": "r1", "text": "pencils"}),
             ("fill", {"ref": "r1", "text": "界" * 32000}),
@@ -323,16 +325,40 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
                 await session.action({"id": "c", **extra})
             self.assertNotIn("Share the desired", str(error.exception))
 
-    async def test_scroll_accepts_bounded_distances_without_target_override(self):
+    async def test_scroll_target_is_page_only_and_never_applies_to_a_region(self):
+        session = bridge.Session()
+        request = {"id": "c", "op": "scroll", "direction": "down"}
+        # A valid override should reach the share check, even before pairing.
+        with self.assertRaisesRegex(wire.WireError, "Share the desired"):
+            await session.action({**request, "target": "page", "pixels": 500})
+        for target in (None, True, 1, {}, [], "", "Page", "pane", "#main"):
+            with (
+                self.subTest(target=target),
+                self.assertRaisesRegex(wire.WireError, "target"),
+            ):
+                await session.action({**request, "target": target})
+        with self.assertRaisesRegex(wire.WireError, "target"):
+            await session.action(
+                {
+                    **request,
+                    "op": "scroll_region",
+                    "region": "cfd7c7a6-1361-44af-a8ce-731315a32860",
+                    "target": "page",
+                }
+            )
+
+    async def test_scroll_accepts_only_valid_directions_and_bounded_distances(self):
         session = bridge.Session()
         for extra in [
             {"direction": "top", "pixels": 1},
+            {"direction": "bottom", "pixels": 1, "target": "page"},
             {"direction": "down", "ref": "r1"},
             {"direction": "sideways"},
             *({"direction": "up", "pixels": n} for n in (True, 0, 1.1, 10001)),
         ]:
-            with self.subTest(extra=extra), self.assertRaises(wire.WireError):
+            with self.subTest(extra=extra), self.assertRaises(wire.WireError) as error:
                 await session.action({"id": "c", "op": "scroll", **extra})
+            self.assertNotIn("Share the desired", str(error.exception))
 
     async def test_resume_is_private_origin_bound_and_revoked_by_stop(self):
         session = await self.proc("--session")

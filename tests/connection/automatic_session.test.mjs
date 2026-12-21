@@ -120,3 +120,15 @@ test('physical scroll returns the new viewport, fresh usable controls and bounda
   assert.match(bottom.text, /End link/);
   assert.equal((await reader.follow({ ref:refFor(bottom.links, 'End link') })).title, 'Privacy notes');
 });
+
+test('ordinary browser reads tolerate named controls, omit drafts and keep emoji intact', async t => {
+  const { reader, page } = isolatedReader(t);
+  await reader.open();
+  await page().setContent('<form><input name="method"><input name="elements"></form>' +
+    '<div role="textbox">PrivateDraft</div><main>' + 'a'.repeat(3999) + '🙂end</main>');
+  const first = await reader.read();
+  const second = await reader.read({offset:first.nextOffset});
+  assert.ok(first.text.isWellFormed() && second.text.isWellFormed());
+  assert.equal(first.text + second.text, 'a'.repeat(3999) + '🙂end');
+  assert.deepEqual(first.searches, []);
+});

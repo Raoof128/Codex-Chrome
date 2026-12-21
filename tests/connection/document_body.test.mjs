@@ -9,7 +9,7 @@ import { deliverDocument } from '../../spikes/connection/document_body.mjs';
 test('real Chrome enforces the decoded document budget before rendering fixed, chunked and gzip bodies', async t => {
   const server = createServer((req, res) => {
     const [, mode, count] = req.url.split('/');
-    const raw = Buffer.from('x'.repeat(Number(count)));
+    const raw = Buffer.from('界'.repeat(85) + 'x'.repeat(Number(count) - 255));
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
     res.setHeader('Content-Security-Policy', "default-src 'none'");
     if (mode === 'gzip') {
@@ -40,7 +40,8 @@ test('real Chrome enforces the decoded document budget before rendering fixed, c
     const url = 'http://127.0.0.1:' + server.address().port + '/' + mode;
     const response = await page.goto(url + '/256', {timeout:4000});
     assert.equal(response.headers()['content-security-policy'], "default-src 'none'");
-    assert.equal(await page.locator('body').innerText(), 'x'.repeat(256));
+    assert.equal(response.headers()['content-length'], '256');
+    assert.equal(await page.locator('body').innerText(), '界'.repeat(85) + 'x');
     assert.equal(rejections.length, 0);
     await assert.rejects(page.goto(url + '/257', {timeout:4000}), /BLOCKED_BY_CLIENT|ERR_FAILED|ERR_ABORTED/);
     assert.match(rejections.shift(), /budget/);

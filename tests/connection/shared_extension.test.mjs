@@ -93,7 +93,12 @@ test("protected fields and origins fail closed; rerender and read invalidate ref
   const old = (await read()).controls[0].ref;
   const fresh = (await read()).controls[0].ref;
   assert.notEqual(old,fresh);
-  assert.equal((await run("prepare",{op:"click",ref:old})).ok,false);
+  assert.match(fresh,/^ctrl_[0-9a-f-]{36}$/);
+  for (const ref of [old, fresh.slice(5)]) {
+    const stale = await run("prepare",{op:"click",ref});
+    assert.equal(stale.ok,false);
+    assert.match(stale.error,/tab_read or tab_locate/);
+  }
   await page.locator("button").evaluate(el => el.replaceWith(el.cloneNode(true)));
   assert.equal((await run("prepare",{op:"click",ref:fresh})).ok,false);
   await page.evaluate(() => document.body.insertAdjacentHTML("beforeend",'<input type="password" value="PRIVATE_PASSWORD">'));
@@ -159,6 +164,67 @@ test("scroll targets the central panel and replaces stale controls with the reve
   const paragraph = (await run("viewport")).data.text;
   assert.doesNotMatch(paragraph,/Start here/);
   assert.match(paragraph,/Final paragraph/);
+});
+
+test("explicit page scrolling reaches a footer without widening pane scrolls, including in the background",async t=>{
+  const {moveViewport}=await import("../../extension/shared-tab/scroll.mjs");
+  const {page}=await fixture(t,`<!doctype html><input id="keep"><main style="height:200px;overflow:auto">
+    <div style="height:1000px">Start</div><button>End of panel</button></main>
+    <div style="height:170vh"></div><footer><button>Page footer</button></footer>`);
+  for (const background of [false,true]) {
+    await page.evaluate(hidden=>{
+      if (hidden) Object.defineProperty(document,"visibilityState",{value:"hidden"});
+      document.querySelector("#keep").focus({preventScroll:true});
+      window.scrollTo(0,0);
+      document.querySelector("main").scrollTop=0;
+    },background);
+    const run=(phase,command)=>page.evaluate(args=>window.testOperation(...args),[origin,"session",phase,command,false,background]);
+    const move=command=>page.evaluate(moveViewport,{origin,sessionKey:"session",background,command});
+    const position=()=>page.evaluate(()=>[scrollY,document.querySelector("main").scrollTop]);
+    const bottom={op:"scroll",direction:"bottom"};
+    const outer={...bottom,target:"page"};
+    const {panes}=(await run("read",{op:"regions"})).data;
+    const region=panes.find(pane=>pane.role==="main").region;
+    const scoped={op:"scroll_region",region,direction:"bottom"};
+    for (const bad of [{...scoped,target:"page"},{...outer,region},{...bottom,target:"panel"},
+      {...outer,op:"scroll_region"},{...bottom,op:"scroll_region"},{...bottom,target:null}]) {
+      assert.equal((await move(bad)).ok,false);
+    }
+    assert.deepEqual(await position(),[0,0]);
+    const panel=(await move(scoped)).data;
+    assert.equal(panel.target,"panel");
+    assert.ok(panel.atBottom && panel.moved);
+    assert.equal((await move(scoped)).data.moved,false);
+    assert.deepEqual(await position(),[0,panel.y]);
+    await run("read",{op:"read"});
+    const atEnd=(await move(bottom)).data;
+    assert.equal(atEnd.target,"panel");
+    assert.equal(atEnd.moved,false);
+    const view=await run("viewport",bottom);
+    assert.deepEqual(view.data.controls.map(c=>c.label),["End of panel"]);
+    const footer=(await move(outer)).data;
+    assert.equal(footer.target,"page");
+    assert.ok(footer.atBottom && footer.moved && footer.y>0);
+    assert.deepEqual(await position(),[footer.y,panel.y]);
+    assert.equal((await run("prepare",{op:"click",ref:view.data.controls[0].ref})).ok,false);
+    assert.deepEqual((await run("viewport",outer)).data.controls.map(c=>c.label),["Page footer"]);
+    assert.equal(await page.evaluate(()=>document.activeElement.id),"keep");
+  }
+});
+
+test("an explicit page target never falls back to a centre panel on a short page",async t=>{
+  const {moveViewport}=await import("../../extension/shared-tab/scroll.mjs");
+  const {page,read}=await fixture(t,'<!doctype html><style>body{margin:0}</style>'+
+    '<div style="height:100vh;overflow:auto"><p style="height:200vh">Panel</p></div>');
+  await read();
+  const command={op:"scroll",direction:"down",target:"page"};
+  const move=(sessionKey,command)=>page.evaluate(moveViewport,{origin,sessionKey,command});
+  assert.equal((await move(null,command)).ok,false);
+  const result=await move("session",command);
+  assert.equal(result.data.target,"page");
+  assert.equal(result.data.moved,false);
+  assert.equal(await page.locator("div").evaluate(el=>el.scrollTop),0);
+  assert.equal((await move("session",{op:"scroll",direction:"down"})).data.target,"panel");
 });
 
 test("pane references stay scoped and expire on thread change, new discovery and navigation", async t => {
@@ -398,6 +464,8 @@ test("YOLO rechecks the password field, form, visibility and focus handlers at d
     el=>el.form.action="/changed",
     el=>el.type="text",
     el=>el.readOnly=true,
+    el=>el.setAttribute("aria-readonly","true"),
+    el=>el.form.setAttribute("aria-disabled","true"),
     el=>el.maxLength=2,
     el=>el.form.insertAdjacentHTML("afterend",'<div style="position:fixed;inset:0"></div>'),
     el=>el.onfocus=()=>el.form.method="GET",
@@ -467,4 +535,203 @@ test("only the trusted background argument enables hidden page operations",async
 test("inherited new-window targets cannot open a foreground tab",async t=>{
   const {read}=await fixture(t,'<base target="_blank"><a href="/next">New tab</a><a target="_self" href="/here">Same tab</a><form><button>Submit</button></form>');
   assert.deepEqual((await read()).controls.map(item=>item.label),["Same tab"]);
+});
+
+test("locate finds offscreen tooltip controls and menu actions without a second activation",async t=>{
+  const {page,run}=await fixture(t,`<div style="height:200vh"></div>
+    <div role="button" data-tooltip="More send options" aria-expanded="false" style="height:24px"></div>
+    <div role="menu" hidden><div role="menuitem" aria-labelledby="verb object" style="height:24px"></div>
+    <span id="verb">Schedule</span> <span id="object">send</span></div>`);
+  await page.locator('[role=button]').evaluate(el=>{
+    window.actions=[];
+    el.onmousedown=e=>{
+      window.actions.push(e.type);
+      el.setAttribute("aria-expanded","true");
+      document.querySelector('[role=menu]').hidden=false;
+    };
+    el.onclick=e=>window.actions.push(e.type);
+    document.querySelector('[role=menuitem]').onclick=e=>window.actions.push(e.type);
+  });
+  const locate=async query=>(await run("read",{op:"locate",query})).data.controls[0];
+  const more=await locate("More options");
+  assert.equal(more?.expanded,false);
+  assert.equal((await run("apply",{op:"computer",action:"left_click",ref:more.ref})).ok,true);
+  assert.equal((await locate("More options")).expanded,true);
+  const option=await locate("Schedule send");
+  assert.equal(option.role,"menuitem");
+  assert.ok((await run("apply",{op:"click",ref:option.ref})).ok);
+  assert.deepEqual(await page.evaluate(()=>window.actions),["mousedown","click"]);
+});
+
+test("ARIA state, control names and disabled ancestors participate in review",async t=>{
+  const {page,run,read}=await fixture(t,`<div role="tab" aria-selected="true">Inbox</div>
+    <div role="switch" aria-checked="false">Mute</div>
+    <div aria-disabled="true"><div role="menuitem">Unavailable</div></div>
+    <button aria-pressed="mixed">Size</button><button aria-labelledby="hidden"></button>
+    <div id="hidden" hidden>PRIVATE</div><div role="button" data-tooltip="Buy now"></div>`);
+  const {controls}=await read();
+  assert.deepEqual(controls.map(row=>row.label),["Inbox","Mute","Size"]);
+  assert.equal(controls[0].selected,true);
+  assert.equal(controls[1].checked,false);
+  assert.equal(controls[2].pressed,"mixed");
+  const click={op:"click",ref:controls[0].ref};
+  assert.ok((await run("prepare",click)).ok);
+  await page.locator('[role=tab]').evaluate(el=>el.setAttribute("aria-selected","false"));
+  assert.equal((await run("apply",click)).ok,false);
+});
+
+test("draft text stays out of page, labels, group, tables, extraction and screenshot",async t=>{
+  const {run}=await fixture(t,`<table><tr><td><div role="textbox" id="field">PRIVATE</div>
+    <div role="searchbox">PRIVATE</div><span style="-webkit-text-security:disc">PRIVATE</span></td></tr></table>
+    <button aria-labelledby="field">Try</button>`);
+  for (const op of ["page","group","tables","text","read"]) {
+    const view=await run("read",{op});
+    assert.ok(view.ok);
+    assert.doesNotMatch(JSON.stringify(view),/PRIVATE/);
+  }
+  assert.equal((await run("prepare",{op:"screenshot"})).ok,false);
+});
+
+test("named form controls cannot obscure the form action, method or target",async t=>{
+  const {read,run,page}=await fixture(t,`<form action="/draft"><input name="target"><input name="action">
+    <input name="method"><button>Save draft</button></form>`);
+  const [button]=(await read()).controls;
+  assert.equal(button.label,"Save draft");
+  await page.locator("button").evaluate(el=>el.value="new");
+  assert.equal((await run("prepare",{op:"click",ref:button.ref})).ok,false);
+  const saved=(await read()).controls[0];
+  await page.locator("form").evaluate(el=>el.setAttribute("method","post"));
+  assert.equal((await run("prepare",{op:"click",ref:saved.ref})).ok,false);
+  await page.locator("form").evaluate(el=>el.setAttribute("action","https://outside.example/"));
+  assert.deepEqual((await read()).controls,[]);
+});
+
+test("a reused pane expires when its owner changes and scrolling rejects new protected fields",async t=>{
+  const {moveViewport}=await import("../../extension/shared-tab/scroll.mjs");
+  const {page,run}=await fixture(t,`<section data-thread-id="one"><main role="log">
+    <p>Sample</p></main></section><div style="height:250vh"></div>`);
+  const region=(await run("read",{op:"regions"})).data.panes[0].region;
+  await page.locator("section").evaluate(el=>el.dataset.threadId="two");
+  assert.equal((await run("viewport",{op:"text",region})).ok,false);
+  const move=()=>page.evaluate(moveViewport,{origin,sessionKey:"session",command:{direction:"down"}});
+  await run("read",{op:"read"});
+  await page.locator("body").evaluate(el=>el.insertAdjacentHTML("afterbegin",'<input type="password">'));
+  assert.equal((await move()).ok,false);
+  await run("read",{op:"read"},true);
+  assert.equal((await move()).ok,false);
+  assert.equal(await page.evaluate(()=>scrollY),0);
+});
+
+test("sign-in reports a site clearing required input without returning the supplied value",async t=>{
+  const {page,run}=await fixture(t,signInForm.replace("type=password","type=password required"));
+  const {ref}=(await run("read",{op:"read"},true)).data.controls[1];
+  await page.locator('[type=password]').evaluate(el=>el.oninput=()=>el.value="");
+  const result=await run("apply",{op:"fill",signIn:"password",origin,ref,text:"PRIVATE"},true);
+  assert.equal(result.ok,false);
+  assert.doesNotMatch(JSON.stringify(result),/PRIVATE/);
+});
+
+test("screenshot checks open shadow roots and visually rendered aria-hidden fields",async t=>{
+  const {page,read,run}=await fixture(t,'<div id="host"></div>');
+  await read();
+  const prepare=()=>run("prepare",{op:"screenshot"});
+  assert.equal((await prepare()).ok,true);
+  await page.locator("#host").evaluate(el=>{
+    el.attachShadow({mode:"open"}).innerHTML='<input value="PRIVATE" aria-hidden="true">';
+  });
+  assert.equal((await prepare()).ok,false);
+});
+
+test("nested menu controls cannot bypass an anchor target or qualify as a separate action",async t=>{
+  const {run,read}=await fixture(t,`<base target="_blank">
+    <a href="/other"><span role="menuitem">Inherited target</span></a>
+    <a href="https://outside.example/" target="_self"><span role="tab">Outside</span></a>
+    <a href="/here" target="_self"><span role="button">Local</span></a>
+    <a href="/direct" target="_self" role="menuitem">Direct</a>`);
+  const {controls}=await read();
+  assert.deepEqual(controls.map(item=>[item.kind,item.label]),[["link","Local"],["link","Direct"]]);
+  const reviewed=await run("prepare",{op:"click",ref:controls[0].ref});
+  assert.equal(reviewed.data.destination,origin+"/here");
+  assert.deepEqual((await run("read",{op:"locate",query:"Inherited"})).data.controls,[]);
+});
+
+test("nested label, submit and disclosure roles preserve the actual native control",async t=>{
+  const {run,read,page}=await fixture(t,`<form action="/draft">
+    <label><input type="checkbox" role="switch"><span role="checkbox">Updates</span></label>
+    <label for="save" role="button">Another label</label>
+    <button id="save" type="submit" aria-label="Save draft"><span role="option">Shortcut</span></button>
+    <button formaction="https://outside.example/"><span role="menuitem">External draft</span></button></form>
+    <details><summary><span role="tab">More</span></summary></details>
+    <span role="menuitem">Standalone</span>`);
+  const {controls}=await read();
+  assert.deepEqual(controls.map(item=>item.label),["Updates","Save draft","More","Standalone"]);
+  assert.equal(controls[0].kind,"checkbox");
+  assert.equal((await run("prepare",{op:"click",ref:controls[2].ref})).data.disclosure,true);
+  const command={op:"click",ref:controls[3].ref};
+  assert.equal((await run("prepare",command)).ok,true);
+  await page.locator("#save").evaluate(button=>{
+    button.onclick=event=>{event.preventDefault();window.activated=true;};
+    button.append(document.querySelector("body > [role=menuitem]"));
+  });
+  assert.equal((await run("apply",command)).ok,false);
+  assert.equal(await page.evaluate(()=>Boolean(window.activated)),false);
+});
+
+test("background extraction as the first read pins a scrollable session without focus or animation frames",async t=>{
+  const {moveViewport}=await import("../../extension/shared-tab/scroll.mjs");
+  const {page}=await fixture(t,'<input id="keep"><div style="height:200vh">Start</div><button>Last row</button>');
+  await page.evaluate(()=>{
+    document.querySelector("#keep").focus();
+    Object.defineProperty(document,"visibilityState",{value:"hidden"});
+    window.requestAnimationFrame=()=>{throw Error("animation unavailable");};
+  });
+  const background=(key,phase,command)=>page.evaluate(args=>window.testOperation(...args),[origin,key,phase,command,false,true]);
+  const move=(sessionKey,background=true)=>page.evaluate(moveViewport,{origin,sessionKey,background,command:{direction:"bottom"}});
+  for (const op of ["text","tables","performance"]) {
+    await page.evaluate(()=>scrollTo(0,0));
+    assert.ok((await background(op,"read",{op,limit:5})).ok);
+    assert.equal((await move(op,false)).ok,false);
+    assert.equal((await move("other")).ok,false);
+    const result=await move(op);
+    assert.equal(result.data?.moved,true,op);
+    const view=await background(op,"viewport",{op:"scroll"});
+    assert.deepEqual(view.data.controls.map(row=>row.label),["Last row"]);
+    const click={op:"click",ref:view.data.controls[0].ref};
+    assert.ok((await background(op,"prepare",click)).ok);
+    assert.ok((await background(op,"apply",click)).ok);
+    assert.equal(await page.evaluate(()=>document.activeElement.id),"keep");
+  }
+});
+
+test("background drafts notify controlled inputs and report microtask resets without a second edit",async t=>{
+  const {page}=await fixture(t,'<input id="keep"><textarea aria-label="Draft"></textarea>');
+  await page.evaluate(()=>{
+    document.querySelector("#keep").focus();
+    Object.defineProperty(document,"visibilityState",{value:"hidden"});
+    window.calls=0;
+    document.querySelector("textarea").oninput=e=>{
+      window.calls++;
+      if (!(e instanceof InputEvent) || !e.inputType) e.target.value="";
+      if (window.calls===2) queueMicrotask(()=>e.target.value="");
+    };
+  });
+  const run=(phase,command)=>page.evaluate(args=>window.testOperation(...args),[origin,"session",phase,command,false,true]);
+  const fill=async text=>{
+    const ref=(await run("read",{op:"read"})).data.controls[0].ref;
+    return run("apply",{op:"fill",ref,text});
+  };
+  assert.equal((await fill("first")).ok,true);
+  assert.equal((await fill("second")).ok,false);
+  assert.deepEqual(await page.evaluate(()=>[window.calls,document.activeElement.id]),[2,"keep"]);
+  await page.locator("textarea").evaluate(el=>{
+    const field=document.createElement("input");
+    field.placeholder="Draft";
+    field.oninput=()=>queueMicrotask(()=>{
+      field.type="password";
+      field.hidden=true;
+      Object.defineProperty(field,"value",{get(){throw Error("unexpected value read");}});
+    });
+    el.replaceWith(field);
+  });
+  assert.equal((await fill("third")).ok,false);
 });

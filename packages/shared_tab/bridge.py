@@ -149,6 +149,7 @@ class Session:
 
     def stop(self) -> None:
         self.auto.close()
+        self.auto.browser = None
         if self.monitor and self.monitor is not asyncio.current_task():
             self.monitor.cancel()
         self.monitor = None
@@ -273,7 +274,26 @@ class Session:
         if op in ("browsers", "switch_browser", "select_browser"):
             if op != "browsers" and (self.peer or self.offer):
                 raise WireError("Stop the manual share first.")
-            browsers = await self.auto.connect(rendezvous_dir(), discover=True)
+            pinned = os.getenv("CODEX_CHROME_PROFILE")
+            if (
+                pinned
+                and op != "browsers"
+                and (
+                    op == "switch_browser"
+                    or pinned == "manual"
+                    or request.get("browser") != pinned
+                )
+            ):
+                raise WireError(
+                    "Start a new panel task in the intended Chrome profile."
+                )
+            browsers = (
+                []
+                if pinned == "manual"
+                else await self.auto.connect(
+                    rendezvous_dir(), discover=True, choice=pinned
+                )
+            )
             current = self.auto.browser if self.auto.connected else None
             if op == "browsers":
                 return {"ok": True, "data": {"browsers": browsers, "current": current}}
@@ -337,6 +357,14 @@ class Session:
                 raise WireError("Use 1 to 80 printable characters for a tab search.")
         if op in ("scroll", "scroll_region"):
             keys.add("direction")
+            if "target" in request:
+                if op == "scroll_region":
+                    raise WireError("Omit target when scrolling a selected pane.")
+                if request["target"] != "page":
+                    raise WireError(
+                        "Use target 'page' or omit it for automatic scrolling."
+                    )
+                keys.add("target")
             direction = request.get("direction")
             if direction not in ("up", "down", "left", "right", "top", "bottom"):
                 raise WireError("Invalid scroll direction.")
@@ -382,9 +410,11 @@ class Session:
         ):
             # An outstanding code may predate the one-time Chrome setup. If
             # pairing wins this race, keep its grant and retire the new socket.
-            preferred = (
-                None if self.auto.connected else os.getenv("CODEX_CHROME_PROFILE")
-            )
+            # Losing the transport must not silently redirect the task to the
+            # only other connected profile. Explicit selection or Stop resets it.
+            preferred = None
+            if not self.auto.connected:
+                preferred = os.getenv("CODEX_CHROME_PROFILE") or self.auto.browser
             if preferred == "manual":
                 if op == "start":
                     return {"ok": True, "data": self.start()}
@@ -392,7 +422,11 @@ class Session:
             if not await self.auto.connect(rendezvous_dir(), choice=preferred):
                 # A prompt-free invocation should not silently create a
                 # waiting pairing code. Explicit manual pairing runs above.
-                if op == "start" and os.getenv("CODEX_CHROME_YOLO") != "1":
+                if (
+                    op == "start"
+                    and not preferred
+                    and os.getenv("CODEX_CHROME_YOLO") != "1"
+                ):
                     return {"ok": True, "data": self.start()}
                 raise WireError(automatic.OFFLINE)
             if self.origin or self.peer:
@@ -568,19 +602,19 @@ async def run_native(reader: asyncio.StreamReader, out: asyncio.StreamWriter) ->
     try:
         pair = await asyncio.wait_for(receive(reader), timeout=10)
         if pair.get("type") == "panel":
-            from .panel import run_task
+            from .panel import PanelError, run_task
 
             try:
                 await run_task(pair, reader, out)
+                return
+            except PanelError as error:
+                message = str(error)
+            except TimeoutError:
+                message = "Task timed out. Check the current page before retrying."
             except (*IO_ERRORS, ValueError):
-                with contextlib.suppress(*IO_ERRORS):
-                    await send(
-                        out,
-                        {
-                            "type": "error",
-                            "error": "Codex task unavailable. Check CLI sign-in, registration and access.",
-                        },
-                    )
+                message = "Codex task unavailable. Check CLI sign-in, registration and access."
+            with contextlib.suppress(*IO_ERRORS):
+                await send(out, {"type": "error", "error": message})
             return
         if pair == {"type": "automatic"}:
             with contextlib.suppress(*IO_ERRORS):

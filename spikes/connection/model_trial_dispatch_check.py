@@ -13,6 +13,53 @@ import threading
 from model_trial import FEATURES_OFF, HERE, ROOT, TOOLS, child, diagnostic_label, script
 
 
+def classify_output(data, report):
+    # Restrict the verdict to the scripted call. Prompts and tool descriptions
+    # can contain the same words without any navigation having occurred.
+    try:
+        items = json.loads(data).get("input", [])
+        if not isinstance(items, list):
+            raise ValueError("Missing input list")
+    except (ValueError, AttributeError):
+        return "unreadable_local_request"
+    outputs = [
+        item.get("output") for item in items
+        if isinstance(item, dict) and item.get("call_id") == "fixture-call"
+        and item.get("type") in ("function_call_output", "custom_tool_call_output")
+    ]
+    if len(outputs) != 1:
+        return "ambiguous_tool_output" if outputs else "no_tool_output"
+    output = outputs[0]
+    # Some clients serialize the MCP content list as JSON in the output string.
+    if isinstance(output, str) and output.lstrip().startswith(("[", "{")):
+        try:
+            output = json.loads(output)
+        except (ValueError, RecursionError):
+            return "unreadable_tool_output"
+    if isinstance(output, dict) and not output.get("isError") and not output.get("is_error"):
+        output = output.get("content", output)
+    if isinstance(output, list) and len(output) == 1 and isinstance(output[0], dict):
+        if output[0].get("type") in ("input_text", "text"):
+            output = output[0].get("text")
+    if output == "Page opened. Use browser_snapshot to inspect it.":
+        return "upstream_returned_success"
+    report["outputLabels"] = [diagnostic_label(output)]
+    tokens = ("approval", "retry", "blocked", "trust", "unsupported", "unknown",
+              "unavailable", "unrecognized", "not found", "not loaded", "tool search",
+              "not available", "missing", "denied", "namespace", "mcp", "arguments")
+    report["scriptedDiagnosticTokens"] = [k for k in tokens if k in str(output).lower()]
+    return report["outputLabels"][0]
+
+
+def verified(report):
+    return (
+        report.get("dispatchOutcome") == "upstream_returned_success"
+        and report.get("gatewayCalls") == ["browser_navigate"]
+        and report.get("cliExitCode") == 0
+        and not any(report.get(key) for key in ("diagnostic", "hostFailureLabel", "hostErrorLabel"))
+    )
+
+
 async def check(work, report):
     job, upstream, cfg, profile = (work / n for n in ("job", "browser", "cfg", "home"))
     for directory in (job, upstream, cfg, profile):
@@ -55,22 +102,7 @@ async def check(work, report):
                         item = {"type": "function_call", "name": "browser_navigate", "namespace": "mcp__trial",
                                 "call_id": "fixture-call", "arguments": json.dumps({"url": url})}
                     else:
-                        if b"Page opened" in data:
-                            report["dispatchOutcome"] = "upstream_returned_success"
-                        else:
-                            try:
-                                items = json.loads(data).get("input", [])
-                                outputs = [i.get("output", "") for i in items if isinstance(i, dict)
-                                           and i.get("type") in ("function_call_output", "custom_tool_call_output")]
-                                report["outputLabels"] = [diagnostic_label(out) for out in outputs]
-                                # Scripted local call responses only; retain short diagnostic keywords.
-                                tokens = ("approval", "retry", "blocked", "trust", "unsupported", "unknown",
-                                          "unavailable", "unrecognized", "not found", "not loaded", "tool search",
-                                          "not available", "missing", "denied", "namespace", "mcp", "arguments")
-                                report["scriptedDiagnosticTokens"] = [k for k in tokens if k in str(outputs).lower()]
-                                report["dispatchOutcome"] = report["outputLabels"][0] if outputs else "no_tool_output"
-                            except (ValueError, AttributeError):
-                                report["dispatchOutcome"] = "unreadable_local_request"
+                        report["dispatchOutcome"] = classify_output(data, report)
                         item = {"type": "message", "role": "assistant", "id": "msg",
                                 "content": [{"type": "output_text", "text": "Finished"}]}
                     response = {"id": f"r{replies}"}
@@ -116,6 +148,7 @@ async def check(work, report):
                                     result = item.get("result") or {}
                                     if item.get("error") or result.get("is_error") or result.get("isError"):
                                         report["hostFailureLabel"] = diagnostic_label(item.get("error") or result)
+                        report["cliExitCode"] = await host.wait()
                     report["gatewayCalls"] = ledger.read_text().splitlines() if ledger.is_file() else []
                 finally:
                     stub.shutdown()
@@ -133,4 +166,4 @@ if __name__ == "__main__":
     dest = Path(tempfile.mkdtemp(prefix="model-trial-diagnostic-", dir=ROOT / "evidence/baseline"))
     (dest / "receipt.json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report))
-    raise SystemExit(int(report.get("dispatchOutcome") != "upstream_returned_success"))
+    raise SystemExit(int(not verified(report)))

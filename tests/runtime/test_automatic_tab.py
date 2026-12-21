@@ -114,12 +114,68 @@ class AutomaticTests(unittest.IsolatedAsyncioTestCase):
             await call("select_browser", browser="unrelated")
         self.assertEqual((await call("browsers"))["current"], second)
 
+    async def test_full_size_unicode_and_explicit_page_scroll_cross_native_frames(self):
+        host = await self.native()
+        await self.session.auto.connect(bridge.rendezvous_dir())
+        # Three UTF-8 bytes per UTF-16 unit exercise the largest ordinary draft.
+        draft = "文" * 32_000
+        extracted = "語" * 24_000
+        for op, args, data in (
+            ("fill", {"ref": "r1", "text": draft}, {"filled": True}),
+            ("text", {"limit": 24_000}, {"text": extracted}),
+            (
+                "scroll",
+                {"direction": "down", "pixels": 500, "target": "page"},
+                {"moved": True},
+            ),
+        ):
+            action, frame = await self.command(host, self.session, op, **args)
+            self.assertEqual({key: frame[key] for key in args}, args)
+            await wire.send(
+                host.stdin,
+                {
+                    "type": "result",
+                    "channel": frame["channel"],
+                    "id": frame["id"],
+                    "ok": True,
+                    "data": data,
+                },
+            )
+            self.assertEqual((await asyncio.wait_for(action, 3))["data"], data)
+
     async def test_manual_panel_never_defaults_to_another_connected_profile(self):
         await self.native()
         with patch.dict(os.environ, CODEX_CHROME_PROFILE="manual"):
+            result = await self.session.action({"op": "browsers", "id": "panel"})
+            self.assertEqual(result["data"]["browsers"], [])
+            with self.assertRaisesRegex(wire.WireError, "panel task"):
+                await self.session.action({"op": "switch_browser", "id": "panel"})
             result = await self.session.action({"op": "start", "id": "panel"})
             self.assertEqual(result["data"]["state"], "waiting")
             self.assertFalse(self.session.auto.connected)
+
+    async def test_disconnect_requires_explicit_choice_before_using_another_profile(
+        self,
+    ):
+        first = await self.native()
+
+        async def call(op, **params):
+            return (await self.session.action({"id": "r", "op": op, **params}))["data"]
+
+        (original,) = (await call("browsers"))["browsers"]
+        await call("select_browser", browser=original)
+        first.stdin.close()
+        await asyncio.wait_for(first.wait(), 5)
+        await self.native()
+        (other,) = (await call("browsers"))["browsers"]
+        self.assertNotEqual(original, other)
+        with self.assertRaisesRegex(wire.WireError, "disconnected"):
+            await asyncio.wait_for(call("list"), 3)
+        self.assertFalse(self.session.auto.connected)
+        await call("select_browser", browser=other)
+        self.assertEqual(self.session.auto.browser, other)
+        self.session.stop()
+        self.assertIsNone(self.session.auto.browser)
 
     async def test_panel_chooses_its_own_profile_and_rejects_disconnected_id(self):
         first = await self.native()
@@ -127,10 +183,18 @@ class AutomaticTests(unittest.IsolatedAsyncioTestCase):
             "data"
         ]["browsers"]
         await self.native()
+        profiles = await self.session.action({"id": "list", "op": "browsers"})
+        (other,) = set(profiles["data"]["browsers"]) - {browser}
         with patch.dict(os.environ, CODEX_CHROME_PROFILE="0" * 16):
             with self.assertRaisesRegex(wire.WireError, "disconnected"):
                 await self.session.action({"id": "old", "op": "list"})
         with patch.dict(os.environ, CODEX_CHROME_PROFILE=browser):
+            profiles = await self.session.action({"id": "list", "op": "browsers"})
+            self.assertEqual(profiles["data"]["browsers"], [browser])
+            with self.assertRaisesRegex(wire.WireError, "panel task"):
+                await self.session.action(
+                    {"id": "wrong", "op": "select_browser", "browser": other}
+                )
             action, frame = await self.command(first, self.session, "list")
             await wire.send(
                 first.stdin,

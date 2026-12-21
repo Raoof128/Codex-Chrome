@@ -132,3 +132,34 @@ export async function exerciseExtractorModel({root,scratch,selected,profile}) {
   assert.equal(await selected.evaluate(() => scrollY),0);
   console.log(JSON.stringify(receipt));
 }
+
+// A second fresh turn has to identify a named tab while the other tab is active.
+// A locally generated value must travel from a specific thread to a draft.
+export async function exerciseWorkflowModel({root,scratch,selected,profile}) {
+  const {execFile} = await import('node:child_process');
+  const {promisify} = await import('node:util');
+  const {join} = await import('node:path');
+  const origin = new URL(selected.url()).origin;
+  assert.equal(new URL(origin).hostname,'127.0.0.1');
+  const answer = crypto.randomUUID();
+  await selected.evaluate(token => {
+    document.body.innerHTML = '<section role="log" style="overflow:auto;height:100px">' +
+      '<article>Dispatch reference ' + token + '</article></section>' +
+      '<button aria-expanded="false">Show notes</button>' +
+      '<textarea aria-label="Notes" hidden></textarea>';
+    window.actions = [];
+    document.querySelector('button').onclick = event => {
+      window.actions.push('open');
+      event.currentTarget.setAttribute('aria-expanded','true');
+      document.querySelector('textarea').hidden = false;
+    };
+    document.querySelector('textarea').oninput = () => window.actions.push('input');
+  },answer);
+  const {stdout} = await promisify(execFile)(join(root,'.venv/bin/python'),
+    ['-B','-m','tests.extractor_model',scratch,profile,origin,'workflow'],
+    {cwd:root,timeout:200000,encoding:'utf8'});
+  const receipt = JSON.parse(stdout);
+  assert.equal(await selected.locator('textarea').inputValue(),answer);
+  assert.deepEqual(await selected.evaluate(()=>window.actions),['open','input']);
+  return {...receipt,draftMatches:true};
+}

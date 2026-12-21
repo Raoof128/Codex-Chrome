@@ -1,11 +1,11 @@
 """Build and launch the project-owned native operator panel on macOS."""
 
 import argparse
+import json
 from pathlib import Path
 import os
 import plistlib
 import shutil
-import signal
 import subprocess
 import sys
 import tempfile
@@ -73,7 +73,9 @@ def build():
             "CFBundleDisplayName": "Companion Control",
             "CFBundlePackageType": "APPL",
             "CFBundleVersion": "1",
-            "CFBundleShortVersionString": "0.1.0",
+            "CFBundleShortVersionString": json.loads(
+                (ROOT / "extension/shared-tab/manifest.json").read_bytes()
+            )["version"],
             "LSMinimumSystemVersion": "14.0",
             "NSPrincipalClass": "NSApplication",
             "NSHighResolutionCapable": True,
@@ -99,13 +101,8 @@ def build():
                 previous.get("CompanionLauncher"),
             ) != (BUNDLE_ID, str(ROOT / "companion")):
                 raise ValueError("Existing application belongs to another installation")
-            for pid in running():
-                os.kill(pid, signal.SIGTERM)
-            end = time.monotonic() + 7
-            while list(running()):
-                if time.monotonic() >= end:
-                    raise RuntimeError("Running control panel has not retired")
-                time.sleep(0.1)
+            if list(running()):
+                raise RuntimeError("Close the running operator panel before rebuilding")
             APP.rename(prior)
         try:
             staged.rename(APP)

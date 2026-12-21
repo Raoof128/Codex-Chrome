@@ -58,20 +58,23 @@ final class PanelModel: ObservableObject {
             status?.latchEnabled == true && proposal.state == "awaiting_approval"
     }
 
-    private func refresh() async {
+    private func refresh(completingStop: Bool = false) async {
         statusTicket += 1
         let ticket = statusTicket
         let stamp = generation
+        func acceptsResult() -> Bool {
+            visible && generation == stamp && ticket == statusTicket && stopping == completingStop
+        }
         do {
             let data = try await client.run(["status"])
             let next = try JSONDecoder().decode(BrokerStatus.self, from: data)
-            guard isCurrent(stamp) && ticket == statusTicket else { return }
-            if status == nil { message = "Connected to the local broker." }
+            guard acceptsResult() else { return }
+            if status == nil && !completingStop { message = "Connected to the local broker." }
             status = next
             if !next.latchEnabled { endHeartbeat() }
             if let frozen = reviewed, !matches(frozen.proposal) { reviewed = nil }
         } catch {
-            guard isCurrent(stamp) && ticket == statusTicket else { return }
+            guard acceptsResult() else { return }
             status = nil
             reviewed = nil
             endHeartbeat()
@@ -218,10 +221,13 @@ final class PanelModel: ObservableObject {
                 await previous.value
                 confirmed = await sendStop()
             }
+            message = confirmed ? "Stop acknowledged. Check activity for any operation finishing." : "Stop acknowledgement unavailable. Heartbeat renewal has ended."
+            // Keep the watch loop and user commands out until this status
+            // read commits. A newer poll could otherwise discard the result
+            // and briefly restore controls with a pre-Stop enabled status.
+            if visible { await refresh(completingStop: true) }
             stopping = false
             stopAction = nil
-            message = confirmed ? "Stop acknowledged. Check activity for any operation finishing." : "Stop acknowledgement unavailable. Heartbeat renewal has ended."
-            if visible { await refresh() }
         }
         stopAction = task
         return task

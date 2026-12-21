@@ -42,7 +42,8 @@ def config(work: Path, node: str, origin: str, measure_handshake: bool) -> dict:
 def fixture_script(script: str, *args: str) -> dict:
     result = subprocess.run([sys.executable, ROOT / "fixtures" / script, *args],
                             capture_output=True, timeout=10)
-    if result.returncode != 0:
+    # The grader returns 1 with a valid structured verdict for a failed attempt.
+    if result.returncode != 0 and not (script == "graders/grade.py" and result.returncode == 1):
         raise ValueError(f"Fixture command failed: {script} ({result.returncode})")
     return json.loads(result.stdout)
 

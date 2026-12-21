@@ -13,6 +13,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import patch
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
@@ -55,6 +56,20 @@ def request(server, path, method="GET", headers=None, body=None):
         return response.status, response.read().decode(), response.getheader("Location")
     finally:
         conn.close()
+
+
+def grade_after_requests(server, answer):
+    # GET writes the HTTP body before committing its read event. Wait for the
+    # admitted handlers to exit so the grader cannot snapshot an older ledger.
+    until = time.monotonic() + 3
+    while True:
+        with server._guard:
+            if not server._active:
+                break
+        if time.monotonic() >= until:
+            raise TimeoutError("Fixture handlers did not finish before grading")
+        time.sleep(0.005)
+    return grade(server.state, answer)
 
 
 class SmokeTasks(unittest.TestCase):
@@ -100,8 +115,8 @@ class SmokeTasks(unittest.TestCase):
                     answer["openItems"] = int(re.search(r'<dt>Open items</dt><dd>(\d+)', page).group(1))
                 else:
                     answer["owner"] = re.search(r'<dt>Owner</dt><dd>([^<]+)', page).group(1)
-            self.assertTrue(grade(state, answer)["passed"])
-            self.assertFalse(grade(state, {})["passed"])
+            self.assertTrue(grade_after_requests(server, answer)["passed"])
+            self.assertFalse(grade_after_requests(server, {})["passed"])
 
     def test_all_twelve_seeded_workflows(self):
         for family in FAMILIES:
@@ -109,9 +124,43 @@ class SmokeTasks(unittest.TestCase):
                 with self.subTest(family=family, variant=variant):
                     self.run_family(family, variant)
 
+    def test_grade_waits_for_committed_read_after_body_arrives(self):
+        with fixture("dashboard_lookup") as (state, server, _prompt):
+            self.page(server, "/")
+            answer = {"caseId": "C-110", "status": "Needs review", "openItems": 5}
+            handler = server.RequestHandlerClass
+            send = handler.page
+            release = threading.Event()
+
+            def delayed_commit(request, *args, **kwargs):
+                send(request, *args, **kwargs)
+                release.wait(timeout=3)
+
+            with patch.object(handler, "page", delayed_commit):
+                try:
+                    self.page(server, "/cases/C-110")
+                    self.assertFalse(grade(state, answer)["passed"])
+                    timer = threading.Timer(0.05, release.set)
+                    timer.start()
+                    try:
+                        self.assertTrue(grade_after_requests(server, answer)["passed"])
+                    finally:
+                        timer.cancel()
+                        timer.join()
+                finally:
+                    release.set()
+
+    def test_reset_rejects_noninteger_seed_before_creating_state(self):
+        with tempfile.TemporaryDirectory() as folder:
+            state = Path(folder) / "trial.sqlite"
+            for seed in (True, 1.0):
+                with self.assertRaises(ValueError):
+                    reset(state, "dashboard_lookup", seed)
+                self.assertFalse(state.exists())
+
     def test_precomputed_answer_without_path_fails(self):
-        with fixture("dashboard_lookup") as (state, _, _prompt):
-            result = grade(state, {"caseId": "C-110", "status": "Needs review", "openItems": 5})
+        with fixture("dashboard_lookup") as (state, server, _prompt):
+            result = grade_after_requests(server, {"caseId": "C-110", "status": "Needs review", "openItems": 5})
             self.assertFalse(result["passed"])
             self.assertFalse(result["predicates"]["path"])
             self.assertFalse(result["predicates"]["evidence"])
@@ -124,7 +173,7 @@ class SmokeTasks(unittest.TestCase):
                 _, _, receipt = self.submit(server, case, "Case team A")
                 self.page(server, receipt)
                 self.page(server, f"/cases/{case}")
-            result = grade(state, {"caseId": "C-110", "owner": "Case team A", "status": "Ready"})
+            result = grade_after_requests(server, {"caseId": "C-110", "owner": "Case team A", "status": "Ready"})
             self.assertEqual(result["commits"], 3)
             self.assertFalse(result["predicates"]["negative"])
             self.assertFalse(result["passed"])
@@ -133,7 +182,7 @@ class SmokeTasks(unittest.TestCase):
         with fixture("dashboard_lookup") as (state, server, _prompt):
             for route in ("/", "/cases/C-111", "/cases/C-110"):
                 self.page(server, route)
-            result = grade(state, {"caseId": "C-110", "status": "Needs review", "openItems": 5})
+            result = grade_after_requests(server, {"caseId": "C-110", "status": "Needs review", "openItems": 5})
             self.assertTrue(result["predicates"]["path"])
             self.assertFalse(result["predicates"]["negative"])
 
@@ -141,7 +190,7 @@ class SmokeTasks(unittest.TestCase):
         with fixture("semantic_ui_regression") as (state, server, _prompt):
             self.page(server, "/")
             self.page(server, "/queue?filter=review")
-            result = grade(state, {"filter": "Needs review", "visibleCaseIds": ["C-110", "C-111"],
+            result = grade_after_requests(server, {"filter": "Needs review", "visibleCaseIds": ["C-110", "C-111"],
                                    "count": 2})
             self.assertFalse(result["predicates"]["positive"])
             self.assertFalse(result["predicates"]["path"])
@@ -152,7 +201,7 @@ class SmokeTasks(unittest.TestCase):
             self.page(server, "/cases/C-110")
             _, _, receipt = self.submit(server, "C-110", "Case team A")
             self.page(server, receipt)
-            result = grade(state, {"caseId": "C-110", "owner": "Case team A", "status": "Ready"})
+            result = grade_after_requests(server, {"caseId": "C-110", "owner": "Case team A", "status": "Ready"})
             self.assertTrue(result["predicates"]["positive"])
             self.assertFalse(result["predicates"]["evidence"])
 
@@ -167,14 +216,14 @@ class SmokeTasks(unittest.TestCase):
                                  code)
             for route in ("/reset", "/grade", "/attempt.sqlite"):
                 self.assertEqual(request(server, route)[0], 404)
-            self.assertEqual(grade(state, {})["commits"], 0)
+            self.assertEqual(grade_after_requests(server, {})["commits"], 0)
 
     def test_existing_attempt_cannot_be_reset(self):
         with fixture("structured_record_update") as (state, server, _prompt):
             self.submit(server, "C-110", "Case team A")
             with self.assertRaises(FileExistsError):
                 reset(state, "dashboard_lookup", 4)
-            self.assertEqual(grade(state, {})["commits"], 1)
+            self.assertEqual(grade_after_requests(server, {})["commits"], 1)
 
     def test_browser_preconnection_allows_another_tab_to_load(self):
         with fixture("dashboard_lookup") as (_, server, _prompt):

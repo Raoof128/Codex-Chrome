@@ -107,6 +107,7 @@ async function refresh() {
     const changed = state.pending?.token !== displayed?.pending?.token;
     const { pending, origin, automatic, paused } = state;
     displayed = state;
+    el("panel").disabled = !Number.isInteger(state.windowId);
     el("body").hidden = !!pending;
     el("access").hidden = !!pending;
     el("review").hidden = !pending;
@@ -251,7 +252,15 @@ async function decide(allow) {
     }
   }
 }
-chrome.runtime.onMessage.addListener((message) => {
+chrome.runtime.onMessage.addListener((message, sender, reply) => {
+  if (message?.event === "shared-tab-focus" && sender?.id === chrome.runtime.id) {
+    reply({
+      focused: document.visibilityState === "visible" && document.hasFocus(),
+      tabId: displayed?.tabId,
+      windowId: displayed?.windowId,
+    });
+    return;
+  }
   if (message?.event === "shared-tab-updated") void refresh();
 });
 void refresh();

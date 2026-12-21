@@ -1,6 +1,6 @@
 # Companion protocol 0.1
 
-Protocol 0.1 applies to the [fixture executor](../../README.md#fixture-mcp-tools). Companion 0.6.0 uses a separate [shared-tab transport](../shared_tab/wire.py) for the [15 shared-tab tools](../../skills/codex-chrome-companion/references/shared-tab.md). Its frame limit is 128 KiB. The reviewed fill limit is 32,000 UTF-16 units.
+Protocol 0.1 applies to the [fixture executor](../../README.md#fixture-mcp-tools). Companion uses a separate [shared-tab transport](../shared_tab/wire.py) for the [shared-tab tools](../../skills/codex-chrome-companion/references/shared-tab.md). Its frame limit is 128 KiB. The reviewed fill limit is 32,000 UTF-16 units.
 
 This package validates executor requests, replies, observations, capability manifests, actions and predicates against the local v3 release. Both frontends can send their original UTF-8 frames to the same Python implementation. It also supplies typed Python interfaces, request/reply correlation, lifecycle edge checks and broker-side replay classification.
 

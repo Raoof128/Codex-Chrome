@@ -38,6 +38,6 @@ try {
   console.error(error.message);
   process.exitCode = 1;
 } finally {
-  await client.close();
-  await rm(temp, { recursive: true, force: true });
+  try { await client.close(); }
+  finally { await rm(temp, { recursive: true, force: true }); }
 }

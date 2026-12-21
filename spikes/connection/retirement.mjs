@@ -204,7 +204,14 @@ async function main() {
     report.failedStage = stage;
     process.exitCode = 1;
   } finally {
-    for (const client of clients) await client.close();
+    for (const client of clients) {
+      try { await client.close(); }
+      catch {
+        report.status = 'failed';
+        report.failedStage ??= 'client_cleanup';
+        process.exitCode = 1;
+      }
+    }
     for (const socket of sockets) socket.destroy();
     if (server.listening) await new Promise(resolve => server.close(resolve));
     report.holdRequests = holdRequests;

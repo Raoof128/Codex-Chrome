@@ -69,6 +69,7 @@ export function recordSteps(start, origin) {
 export function createWorkflows({ hostName, notify, stopAll, browserId }) {
   let policy = {},
     managed = {},
+    policyRevision = 0,
     paused = false,
     running = null,
     recording = null;
@@ -78,12 +79,17 @@ export function createWorkflows({ hostName, notify, stopAll, browserId }) {
   const check = (site) => !paused && allowed(site, policy, managed);
   async function loadPolicy() {
     if (!storage) return;
+    const revision = ++policyRevision;
     try {
-      policy = (await local("policy")) ?? {};
-      managed = await chrome.storage.managed.get(null);
+      // Settings storage and managed policy can both change while the calls
+      // are in flight. Never restore a stale access mode over a newer pause.
+      const [saved, admin] = await Promise.all([local("policy"), chrome.storage.managed.get(null)]);
+      if (revision !== policyRevision) return;
+      policy = saved ?? {};
+      managed = admin;
       paused = Boolean(policy.paused);
     } catch {
-      paused = true;
+      if (revision === policyRevision) paused = true;
     }
   }
   const ready = loadPolicy();
@@ -141,10 +147,13 @@ export function createWorkflows({ hostName, notify, stopAll, browserId }) {
     const complete = async (response) => {
       if (running !== job || job.finished) return;
       job.finished = true;
-      const answer =
-        response?.type === "answer"
-          ? response.text
-          : "Codex could not finish. Check CLI sign-in and the installed host.";
+      // Only the native host's explicit, bounded user-facing error can enter
+      // history. Never copy disconnect details, raw stderr or other frames.
+      const failure = response?.type === "error" && typeof response.error === "string" &&
+        response.error.trim() && response.error.length <= 512
+        ? response.error
+        : "Codex could not finish. Check CLI sign-in and the installed host.";
+      const answer = response?.type === "answer" ? response.text : failure;
       try {
         await saveConversation(prompt, answer, response?.thread || chat?.thread, job.id);
         alert(
@@ -229,7 +238,8 @@ export function createWorkflows({ hostName, notify, stopAll, browserId }) {
   async function record(start) {
     const previous = recording;
     recording = null;
-    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    // Stopping must still reach the pinned document if no window is active.
+    const [tab] = start ? await chrome.tabs.query({ active: true, lastFocusedWindow: true }) : [];
     const site = originOf(tab?.url);
     if (start && (!check(site) || tab.incognito || !tab?.id)) throw Error("Choose an allowed HTTPS page.");
     if (!start && !previous) return [];
@@ -321,6 +331,7 @@ export function createWorkflows({ hostName, notify, stopAll, browserId }) {
         // Apply only the change the user requested. A half-written rule in an
         // open panel must never prevent an emergency pause or widen access.
         if (message.paused) {
+          policyRevision++;
           paused = true;
           stopAll();
         }

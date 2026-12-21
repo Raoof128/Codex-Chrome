@@ -51,9 +51,10 @@ def fixture_check(case: dict):
 
 
 for case in MANIFEST["cases"]:
-    setattr(
-        TestReleaseFixtures, "test_" + case["id"].replace("-", "_"), fixture_check(case)
-    )
+    method = "test_" + case["id"].replace("-", "_")
+    if hasattr(TestReleaseFixtures, method):
+        raise ValueError(f"Duplicate contract test name {method}")
+    setattr(TestReleaseFixtures, method, fixture_check(case))
 
 
 class TestBoundary(unittest.TestCase):

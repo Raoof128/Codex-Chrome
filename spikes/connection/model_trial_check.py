@@ -11,6 +11,19 @@ import tempfile
 from model_trial import HERE, ROOT, TOOLS, child, diagnostic_label, script
 
 
+def verified(report):
+    return (
+        report.get("verifiedDetail") is True
+        and report.get("catalogMatched") is True
+        and report.get("cliExitCode") == 0
+        and report.get("gatewayCalls") == [
+            "browser_navigate", "browser_snapshot", "browser_click", "browser_snapshot"
+        ]
+        and not report.get("diagnostic")
+        and not report.get("interactiveRequest")
+    )
+
+
 async def check(work, report):
     state, ledger = work / "fixture.sqlite", work / "events"
     script("fixtures/resetters/reset.py", "--state", str(state), "--task", "dashboard_lookup", "--variant", "3")
@@ -84,6 +97,7 @@ async def check(work, report):
                 except TimeoutError:
                     proc.terminate()
                     await proc.wait()
+                report["cliExitCode"] = proc.returncode
                 report["gatewayCalls"] = ledger.read_text().splitlines() if ledger.is_file() else []
 
 
@@ -100,4 +114,4 @@ if __name__ == "__main__":
     dest = Path(tempfile.mkdtemp(prefix="model-trial-diagnostic-", dir=ROOT / "evidence/baseline"))
     (dest / "receipt.json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report))
-    raise SystemExit(int(not report["verifiedDetail"]))
+    raise SystemExit(int(not verified(report)))

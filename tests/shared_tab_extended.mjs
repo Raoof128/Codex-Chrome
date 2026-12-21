@@ -224,7 +224,7 @@ export async function checkYoloFiles(ctx) {
   const { worker, selected, origin, success, call, cdp, connectPopup } = ctx;
   await selected.goto(origin + "/controls");
   assert.equal((await success("tab_share")).reviewMode, "yolo");
-  assert.equal((await success("tab_status")).extensionVersion, "0.11.0");
+  assert.equal((await success("tab_status")).extensionVersion, "0.12.0");
   const ref = async label => (await success("tab_read")).controls.find(c => c.label === label).ref;
   await worker.evaluate(() => { self.expectYolo = true; });
   try {
@@ -352,7 +352,7 @@ async function checkPanel(ctx) {
   await until(async () => (await history()).length === 1, "forget local chat");
   await panel.locator("#prompt").fill("synthetic failure");
   await click("#send");
-  await until(async () => (await lastAnswer())?.includes("could not finish"), "recovery after CLI exit");
+  await checkReply("Codex returned no final answer. Check CLI sign-in, model selection and tool registration.");
   await click("#newChat");
   await panel.locator("#prompt").fill("wait for cancellation");
   await click("#send");

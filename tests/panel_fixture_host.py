@@ -45,7 +45,7 @@ def install(scratch: Path) -> None:
 
 
 def fake_turn(args: list[str]) -> None:
-    prompt = sys.stdin.read().split("User request follows.\n", 1)[1]
+    guidance, prompt = sys.stdin.read().split("User request follows.\n", 1)
     thread = "12345678-1234-1234-1234-123456789abc"
     if "wait for cancellation" in prompt:
         import time
@@ -56,8 +56,17 @@ def fake_turn(args: list[str]) -> None:
     if "synthetic failure" in prompt:
         sys.exit(1)
     yolo = [arg for arg in args if "CODEX_CHROME_YOLO" in arg]
+    commands = [
+        arg for arg in args if arg.startswith("mcp_servers.shared_chrome_tab.command=")
+    ]
+    assert (
+        len(commands) == 1
+        and Path(json.loads(commands[0].split("=", 1)[1])).name == "companion"
+    )
+    assert 'mcp_servers.shared_chrome_tab.args=["shared-tab-mcp"]' in args
+    assert not any("mcp_servers.codex_browser" in arg for arg in args)
     if prompt.startswith("Codex, use my main Chrome"):
-        assert len(yolo) == 2
+        assert yolo == ['mcp_servers.shared_chrome_tab.env.CODEX_CHROME_YOLO="1"']
     else:
         assert not yolo
     if "--image" in args:
@@ -70,7 +79,7 @@ def fake_turn(args: list[str]) -> None:
         reply = "Resumed conversation"
     elif "--ignore-user-config" in args:
         assert args[args.index("--sandbox") + 1] == "read-only"
-        assert "unattended observation only" in prompt
+        assert "unattended observation only" in guidance
         assert not any("tab_fill" in arg or "tab_click" in arg for arg in args)
         reply = "Scheduled observation"
     else:

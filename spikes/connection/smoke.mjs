@@ -107,13 +107,22 @@ async function fixtureServer(state) {
   }
 }
 
+export async function closeAttempt(client, fixture) {
+  // Always stop the HTTP listener, even when the driver rejects shutdown.
+  // Keep upstream error strings out of the attempt receipt.
+  const failures = [];
+  try { await client?.close(); } catch { failures.push('driver'); }
+  try { await fixture?.stop(); } catch { failures.push('fixture'); }
+  return failures.length ? 'Unconfirmed shutdown of ' + failures.join(' and ') : null;
+}
+
 async function attempt(row, evidenceDir, recipeDigest) {
   const work = await mkdtemp(path.join(process.platform === 'darwin' ? '/tmp' : tmpdir(), 'cc-smoke-'));
   const state = path.join(work, 'trial.sqlite');
   const isolated = path.join(work, 'upstream');
   const answerFile = path.join(work, 'answer.json');
   const trace = [];
-  let client, fixture, start, answer = {}, error = null, grade = null, totalTextBytes = 0;
+  let client, fixture, start, answer = {}, error = null, grade = null, totalTextBytes = 0, cleanupError;
   const receipt = row.sequencePosition.toString().padStart(2, '0') + '.json';
   try {
     await mkdir(isolated, { mode: 0o700 });
@@ -162,10 +171,11 @@ async function attempt(row, evidenceDir, recipeDigest) {
     error = /^(Unexpected |Invalid fixture|Fixture exited|Tool outside|Upstream tool failure|Attempt deadline)/
       .test(err.message) ? err.message : (err.name + ' during fixture replay');
   } finally {
-    if (client) await client.close();
-    if (fixture) await fixture.stop();
+    cleanupError = await closeAttempt(client, fixture);
+    if (cleanupError) error = error ? error + '. ' + cleanupError : cleanupError;
   }
   try {
+    if (cleanupError) throw new Error('Fixture retirement unconfirmed');
     await writeFile(answerFile, JSON.stringify(answer));
     let output;
     try { output = python('fixtures/graders/grade.py', ['--state', state, '--answer', answerFile, '--include-evidence']); }
@@ -220,7 +230,7 @@ async function attempt(row, evidenceDir, recipeDigest) {
   await writeFile(path.join(evidenceDir, receipt),
     JSON.stringify({ answer, grade, error, trace }, null, 2) + '\n', { flag: 'wx' });
   await appendFile(path.join(evidenceDir, 'attempts.jsonl'), JSON.stringify(row) + '\n');
-  await rm(work, { recursive: true, force: true });
+  if (!cleanupError) await rm(work, { recursive: true, force: true });
   return row;
 }
 
@@ -268,4 +278,6 @@ async function main() {
   if (summary.failed) process.exitCode = 1;
 }
 
-main().catch((err) => { console.error(err.message); process.exitCode = 2; });
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((err) => { console.error(err.message); process.exitCode = 2; });
+}
