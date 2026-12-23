@@ -8,7 +8,7 @@ function event() {
   return {addListener: fn => listeners.push(fn), emit: (...args) => listeners.map(fn => fn(...args))};
 }
 
-async function controls(t,{automatic=false,shortcuts,policy}={}) {
+async function controls(t,{automatic=false,shortcuts,policy,preview}={}) {
   const origin = "https://shop.example";
   const tab = {id:1,windowId:5,active:true,url:origin+"/pens",status:"complete"};
   const port = {onMessage:event(), onDisconnect:event(), sent:[], ended:false,
@@ -28,7 +28,7 @@ async function controls(t,{automatic=false,shortcuts,policy}={}) {
     scripting:{executeScript:async ({target,args}) => {
       const phase = args[2] ?? "scroll";
       scripts.push({target,phase,command:args[3] ?? args[0].command});
-      const data = phase === "prepare" ? {kind:"button",label:"Add to basket",autoLink:false} : {};
+      const data = phase === "prepare" ? {kind:"button",label:"Add to basket",autoLink:false,...preview} : {};
       return [{documentId:"doc1",frameId:0,result:{ok:true,data}}];
     }}
   };
@@ -637,6 +637,27 @@ for (const [mode,host,active] of [["auto",true,true],["yolo",false,true],["manua
     await ui({ui:"stop"});
     assert.equal((await ui({ui:"status"})).chats,0);
     assert.equal((await panel({action:"status"})).data.yoloActive,false);
+  });
+}
+
+for (const [mode,external,applied] of [["trusted",false,true],["trusted",true,false],["yolo",true,true]]) {
+  test(`${mode} editing with ${external ? "an external" : "a same-site"} form`,async t=>{
+    const {chrome,port,ui,command,scripts}=await controls(t,{automatic:true,preview:{external},
+      policy:{mode,trusted:["https://shop.example"]}});
+    chrome.permissions.enabled=true;
+    await ui({ui:"access"});
+    port.onMessage.emit({type:"ready"});
+    const channel="b".repeat(32);
+    await command("first","start",{channel});
+    await command("read","read",{channel});
+    for (const [op,extra] of [["fill",{text:"sample"}],["select_option",{option:"Small"}]]) {
+      scripts.length=0;
+      await command(op,op,{channel,ref:"item",...extra});
+      const {pending}=await ui({ui:"status"});
+      assert.equal(scripts.some(s=>s.phase==="apply"),applied,op);
+      assert.equal(Boolean(pending),!applied,op);
+      if (pending) await ui({ui:"decision",token:pending.token,allow:false});
+    }
   });
 }
 

@@ -4,6 +4,30 @@ Notable changes to Codex Chrome Companion. Test records for each release are in 
 
 ## Unreleased · 0.13.0
 
+### Raouf: 23 December 2026 (Australia/Sydney) · review fixes and Claude Code
+
+**Scope:** Fixes from a security review of the first 0.13.0 commit, and support for Claude Code.
+
+**Summary**
+
+- Checked every name a field has before treating it as ordinary. A harmless placeholder could hide a label such as “Card number”, and most of these cases also affected 0.12.0.
+- Refused file fields again in a form that submits to another site.
+- Required a review for trusted editing in such a form. YOLO still fills immediately. `submitsTo` now names the destination, and the submit button stays unavailable in every mode.
+- Added Claude Code setup to the README, and tool lookup and recovery steps to the skill.
+
+**Files changed**
+
+- Extension: `extension/shared-tab/page.mjs`, `extension/shared-tab/worker.mjs`
+- Tests: `tests/connection/field_visibility.test.mjs`, `tests/connection/shared_extension_worker.test.mjs`
+- Guidance: `README.md`, `AGENTS.md`, `CHANGELOG.md`, `evidence/runtime/README.md`, `skills/codex-chrome-companion/SKILL.md`, `skills/codex-chrome-companion/references/shared-tab.md`, `skills/codex-chrome-companion/references/recovery.md`
+
+**Verification:** `make e2e` passed with 246 Python and 194 Node tests. A new Claude Code session and both installed Codex hosts reached the 0.13.0 servers. See the [0.13.0 local audit](evidence/runtime/README.md#23-december-2026--v0130-local-audit).
+
+**Follow-ups**
+
+- The 0.13.0 extension files and both skill copies are installed on the development Mac. Reload the extension at `chrome://extensions` to run them.
+- In YOLO, a site could still send typed text to another site without a submit button. Consider a review for those forms.
+
 ### Raouf: 23 December 2026 (Australia/Sydney)
 
 **Scope:** Full audit, with a fix for form fields Companion could not see.

@@ -142,6 +142,7 @@ An ordinary draft fill checks the immediate field value. Later reads omit editab
 - `inferredLabel:true` means the page never connected a label to the field, so the name came from nearby text or the field’s name. Compare the surrounding page before filling.
 - `filled:true` means the field already has a value. The value is never returned. Ask before replacing it unless the user requested the change.
 - `reformatted:true` after a fill means the site changed the spacing or punctuation. Do not fill again to correct it.
+- `submitsTo` means the form sends its data to that other site. Tell the user the destination before filling it. The submit button and file fields stay unavailable, and trusted editing still asks for a review.
 - `optionCount` means a long dropdown is shortened. Use `tab_read` with a `query` for the option you need.
 - `kind:"editor"` accepts plain text once, while empty. If the editor does not accept the text, inspect the page first. Then ask the user to enter it.
 

@@ -549,7 +549,9 @@ async function receive(s, message) {
       return;
     }
     if ((s.follow && mode !== "manual" && op === "click" && prepared.data.autoLink) ||
-        (s.channel && mode === "trusted" && (op === "fill" || op === "select_option" || prepared.data.disclosure))) {
+        // A form that submits to another site still needs a review.
+        (s.channel && mode === "trusted" && !prepared.data.external &&
+          (op === "fill" || op === "select_option" || prepared.data.disclosure))) {
       await apply(s, command);
       return;
     }

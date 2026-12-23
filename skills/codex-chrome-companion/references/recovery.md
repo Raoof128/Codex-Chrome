@@ -35,6 +35,8 @@ codex mcp get codex_browser
 codex mcp get shared_chrome_tab
 ```
 
+In Claude Code use `claude mcp get codex_browser` and `claude mcp get shared_chrome_tab`. After a change, start a new session. Where these guides mention a fresh Codex chat, a new Claude Code session serves the same purpose.
+
 From 0.12.0 the side panel supplies the verified installed launcher on each interactive run. Project-only setup works. If the panel reports a disabled or conflicting connector, inspect the existing CLI entry before changing anything. Check the command path, arguments and enabled tools. In the installed checkout, `./companion register` updates generated project entries. Review any separately managed user-wide allowlist. For an unavailable native host, Chrome retries automatically. If the issue persists, use `./companion shared-tab-setup` from the checkout that owns the installation.
 
 Reloading **Codex Shared Tab** ends an active share. Leave an active share running unless the user approves interruption. Once the share ends, reload the extension, open a fresh Codex chat and pair again. A conflicting shortcut can be reassigned at `chrome://extensions/shortcuts`.

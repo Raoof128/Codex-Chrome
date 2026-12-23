@@ -209,14 +209,10 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
       return label && visible(label) ? visibleWords(label,140) : "";
     }).join(" "),140);
   }
-  // A page can name a field with text it does not show. Use those words to lock
-  // a private field and to avoid a wrong guess, but never return them. A locked
-  // field reports only the kind of private words found.
-  function hiddenName(element) {
+  function labelNodes(element) {
     const ids = (element.getAttribute("aria-labelledby") ?? "").slice(0,512).trim().split(/\s+/).slice(0,4);
     const root = element.getRootNode();
-    return [...Array.from(element.labels ?? []).slice(0,3),...ids.map(id => id && root.getElementById(id))]
-      .filter(label => label && !visible(label)).map(label => clean(label.textContent,140)).join(" ").trim();
+    return [...Array.from(element.labels ?? []).slice(0,3),...ids.map(id => id && root.getElementById(id))].filter(Boolean);
   }
   // Components such as <x-field label="Name"> keep the label on the host. Use it
   // only when the root holds one field, so a label cannot name its neighbour.
@@ -232,6 +228,25 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
       node = host;
     }
     return "";
+  }
+  // Text near a field can explain it instead of naming it, as in "We'll text you
+  // a code". Skip such notes, and any note on a field that says phone or email.
+  const note = /\b(?:never|not|don|won|will|ll)\b|نمی|هرگز|خواه|ارسال می/i;
+  const contactName = /\b(?:phone|mobile|cell|telephone|e ?mail)\b|موبایل|تلفن|ایمیل/i;
+  // Collect every text that names a field, shown or hidden. The caption is only
+  // the first of these, so a harmless placeholder could hide "Card number". Use
+  // the result to lock a private field and never return it.
+  function allNames(element) {
+    const nodes = labelNodes(element);
+    const names = [...nodes.map(node => visible(node) ? visibleWords(node,140) : clean(node.textContent,140)),
+      ...["aria-label","placeholder","title","aria-placeholder","data-placeholder"].map(key => clean(element.getAttribute(key),140)),
+      clean(hostLabel(element),140)];
+    if (!contactName.test(words(...names))) {
+      const beside = nodes.some(visible) ? null : nearby(element);
+      names.push(...[labelledBy(element,"aria-describedby"),beside?.weak ? "" : beside?.text]
+        .filter(text => text && text.length <= 80 && !note.test(words(text))));
+    }
+    return names.filter(Boolean).join(" | ");
   }
   function caption(element) {
     // The content of an editor or a value widget is the user's data, not a name.
@@ -303,7 +318,8 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
         break;
       }
     }
-    if (!hiddenName(element)) inferred ||= beside?.text ?? "";
+    // Do not guess when the page names the field with text it does not show.
+    if (!labelNodes(element).some(node => !visible(node) && clean(node.textContent,140))) inferred ||= beside?.text ?? "";
     return {label:clean(inferred,140),inferred:Boolean(inferred)};
   }
 
@@ -340,7 +356,7 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
   // caller reports those words instead of a label that could carry page data.
   function privateWords(element, shownLabel) {
     const attributes = [element.name,element.id,element.autocomplete];
-    const label = [shownLabel,hiddenName(element)].filter(Boolean).join(" | ");
+    const label = [shownLabel,element.matches(entryFields) && allNames(element)].filter(Boolean).join(" | ");
     const found = sensitive.exec([...attributes,label].join(" "))?.[0];
     if (found) return found;
     if (oneTime([...attributes,label].join(" "))) return "one-time code";
@@ -434,7 +450,7 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
 
     // Never turn a submit button into a cross-origin or new-window form action.
     // Entering text does not submit, so its fields stay available for review.
-    const form = element.form;
+    const form = element.form ?? (editor ? element.closest("form") : null);
     let action = "", method = "", recipient = "";
     if (form) {
       // Named controls can mask form.action, form.target and even getAttribute.
@@ -447,7 +463,8 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
       try { url = raw ? new URL(raw,document.baseURI) : new URL(location.href); } catch { /* An unusable address counts as external. */ }
       // A script action stays in this document, like any other page handler.
       if (url?.protocol !== "javascript:" && (!url || url.origin !== origin || url.protocol !== "https:" || url.username || url.password)) {
-        if (submits) return block("external_form");
+        // A page can upload or send a chosen file without a submit button.
+        if (submits || kind === "upload") return block("external_form");
         recipient = url && /^https?:$/.test(url.protocol) ? url.origin : "another destination";
       }
       action = url?.href ?? raw;
@@ -463,7 +480,7 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
       shopping = item.signature;
       context = item.summary;
     }
-    if (recipient && entry) context = [context,"This form submits to " + recipient].filter(Boolean).join(" · ");
+    if (recipient) context = [context,"This form submits to " + recipient].filter(Boolean).join(" · ");
     const submitValue = element.type === "submit" ? element.value : "";
     const state = {};
     if (element.matches(customControl)) state.role = element.getAttribute("role");
@@ -477,7 +494,8 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
     const details = {...(kind === "field" && !["","search","text"].includes(type) ? {type} : {}),
       ...(inferred ? {inferredLabel:true} : {}),
       ...(entry && (element.required === true || element.matches('[aria-required="true" i]')) ? {required:true} : {}),
-      ...(kind === "field" && !["range","color"].includes(type) && element.value ? {filled:true} : {})};
+      ...(kind === "field" && !["range","color"].includes(type) && element.value ? {filled:true} : {}),
+      ...(recipient ? {submitsTo:recipient} : {})};
     return {item:{kind,label,context,destination,signature,choices,selection,state,details,recipient}};
   }
   const describe = element => assess(element)?.item ?? null;
@@ -1338,7 +1356,7 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
         uploading ? "The site may upload your selected file immediately." :
         item.kind === "editor" ? ["The editor is empty. This inserts plain text once",item.context].filter(Boolean).join(" · ") : item.context,
       needsDownload:downloading, disclosure:command.op === "click" && element.matches("summary"),
-      autoLink:Boolean(autoLink),
+      autoLink:Boolean(autoLink), external:Boolean(item.recipient),
       ...(choice !== undefined ? {option:command.option} : {}),
       ...(url ? {destination:url.origin + url.pathname} : {})}};
   }

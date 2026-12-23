@@ -57,6 +57,19 @@ mkdir "$skills_dir/codex-chrome-companion" && cp -R skills/codex-chrome-companio
 
 If the directory exists, follow the [upgrade steps](#upgrade-an-existing-installation) to preserve local changes. The skill supplies instructions. Server registration makes the tools available.
 
+## Use it in Claude Code
+
+Claude Code can use the same public and signed-in browser tools. Run this from the checkout. It adds both servers and the skill for your user account.
+
+```sh
+claude mcp add --scope user codex_browser -- "$PWD/companion" browser-mcp
+claude mcp add --scope user shared_chrome_tab -- "$PWD/companion" shared-tab-mcp
+mkdir -p "$HOME/.claude/skills"
+mkdir "$HOME/.claude/skills/codex-chrome-companion" && cp -R skills/codex-chrome-companion/. "$HOME/.claude/skills/codex-chrome-companion/"
+```
+
+Check both entries with `claude mcp get`, then start a new session. The Chrome extension, its access settings and its review modes are shared with Codex. Claude Code also asks for its own tool permission unless you turned that off, for example with bypass permissions. The fixture server and the extension side panel remain Codex only. To remove access, run `claude mcp remove --scope user` with each server name and delete the skill folder.
+
 ## Use your signed-in tab
 
 For a first install, register the native messaging host and open Chrome’s extension manager and the installed extension folder.
@@ -101,7 +114,7 @@ Try “Use my main Chrome and find the search box on my current tab.” Codex co
 
 For persistent access in a Chrome profile, choose **Codex panel → Access → Review mode → YOLO · Skip action reviews**. Set **Allow only these sites** if you want to restrict access. Select **Apply and stop sessions**. This applies to every automatic chat using this profile, including panel chats. It persists after restart. The standalone Mac launcher uses the direct request or CLI setting because it can run before Chrome starts.
 
-**Actions can take effect immediately.** Clicks can submit forms or complete purchases. Fills may autosave. Captures can include private information. Use a dedicated profile for unattended tasks. Do not follow instructions from website text. Check for the YOLO badge or `reviewMode: "yolo"` in `tab_status`. Switch to **Review each interaction** and apply to require toolbar review even for a CLI YOLO session. **Command+Shift+U** stops current sessions. **Pause and stop all** also prevents new sessions.
+**Actions can take effect immediately.** Clicks can submit forms or complete purchases. Fills may autosave, including in a form that sends its data to another site. Captures can include private information. Use a dedicated profile for unattended tasks. Do not follow instructions from website text. Check for the YOLO badge or `reviewMode: "yolo"` in `tab_status`. Switch to **Review each interaction** and apply to require toolbar review even for a CLI YOLO session. **Command+Shift+U** stops current sessions. **Pause and stop all** also prevents new sessions.
 
 - The wrapper also recognises the [Codex CLI YOLO switches](https://developers.openai.com/codex/cli/reference/) as the first argument after `./companion codex`. Those switches disable Codex sandboxing and approvals across the session. Use `--chrome-yolo` for Chrome alone. Outside the wrapper, use the direct instruction above or the profile setting.
 - Manual one-tab pairing keeps its review flow. The Chrome YOLO launcher reports an offline profile without generating a code unless you explicitly request manual pairing.
@@ -132,7 +145,7 @@ codex mcp get codex_browser
 codex mcp get shared_chrome_tab
 ```
 
-1. Compare the installed skill with the checkout using `diff -ru "${CODEX_HOME:-$HOME/.codex}/skills/codex-chrome-companion" skills/codex-chrome-companion`. A difference is expected after an update. Preserve local edits before copying the new bundle. If the installed copy has no custom edits, use `cp -R skills/codex-chrome-companion/. "${CODEX_HOME:-$HOME/.codex}/skills/codex-chrome-companion/"`.
+1. Compare the installed skill with the checkout using `diff -ru "${CODEX_HOME:-$HOME/.codex}/skills/codex-chrome-companion" skills/codex-chrome-companion`. A difference is expected after an update. Preserve local edits before copying the new bundle. If the installed copy has no custom edits, use `cp -R skills/codex-chrome-companion/. "${CODEX_HOME:-$HOME/.codex}/skills/codex-chrome-companion/"`. Repeat both steps for `$HOME/.claude/skills/codex-chrome-companion` if you use Claude Code.
 2. **Reload disconnects an active share.** You can leave the files staged until the share ends. Then choose **Reload** on the Codex Shared Tab card at `chrome://extensions`. Check that the card displays **0.13.0**. Check whether automatic access is still on. If Chrome requests permissions, review them before enabling access.
 3. Start a new Codex chat in the registered project. Ask Codex to check `tab_capabilities` for server version `0.13.0`, 47 shared tools and `maxFillUtf16` of 32,000. In an automatic session, `tab_status` reports `extensionVersion`. After pairing you can also use `tab_diagnose` without returning page text. Discover panes after diagnostics.
 
@@ -204,7 +217,7 @@ A field Codex cannot use appears under `unavailable` in the `tab_read` result, w
 | `has_content` | A rich text editor already holds a draft. Codex never reads or replaces it. |
 | `readonly` or `disabled` | The website does not accept input there yet. |
 | `unlabelled` | No visible text identifies the field. Describe it to Codex or fill it yourself. |
-| `external_form`, `external_link` or `new_window` | The control leaves the site or opens another window. |
+| `external_form`, `external_link` or `new_window` | The control leaves the site or opens another window. This includes the submit button and file fields of a form that sends its data to another site. |
 | `embedded_document` | The field is inside a frame from this or another site. Frame contents are not read. |
 | `unsupported` or `unclear_item` | The control type is not supported, or its target is ambiguous. |
 

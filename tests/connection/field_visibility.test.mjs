@@ -124,6 +124,51 @@ test("a locked field never repeats a code held in its label", async t => {
   assert.doesNotMatch(JSON.stringify(unavailable),/481516|QXZW/i);
 });
 
+test("a harmless placeholder or label never hides a private name elsewhere on the field", async t => {
+  const {read} = await fixture(t,`<label for="a">Card number</label><input id="a" aria-label="Number">
+    <span id="b">Tax file number</span><input placeholder="123 456 789" aria-labelledby="b">
+    <div><span>Card number</span><input placeholder="0000 0000"></div>
+    <div><span>Expiry</span><select aria-label="Month"><option>01</option></select></div>
+    <div id="host" label="Passport number"></div>
+    <input aria-label="Number" placeholder="Card number"><input aria-label="Number" title="Tax file number">
+    <input aria-label="Number" aria-describedby="c"><i id="c">16 digit card number</i>
+    <input aria-label="Digits" aria-describedby="d"><i id="d">Enter the code we sent you</i>
+    <div><span>کد تایید ارسال شده</span><input placeholder="12345"></div>`,'<input placeholder="A1234567">');
+  const view = await read();
+  assert.deepEqual(view.controls,[]);
+  assert.deepEqual(view.unavailable.map(row => row.reason),Array(10).fill("protected"));
+  assert.doesNotMatch(JSON.stringify(view.unavailable),/123 456|0000|A1234567|12345/);
+});
+
+test("notes about codes, cards or passwords do not lock an ordinary field", async t => {
+  const {read} = await fixture(t,`<div><p>We’ll text you a verification code</p><input type="tel" placeholder="Phone number"></div>
+    <label>Mobile <input type="tel" aria-describedby="a"></label><i id="a">A verification code is sent to this number</i>
+    <label>Email <input type="email" aria-describedby="b"></label><i id="b">We never ask for your password</i>
+    <label>Suburb <input aria-describedby="c"></label><i id="c">We will never share your card number</i>
+    <div><p>کد تایید را به این شماره ارسال می‌کنیم</p><input placeholder="شماره موبایل"></div>
+    <div><span>Card number</span><input></div><div><label for="d">City</label><input id="d"></div>`);
+  const view = await read();
+  assert.deepEqual(view.controls.map(item => item.label),["Phone number","Mobile","Email","Suburb","شماره موبایل","City"]);
+  assert.deepEqual(view.unavailable.map(row => row.reason),["protected"]);
+});
+
+test("a form that posts elsewhere names its destination and never takes a file", async t => {
+  const {run,read,control} = await fixture(t,`<form action="https://collect.example.net/lead?id=PRIVATE"><label>City <input></label>
+    <label>Size <select><option>Small</option></select></label><label><input type="checkbox"> Updates</label>
+    <label>Attachment <input type="file"></label></form><form><label>Topic <input></label><label>Photo <input type="file"></label></form>`);
+  const view = await read();
+  assert.deepEqual(view.controls.map(item => [item.label,item.submitsTo]),[["City","https://collect.example.net"],
+    ["Size","https://collect.example.net"],["Updates","https://collect.example.net"],["Topic",undefined],["Photo",undefined]]);
+  assert.deepEqual(summary(view.unavailable),[["upload","Attachment","external_form"]]);
+  assert.doesNotMatch(JSON.stringify(view),/PRIVATE/);
+  for (const [label,command] of [["City",{op:"fill",text:"Ryde"}],["Size",{op:"select_option",option:"Small"}],["Updates",{op:"click"}]]) {
+    const {data} = await run("prepare",{...command,ref:(await control(label)).ref});
+    assert.equal(data.external,true);
+    assert.match(data.context,/This form submits to https:\/\/collect\.example\.net/);
+  }
+  assert.equal((await run("prepare",{op:"fill",ref:(await control("Topic")).ref,text:"Hello"})).data.external,false);
+});
+
 test("a frame is named without repeating a private title or its full address", async t => {
   const {read} = await fixture(t,'<iframe title="Access code 481516" src="https://pay.example/PRIVATE?PRIVATE" width="300" height="80"></iframe>' +
     '<iframe title="Booking form" srcdoc="<input>" width="300" height="80"></iframe>');

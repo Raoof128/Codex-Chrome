@@ -11,6 +11,8 @@ Respect the user's choice of browser, profile, connector and tab. General resear
 
 Use the host’s **tool search** for the exact server and action, such as `shared_chrome_tab tab_list`. In a host that provides `ALL_TOOLS`, filter by the server prefix `mcp__shared_chrome_tab__` and the needed action name, then call the matching tool. Companion exposes actions as MCP tools. Resource and resource-template lists do not show them. When the host only loads some actions, look up the next one as needed. An empty resource list says nothing about tab access.
 
+In Claude Code, load deferred tools by exact name, for example `ToolSearch` with `select:mcp__shared_chrome_tab__tab_list,mcp__shared_chrome_tab__tab_select,mcp__shared_chrome_tab__tab_read`. If another browser connector is also available, such as Claude in Chrome, use the one the user names and keep one task in one connector.
+
 ## Keep the user's work in the foreground
 
 **Use background tabs by default for main Chrome tasks**, including “use my main Chrome”, Chrome YOLO and follow-ups. Start directly with `shared_chrome_tab`. No setting or special phrase is needed. Reserve `browser_open_main` for an explicit request to launch or show Chrome. Never use it as a setup or recovery step for a tab task.
