@@ -8,13 +8,20 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PACK = ROOT / "codex-chrome-agent-pack-v3"
-ARTIFACT = ROOT / "dist" / "codex-chrome-companion-0.12.0.zip"
+ARTIFACT = ROOT / "dist" / "codex-chrome-companion-0.13.0.zip"
 
 
 def sources():
     yield from (
         ROOT / name
-        for name in ("README.md", "AGENTS.md", "Makefile", "companion", ".gitignore")
+        for name in (
+            "README.md",
+            "AGENTS.md",
+            "CHANGELOG.md",
+            "Makefile",
+            "companion",
+            ".gitignore",
+        )
     )
     yield ROOT / "script/build_and_run.sh"
     yield ROOT / ".impeccable/config.json"

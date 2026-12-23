@@ -2,6 +2,37 @@
 
 For installation and activation, see the [current setup guide](../../README.md#upgrade-an-existing-installation). Each dated entry records its own tested version. Earlier tool counts, permissions and connection experiments describe those builds.
 
+## 23 December 2026 · v0.13.0 local audit
+
+This entry records local testing of the 0.13.0 changes on top of `842bc31`, before they were committed. It makes no claim about a published build. The regular Chrome profile still runs 0.12.0 until the extension is installed and reloaded.
+
+**Cause.** The page reader dropped any control it could not use and gave no reason. It also skipped open shadow components, so Codex reported that a visible field did not exist.
+
+| Check | 0.12.0 | 0.13.0 |
+| --- | --- | --- |
+| Common field patterns returned with a reference, out of 79 | 16 | 67 |
+| New field regression tests, 22 written before the fix and 28 now | 0 of 22 pass | 28 of 28 pass |
+| Median page read, 1,900 synthetic rows, three runs | 139 ms | 156 ms |
+
+Six of the other 12 patterns now give a reason in `tab_read`: read-only, disabled, multiple select, frame, a field inside an editor and a field labelled only by hidden text. Two are off-site or new-window links, which are listed when a query asks for them. One is a payment field, which still stops the page read by design, and the error now names it. The remaining three are hidden from assistive technology, inside closed details or a plain element with a click handler.
+
+Plain text reached the document model of Lexical, ProseMirror, Slate, Quill and Draft.js on local pages, for a short multilingual draft and one of 9,000 characters. A production editor can behave differently.
+
+| Suite | Result |
+| --- | --- |
+| `make e2e`, one serial run | 126 contract, 20 fixture, 100 Python runtime and 188 Node tests passed. The chat reader found no gaps. All 47 shared, 9 browser and 9 fixture tools and both Codex hosts were covered. |
+| Codex model checks | Public browsing, pairing, text search and a click and fill workflow passed with the signed-in terminal Codex. |
+| Replay smoke | 24 of 24 attempts passed. |
+| Real extension in Chrome for Testing | Manual, automatic, two-window, minimized and full runs passed. Together they called all 47 shared tools. |
+| Fields in a background and a minimized window | Email, inferred label, date, shadow phone field and editor filled. A tax number and an existing draft stayed unread and unchanged. |
+| Interface states with axe-core | 24 of 24 passed. |
+| Synthetic workflows and Swift build | Three workflows and the build passed. |
+| `npm audit` | One low advisory before the update, none after. |
+
+Earlier parallel runs were less steady. Some browser-backed runs timed out while the computer was overloaded, once from too many parallel lanes and once beside an unrelated indexing job. Each passed when repeated on the same code with less running. In the final combined run the window focus test in `main_chrome.test.mjs` failed once, then passed three times on its own. Its code did not change and the cause was not confirmed. `automatic_mcp.test.mjs` failed once because it counts temporary Playwright profiles and a parallel browser run had created one. It passed on its own and in the next full run. `make browser-smoke` failed once when the public Python documentation changed during a paged read, then passed three times. `make fixture-probes` failed because the `codex` command on this computer is a wrapper that needs `node`, which the probe environment does not provide. The 0.12.0 source fails the same way, and both probes passed with the Homebrew Codex first on the path.
+
+No real accounts, payment forms or signed-in sites were used. `make main-chrome-smoke` was not run because it needs the user to answer a Mac confirmation.
+
 ## 21 December 2026 · v0.12.0 source release
 
 Run `make package` at [commit `dd51949`](https://github.com/Raoof128/Codex-Chrome/commit/dd51949ff954cd4484a5efbc750afa3cf827aff2) to reproduce `dist/codex-chrome-companion-0.12.0.zip`. Its SHA-256 is `11df9c7a328c464e8f3cd10f9ab4d270cf54f1ade281f7231ebd45920f9c368d`. A clean export of that commit produced the same bytes. All 454 files and their modes matched the Git tree. This history is part of the ZIP, so subsequent entries change its checksum.

@@ -1,6 +1,6 @@
 # Codex Chrome Companion
 
-**v0.12.0 for macOS** · [Background work](#background-work) · [Install](#install) · [YOLO mode](#yolo-mode) · [Sign-in](#sign-in-in-yolo) · [Upgrade](#upgrade-an-existing-installation) · [Read without scrolling](#read-without-scrolling) · [Read a conversation](#read-a-conversation) · [Troubleshoot](#troubleshooting) · [Verification](#verification)
+**v0.13.0 for macOS** · [Background work](#background-work) · [Install](#install) · [YOLO mode](#yolo-mode) · [Sign-in](#sign-in-in-yolo) · [Upgrade](#upgrade-an-existing-installation) · [Read without scrolling](#read-without-scrolling) · [Read a conversation](#read-a-conversation) · [Troubleshoot](#troubleshooting) · [Verification](#verification)
 
 Work in Chrome from a Codex chat, the CLI or the extension’s side panel. Turn on automatic access once to connect to existing and new signed-in HTTPS tabs on request. Manual single-tab sharing is still available. The [release history](evidence/runtime/README.md) covers the current sign-in controls, text extraction and direct YOLO requests.
 
@@ -133,8 +133,8 @@ codex mcp get shared_chrome_tab
 ```
 
 1. Compare the installed skill with the checkout using `diff -ru "${CODEX_HOME:-$HOME/.codex}/skills/codex-chrome-companion" skills/codex-chrome-companion`. A difference is expected after an update. Preserve local edits before copying the new bundle. If the installed copy has no custom edits, use `cp -R skills/codex-chrome-companion/. "${CODEX_HOME:-$HOME/.codex}/skills/codex-chrome-companion/"`.
-2. **Reload disconnects an active share.** You can leave the files staged until the share ends. Then choose **Reload** on the Codex Shared Tab card at `chrome://extensions`. Check that the card displays **0.12.0**. Check whether automatic access is still on. If Chrome requests permissions, review them before enabling access.
-3. Start a new Codex chat in the registered project. Ask Codex to check `tab_capabilities` for server version `0.12.0`, 47 shared tools and `maxFillUtf16` of 32,000. In an automatic session, `tab_status` reports `extensionVersion`. After pairing you can also use `tab_diagnose` without returning page text. Discover panes after diagnostics.
+2. **Reload disconnects an active share.** You can leave the files staged until the share ends. Then choose **Reload** on the Codex Shared Tab card at `chrome://extensions`. Check that the card displays **0.13.0**. Check whether automatic access is still on. If Chrome requests permissions, review them before enabling access.
+3. Start a new Codex chat in the registered project. Ask Codex to check `tab_capabilities` for server version `0.13.0`, 47 shared tools and `maxFillUtf16` of 32,000. In an automatic session, `tab_status` reports `extensionVersion`. After pairing you can also use `tab_diagnose` without returning page text. Discover panes after diagnostics.
 
 A call to `tab_capabilities` without arguments lists server support. To compare the tools in a particular chat, pass its actual shared tool names in `clientTools`, including the `tab_` prefix and omitting any server prefix. If the running extension is older than the server, `tab_status` and `tab_diagnose` include an `extensionVersionWarning`. The warning uses existing version metadata and leaves sharing intact. See [how to interpret the comparison](skills/codex-chrome-companion/references/recovery.md#check-each-layer).
 
@@ -179,7 +179,7 @@ Pane references expire after two minutes of inactivity. Discover fresh panes aft
 
 Ask “Scroll down 600 pixels” or “Go to the bottom and tell me what you see.” Use `browser_scroll` in a disposable window. In a shared tab, use `tab_read` then `tab_scroll` for a page, or `tab_regions` then `tab_scroll_region` for a specific pane. Page scrolling can choose a single visible chat log or main panel automatically. Choosing a pane explicitly helps when the inbox and conversation scroll independently.
 
-To reach the page footer below a scrollable panel, ask for the bottom of the whole page. With 0.12.0 use `tab_scroll({"direction":"bottom","target":"page"})`. A panel’s bottom and the page’s bottom can be different. A pane request stays inside its pane.
+To reach the page footer below a scrollable panel, ask for the bottom of the whole page. With 0.12.0 or later use `tab_scroll({"direction":"bottom","target":"page"})`. A panel’s bottom and the page’s bottom can be different. A pane request stays inside its pane.
 
 Relative movements accept `up`, `down`, `left` and `right`, with 1 to 10,000 whole CSS pixels or a default of 85% of the viewport. Omit `pixels` for `top` or `bottom`. A reverse layout can have negative vertical coordinates. Check the boundary flags. A `browser_read` offset paginates text without moving the viewport.
 
@@ -191,11 +191,30 @@ Ask Codex to “use my main Chrome, find the More actions menu on the existing r
 
 Codex can find a control by visible label, tooltip or accessible name. It checks the menu state after opening it once. A site can ignore simulated pointer gestures. A [fresh control lookup](skills/codex-chrome-companion/references/shared-tab.md#review-a-change) helps distinguish a closed menu from a changed one. Rich text editors and password fields have separate restrictions.
 
+### When a field is missing
+
+Codex sees text, email, phone, number, date and address fields, styled checkboxes, dropdowns, open shadow components and rich text editors. If the page never connected a label to a field, Codex uses nearby text or the field’s name and marks it with `inferredLabel`. The review popup says so too.
+
+A field Codex cannot use appears under `unavailable` in the `tab_read` result, with a reason and no reference:
+
+| Reason | Meaning |
+| --- | --- |
+| `protected` | Password, code, card, bank, PIN, tax, identity document or birth date field. Enter it yourself. |
+| `purchase` | The control could place an order. Use it yourself. |
+| `has_content` | A rich text editor already holds a draft. Codex never reads or replaces it. |
+| `readonly` or `disabled` | The website does not accept input there yet. |
+| `unlabelled` | No visible text identifies the field. Describe it to Codex or fill it yourself. |
+| `external_form`, `external_link` or `new_window` | The control leaves the site or opens another window. |
+| `embedded_document` | The field is inside a frame from this or another site. Frame contents are not read. |
+| `unsupported` or `unclear_item` | The control type is not supported, or its target is ambiguous. |
+
+Closed shadow components, canvas forms and anything the site hides from assistive technology stay invisible.
+
 ## Enter longer text
 
 > Fill the Notes field with my draft, preserve the paragraphs and stop before submitting.
 
-Use `tab_read` to find a supported, labelled text input, search input or textarea. `tab_fill` replaces its value in one operation. Ordinary drafts use review unless YOLO or a trusted-site rule applies. The limit is **32,000 UTF-16 units**. Some emoji take two units. Shorter website limits still apply. Paragraphs need a textarea. Rich-text editors are unsupported.
+Use `tab_read` to find a text, search, email, phone, number, date or web address field, a textarea or an empty rich text editor. `tab_fill` replaces its value in one operation. Ordinary drafts use review unless YOLO or a trusted-site rule applies. The limit is **32,000 UTF-16 units**. Some emoji take two units. Shorter website limits still apply. Paragraphs need a textarea or a rich text editor. Dates use `YYYY-MM-DD` and times use 24-hour `HH:MM`. A rich text editor accepts plain text only while it is empty, so an existing draft or signature stays as it is. Some editors refuse the text, and Codex reports that.
 
 Line endings are normalized before review. The popup shows the remaining review time. Focus the preview to scroll through the full text. **Deny**, **Allow once** and **Stop sharing** stay visible during review. Drafts over 256 units have 75 seconds for review. Shorter entries and reviewed clicks have 45 seconds. A successful fill checks the immediate field value. A site may change it later. Verify the result before any submission or retry.
 
@@ -205,7 +224,7 @@ Line endings are normalized before review. The popup shows the remaining review 
 | --- | --- |
 | Codex reports no resources or cannot find Companion | Search tools by server and action, such as `shared_chrome_tab tab_list`. MCP resource listings do not enumerate tools. If the CLI dropped skill descriptions, open the [Companion skill](skills/codex-chrome-companion/SKILL.md) directly. |
 | Selecting a tab failed | List the same origin again and select the intended result. The earlier target is detached. For a disconnected profile, rediscover the intended browser first. |
-| Chrome comes forward when Codex starts a task | Check `extensionVersion` with `tab_status`. Background support began in 0.11.0. Use 0.12.0 for the multi-window fixes. After an [upgrade](#upgrade-an-existing-installation), start a fresh chat to pick up the new tool descriptions. Reserve `browser_open_main` for requests to bring Chrome forward. |
+| Chrome comes forward when Codex starts a task | Check `extensionVersion` with `tab_status`. Background support began in 0.11.0. Use 0.12.0 or later for the multi-window fixes. After an [upgrade](#upgrade-an-existing-installation), start a fresh chat to pick up the new tool descriptions. Reserve `browser_open_main` for requests to bring Chrome forward. |
 | Codex needs a review while you work in another tab | Select the task tab and click the Codex Shared Tab icon. To end all tasks without switching tabs, press **Command+Shift+U**. |
 | A sign-in page returns only a short summary | This is the restricted sign-in view. Check the origin, active review mode and [field instructions](skills/codex-chrome-companion/references/shared-tab.md#sign-in). |
 | A group summary misses a tab | Check `truncated`. Restore a frozen tab first, then have Codex list and select it again. In split view, each tab has its own reference. |
@@ -282,7 +301,7 @@ Each client has space for 32 pending handoff notices. In the operator console, u
 
 ## Verification
 
-See the [file-by-file audit](evidence/runtime/audit-0.12.0.md), [v0.12.0 verification report](evidence/runtime/README.md) and [v0.12.0 tool inventory](evidence/runtime/tool-coverage-0.12.0.json) for the background tab checks and full end-to-end run. The [0.8.1 record](evidence/runtime/README.md#15-december-2026--v081-direct-requests) covers direct requests and YOLO. The previous [v0.7.2 end-to-end report](evidence/runtime/e2e-0.7.2.md) records the fixes, live checks and test limits. The [coverage report](evidence/runtime/tool-coverage-0.7.2.json) lists all 65 MCP tools exercised successfully. See the [interface audit](evidence/runtime/ui-audit-0.7.1.md) for layout measurements and the [feature comparison](evidence/runtime/companion-0.7.0.md) for differences from Claude in Chrome.
+See the [0.13.0 local audit](evidence/runtime/README.md#23-december-2026--v0130-local-audit) for field visibility and the [changelog](CHANGELOG.md) for what changed. See the [file-by-file audit](evidence/runtime/audit-0.12.0.md), [v0.12.0 verification report](evidence/runtime/README.md) and [v0.12.0 tool inventory](evidence/runtime/tool-coverage-0.12.0.json) for the background tab checks and full end-to-end run. The [0.8.1 record](evidence/runtime/README.md#15-december-2026--v081-direct-requests) covers direct requests and YOLO. The previous [v0.7.2 end-to-end report](evidence/runtime/e2e-0.7.2.md) records the fixes, live checks and test limits. The [coverage report](evidence/runtime/tool-coverage-0.7.2.json) lists all 65 MCP tools exercised successfully. See the [interface audit](evidence/runtime/ui-audit-0.7.1.md) for layout measurements and the [feature comparison](evidence/runtime/companion-0.7.0.md) for differences from Claude in Chrome.
 
 For the full local run, install Chrome for Testing as described below, have both Codex hosts available and close the native fixture controller. Run `make panel` and then `AXE=/absolute/path/to/axe.min.js make e2e`. The suite uses temporary profiles and synthetic data. Run the public, model and personal Chrome checks separately. The standard launcher check uses the Mac confirmation. A direct YOLO launch skips that dialog.
 
@@ -292,7 +311,7 @@ For older release results see the [runtime history](evidence/runtime/README.md),
 | --- | --- |
 | `make e2e` | Run the full local suite on macOS, including the UI audit, both Codex hosts, Swift controller, manual and two-profile Chrome exercises. Fails on any unexercised MCP tool. The local result is `.local/e2e/coverage.json`. Set `AXE` to the absolute path of `axe.min.js` from axe-core 4.11.4 to reproduce the accessibility checks. Temporary test windows can take focus during launcher verification. |
 | `make check` | Checks the original pack, protocol fixtures, runtime, browser and SDK tests, then runs the 17 chat scenarios in strict mode. |
-| `make ui-audit` | Check 24 synthetic screens and generate screenshots in `dist/companion-ui-0.12.0/`. Set `AXE` to the absolute path of a local `axe.min.js` to include accessibility checks. |
+| `make ui-audit` | Check 24 synthetic screens and generate screenshots in `dist/companion-ui-0.13.0/`. Set `AXE` to the absolute path of a local `axe.min.js` to include accessibility checks. |
 | `node tests/chat_reader_audit.mjs --strict` | Run only the chat scenarios against intercepted, synthetic HTML in a fresh Chrome profile. A gap fails the run. |
 | `make mcp-smoke` | The nine-tool workflow through the shipped launcher, with two enrolled clients, real Chrome and an independent database grader. |
 | `make host-smoke` | Checks the tool catalogs, pairing lifecycle, disposable browsing and fixture workflow through the CLI and desktop-bundled host. It does not drive the desktop GUI. |
@@ -311,4 +330,4 @@ For older release results see the [runtime history](evidence/runtime/README.md),
 | `make smoke` | The original 24 deterministic Chrome replays across three fixture families. |
 | `make fixture-probes` | Document identity, retirement of fixture sessions and handshakes with the fixture host. |
 | `make panel` | Build the local native control panel. |
-| `make package` | Build `dist/codex-chrome-companion-0.12.0.zip` from the source allowlist, skill, documentation and synthetic evidence. |
+| `make package` | Build `dist/codex-chrome-companion-0.13.0.zip` from the source allowlist, skill, documentation and synthetic evidence. |

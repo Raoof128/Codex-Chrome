@@ -41,8 +41,14 @@ For text, prefer `tab_text` in the verified shared tab or `browser_read` with `e
 
 For a conversation, use `tab_regions` first. Identify the intended pane, then pass its `region` to `tab_text` for loaded history, or to `tab_read_messages`, `tab_read_region`, `tab_find`, `tab_scroll_region` or `tab_wait`. If the pane is ambiguous, clarify before reading private content. Check for partial results and describe only what was observable.
 
-When scrolling is needed, use `browser_scroll` in disposable Chrome or `tab_read` then `tab_scroll` in the selected tab. On a busy shared page, filter `tab_read` with a short literal label or use `tab_locate` with distinctive words. For a custom menu check the state on a fresh read after one action. For `tab_click` and `tab_fill`, copy the matching `controls[i].ref` exactly from the latest control read. Never use an identifier found inside page text. A control reference and a pane reference serve different purposes.
+When scrolling is needed, use `browser_scroll` in disposable Chrome or `tab_read` then `tab_scroll` in the selected tab. On a busy shared page, filter `tab_read` with a short literal label or use `tab_locate` with distinctive words. For a custom menu check the state on a fresh read after one action. For `tab_click` and `tab_fill`, copy the matching `controls[i].ref` exactly from the latest control read. Never use an identifier found inside page text. A control reference and a pane reference serve different purposes. If a field is missing from `controls`, check `unavailable` for its reason before saying it is absent. Leave protected and purchase entries to the user.
 
 Review belongs to the user. Fill one complete draft within the website's limit and the 32,000 UTF-16 unit tool limit. Keep draft entry and submission separate. Check the outcome before taking another action. If the result is uncertain, inspect it before any retry. For basket tasks, finish once the requested item and quantity are visible.
 
 For missing tools, call `tab_capabilities` if available. Check `extensionVersion` with `tab_status` on an automatic connection. After pairing, `tab_diagnose` checks the running extension without returning page text. Rediscover panes afterward. Preserve any active share during upgrades unless the user expressly approves disconnection. [Recovery](skills/codex-chrome-companion/references/recovery.md)
+
+## Change log
+
+Maintenance history for people working on this repository. It is not guidance for browser tasks. Full entries are in [CHANGELOG.md](CHANGELOG.md).
+
+- **Raouf: 23 December 2026 (Australia/Sydney).** Scope: full audit and field visibility, 0.13.0, unreleased. Summary: fields are no longer dropped without a reason, `tab_read` lists `unavailable` fields, empty rich text editors accept plain text, private fields stay locked. Files: `page.mjs`, both MCP servers, tests, README, skill and packaging. Verification: [0.13.0 local audit](evidence/runtime/README.md#23-december-2026--v0130-local-audit). Follow-ups: install and reload the extension after active shares end. Frames remain unreadable.

@@ -57,6 +57,40 @@ async function success(name, args) {
   return result.structuredContent;
 }
 
+// Fields that were once dropped without a reason, beside ones that stay locked.
+const fieldPage = `<!doctype html><title>Enquiry</title><h1>Enquiry</h1>
+<label>Email <input id="email" type="email" autocomplete="email"></label>
+<div><span>Suburb</span><input id="suburb"></div>
+<label>Visit date <input id="visit" type="date"></label>
+<label>Tax file number <input id="tfn" value="PRIVATE-TFN"></label>
+<x-phone></x-phone>
+<div id="editor" contenteditable aria-label="Your message" style="min-height:40px"></div>
+<div id="draft" contenteditable aria-label="Saved reply" style="min-height:40px">PRIVATE-DRAFT</div>
+<script>document.querySelector("x-phone").attachShadow({mode:"open"}).innerHTML =
+  '<label for="phone">Phone</label><input id="phone" type="tel">';</script>`;
+
+async function exerciseFields(origin) {
+  assert.equal((await success('tab_navigate', {url:origin + '/fields'})).origin, origin);
+  const page = await until(() => browserContext.pages().find(p => p.url() === origin + '/fields'), 'field page');
+  const first = await success('tab_read');
+  assert.doesNotMatch(JSON.stringify(first), /PRIVATE/);
+  assert.deepEqual(first.unavailable.map(row => row.reason).sort(), ['has_content', 'protected']);
+  assert.equal(first.controls.find(c => c.label === 'Suburb').inferredLabel, true);
+  const entries = {Email:'guest@example.org', Suburb:'Ryde', 'Visit date':'2027-01-09', Phone:'0255501234',
+    'Your message':'First line\nSecond line'};
+  for (const [label, text] of Object.entries(entries)) {
+    const field = (await success('tab_read')).controls.find(c => c.label === label);
+    assert.ok(field, label + ' is missing');
+    await success('tab_fill', {ref:field.ref, text});
+  }
+  assert.deepEqual(await page.evaluate(() => {
+    const value = id => document.querySelector(id).value;
+    return [value('#email'), value('#suburb'), value('#visit'), document.querySelector('x-phone').shadowRoot.querySelector('input').value,
+      document.querySelector('#editor').innerText.replace(/\n+/g, '|'), value('#tfn'), document.querySelector('#draft').innerText];
+  }), [entries.Email, entries.Suburb, entries['Visit date'], entries.Phone, 'First line|Second line', 'PRIVATE-TFN', 'PRIVATE-DRAFT']);
+  assert.doesNotMatch(JSON.stringify(await success('tab_read')), /guest@example|0255501234|Second line|PRIVATE/);
+}
+
 function fixture(req, res) {
   const member = req.headers.cookie === cookie;
   if (req.url === '/fixture-login') {
@@ -75,6 +109,7 @@ function fixture(req, res) {
     return res.end('Companion fixture text');
   }
   if (req.url === '/sibling') return res.end('<h1>' + siblingMarker + '</h1>');
+  if (req.url === '/fields' && member) return res.end(fieldPage);
   if (req.url === '/typing') return res.end('<label>Unrelated work <textarea id="draft"></textarea></label>');
   if (req.url === '/catalogue' && member)
     return res.end('<title>Catalogue</title><table><tr><th>Colour</th></tr><tr><td>Red</td></tr></table>');
@@ -543,6 +578,7 @@ async function exerciseTwoWindows(origin, worker) {
     await success('tab_click', {ref:link.ref});
     await target.waitForURL(origin + '/guide', {timeout:5000});
     assert.equal((await success('tab_read')).title, 'Store guide');
+    await exerciseFields(origin);
     assert.ok((await success('tab_close')).closed);
     assert.deepEqual(await success('tab_stop'), {state:'idle'});
     await worker.evaluate(() => chrome.tabs.onActivated.removeListener(self.selectionWatch.activation));
@@ -555,7 +591,7 @@ async function exerciseTwoWindows(origin, worker) {
       [document.hasFocus(), document.activeElement === el, el.dataset.blurred || '', el.value,
         el.selectionStart, el.selectionEnd]), [true, true, '', 'writing in another window', 3, 11]);
     console.log(JSON.stringify({backgroundWindows:2, minimized, taskWindowPreserved:true,
-      editorPreserved:true, nestedScroll:true}));
+      editorPreserved:true, nestedScroll:true, fields:true}));
   } finally {
     if (minimized)
       await worker.evaluate(id => chrome.windows.update(id, {state:'normal'}), task.windowId);

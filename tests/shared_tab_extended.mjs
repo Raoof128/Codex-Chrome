@@ -224,7 +224,7 @@ export async function checkYoloFiles(ctx) {
   const { worker, selected, origin, success, call, cdp, connectPopup } = ctx;
   await selected.goto(origin + "/controls");
   assert.equal((await success("tab_share")).reviewMode, "yolo");
-  assert.equal((await success("tab_status")).extensionVersion, "0.12.0");
+  assert.equal((await success("tab_status")).extensionVersion, "0.13.0");
   const ref = async label => (await success("tab_read")).controls.find(c => c.label === label).ref;
   await worker.evaluate(() => { self.expectYolo = true; });
   try {

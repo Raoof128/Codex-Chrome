@@ -2,7 +2,7 @@
 
 ## Check each layer
 
-1. **Codex chat.** Discover `codex_browser` and `shared_chrome_tab` in the current host. For v0.12.0 expect nine browser tools and 47 shared tools. A previously opened chat can retain an older catalog. An empty MCP resource list is normal. Search tools by server and exact action. The names may include a host prefix.
+1. **Codex chat.** Discover `codex_browser` and `shared_chrome_tab` in the current host. For v0.13.0 expect nine browser tools and 47 shared tools. A previously opened chat can retain an older catalog. An empty MCP resource list is normal. Search tools by server and exact action. The names may include a host prefix.
 2. **Server.** Call `tab_capabilities({})` before pairing. Check `serverVersion`, `tools`, `maxFillUtf16` and `automaticForeground` (the steps that need the task tab in front). To compare, pass the shared tool names actually exposed to this chat as `clientTools`, omitting any MCP prefix. An omitted list returns `missingFromClient: null`. An empty result array after comparison means every advertised tool was present. If the call itself is missing, check the registration below.
 3. **Extension.** In an automatic session, check `extensionVersion` with `tab_status`. To check without selecting a tab, use `tab_browsers`, select the intended profile with `tab_select_browser`, check status and finish with `tab_stop`. After pairing, `tab_diagnose({})` also reports the running version and page diagnostics. It returns no page text. If an older extension cannot diagnose, check its version on `chrome://extensions`. Installing new files and loading them into Chrome are separate steps.
 4. **Page.** After diagnosis request fresh `tab_regions` or `tab_read` results. Check the selected pane and page state before assuming the page is empty.
@@ -35,7 +35,7 @@ codex mcp get codex_browser
 codex mcp get shared_chrome_tab
 ```
 
-The 0.12.0 side panel supplies the verified installed launcher on each interactive run. Project-only setup works. If the panel reports a disabled or conflicting connector, inspect the existing CLI entry before changing anything. Check the command path, arguments and enabled tools. In the installed checkout, `./companion register` updates generated project entries. Review any separately managed user-wide allowlist. For an unavailable native host, Chrome retries automatically. If the issue persists, use `./companion shared-tab-setup` from the checkout that owns the installation.
+From 0.12.0 the side panel supplies the verified installed launcher on each interactive run. Project-only setup works. If the panel reports a disabled or conflicting connector, inspect the existing CLI entry before changing anything. Check the command path, arguments and enabled tools. In the installed checkout, `./companion register` updates generated project entries. Review any separately managed user-wide allowlist. For an unavailable native host, Chrome retries automatically. If the issue persists, use `./companion shared-tab-setup` from the checkout that owns the installation.
 
 Reloading **Codex Shared Tab** ends an active share. Leave an active share running unless the user approves interruption. Once the share ends, reload the extension, open a fresh Codex chat and pair again. A conflicting shortcut can be reassigned at `chrome://extensions/shortcuts`.
 
@@ -58,6 +58,7 @@ Reloading **Codex Shared Tab** ends an active share. Leave an active share runni
 | `nextOffset` and `snapshot` | Request the next chunk with the same options. If the snapshot changed, discard the earlier partial result and begin again. |
 | `text_limit`, `fragment_limit`, `partial_row` or `byte_limit` | The view may have omitted text. Try a distinctive literal word in the relevant pane. Inspect adjacent visible rows as needed. |
 | `control_limit` | Use a short literal filter with `tab_read` and match the fresh controls. |
+| `unavailable` rows or `unavailable_limit` | The page has fields that cannot be used. [Report each reason](shared-tab.md#when-a-field-is-missing). |
 | `filtered`, `embedded_document` or `canvas` | The reader excluded content or encountered an unsupported surface. Preserve field protections. Describe the coverage limit. |
 
 ## Interrupted work
@@ -65,7 +66,7 @@ Reloading **Codex Shared Tab** ends an active share. Leave an active share runni
 - **No Mac prompt.** If Codex reports that interactive approval is unavailable, the launcher never received the request. Use an interactive session for regular Chrome. If the Mac prompt was declined or expired, wait for a new user request. See [regular Chrome confirmation](public-browsing.md#regular-chrome-confirmation).
 - **Lost share.** Check `tab_status` in the original chat. Allow up to five seconds for idle recovery. Verify the original target and follow the [pairing state](shared-tab.md#follow-the-pairing-state).
 - **Stale pane or wrong panel moved.** Stop scrolling. Use `tab_regions` again, identify the intended scrollable pane by role and box, then read before deciding whether to move.
-- **Text refused.** Check the running tool limit and extension version, the field type and the website's own maximum. Multiline drafts need an ordinary textarea. A reviewed fill replaces the field value. Splitting it into repeated fills would overwrite earlier text.
+- **Text refused.** Check the running tool limit and extension version, the field type and the website's own maximum. Multiline drafts need a textarea or an empty rich text editor. Dates and times need the format in [typed fields](shared-tab.md#typed-fields-and-editors). A reviewed fill replaces the field value. Splitting it into repeated fills would overwrite earlier text.
 - **Uncertain action.** Inspect the current result before any retry. A connection failure after dispatch can leave a completed action. Never use a second send to test whether the first succeeded.
 - **Fixture task.** The project server `chrome_companion` has its own operator console, leases and handoff process. A fixture approval does not pair a regular tab.
 

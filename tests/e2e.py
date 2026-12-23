@@ -125,6 +125,7 @@ def main() -> None:
                     "taskWindowPreserved": True,
                     "editorPreserved": True,
                     "nestedScroll": True,
+                    "fields": True,
                 }
             ]
             background.extend(checks)

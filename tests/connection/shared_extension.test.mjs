@@ -201,13 +201,15 @@ test("explicit page scrolling reaches a footer without widening pane scrolls, in
     assert.equal(atEnd.target,"panel");
     assert.equal(atEnd.moved,false);
     const view=await run("viewport",bottom);
-    assert.deepEqual(view.data.controls.map(c=>c.label),["End of panel"]);
+    const buttons=result=>result.data.controls.filter(c=>c.kind==="button").map(c=>c.label);
+    assert.deepEqual(buttons(view),["End of panel"]);
     const footer=(await move(outer)).data;
     assert.equal(footer.target,"page");
     assert.ok(footer.atBottom && footer.moved && footer.y>0);
     assert.deepEqual(await position(),[footer.y,panel.y]);
-    assert.equal((await run("prepare",{op:"click",ref:view.data.controls[0].ref})).ok,false);
-    assert.deepEqual((await run("viewport",outer)).data.controls.map(c=>c.label),["Page footer"]);
+    const old=view.data.controls.find(c=>c.kind==="button").ref;
+    assert.equal((await run("prepare",{op:"click",ref:old})).ok,false);
+    assert.deepEqual(buttons(await run("viewport",outer)),["Page footer"]);
     assert.equal(await page.evaluate(()=>document.activeElement.id),"keep");
   }
 });
@@ -595,15 +597,18 @@ test("draft text stays out of page, labels, group, tables, extraction and screen
 test("named form controls cannot obscure the form action, method or target",async t=>{
   const {read,run,page}=await fixture(t,`<form action="/draft"><input name="target"><input name="action">
     <input name="method"><button>Save draft</button></form>`);
-  const [button]=(await read()).controls;
+  const saveButton=async()=>(await read()).controls.find(c=>c.kind==="button");
+  const button=await saveButton();
   assert.equal(button.label,"Save draft");
   await page.locator("button").evaluate(el=>el.value="new");
   assert.equal((await run("prepare",{op:"click",ref:button.ref})).ok,false);
-  const saved=(await read()).controls[0];
+  const saved=await saveButton();
   await page.locator("form").evaluate(el=>el.setAttribute("method","post"));
   assert.equal((await run("prepare",{op:"click",ref:saved.ref})).ok,false);
   await page.locator("form").evaluate(el=>el.setAttribute("action","https://outside.example/"));
-  assert.deepEqual((await read()).controls,[]);
+  const outside=await read();
+  assert.ok(outside.controls.every(c=>c.kind==="field" && c.context.includes("https://outside.example")));
+  assert.deepEqual(outside.unavailable,[{kind:"button",label:"Save draft",reason:"external_form"}]);
 });
 
 test("a reused pane expires when its owner changes and scrolling rejects new protected fields",async t=>{
@@ -717,7 +722,7 @@ test("background drafts notify controlled inputs and report microtask resets wit
   });
   const run=(phase,command)=>page.evaluate(args=>window.testOperation(...args),[origin,"session",phase,command,false,true]);
   const fill=async text=>{
-    const ref=(await run("read",{op:"read"})).data.controls[0].ref;
+    const {ref}=(await run("read",{op:"read"})).data.controls.find(c=>c.label==="Draft");
     return run("apply",{op:"fill",ref,text});
   };
   assert.equal((await fill("first")).ok,true);

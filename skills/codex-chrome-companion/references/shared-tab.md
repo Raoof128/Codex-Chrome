@@ -1,4 +1,4 @@
-# Signed-in workflows in v0.12.0
+# Signed-in workflows in v0.13.0
 
 Use `shared_chrome_tab` only when the user asks for work in regular Chrome. Background work is the default for automatic access. Start directly in the intended session and leave the user’s active window alone. A standby connection alone exposes no pages. After the user selects **Enable automatic access** and accepts Chrome’s one-time HTTPS and group request, use the following routes.
 
@@ -78,7 +78,7 @@ A question mark marks an optional argument. Use an empty object when there are n
 | `tab_find` | `region`, `query` | Match literal text across adjacent inline fragments within a visible row. |
 | `tab_scroll_region` | `direction`, `pixels?`, `region` | Move one pane once and return its fresh rows. |
 | `tab_wait` | `region`, `timeoutMs?` | Wait for a quiet interval, then check the returned rows and `pending`. Use 250 to 5,000 ms. The default is 1,500 ms. |
-| `tab_read` | `query?` | Get a bounded page-wide view and fresh control references. This can include rendered content outside the viewport. |
+| `tab_read` | `query?` | Get a bounded page-wide view and fresh control references. This can include rendered content outside the viewport. Check `unavailable` for fields that cannot be used. |
 | `tab_scroll` | `direction`, `pixels?`, `target?` | After a page read, move the page or an automatically selected panel. Use `target:"page"` for the surrounding document itself. |
 | `tab_click` | `ref` | Request one click on a matched control. Check the resulting page. |
 | `tab_fill` | `ref`, `text?`, `signIn?`, `origin?` | Fill an ordinary field with text or use the YOLO sign-in options below. |
@@ -132,9 +132,32 @@ For an ordinary click pass only `ref` to `tab_click`. For a known mouse-down men
 
 For a requested change, confirm the label, context and requested action. For a basket, stop when the requested item and quantity are visible. Automatic mode follows simple same-origin links by default. Manual mode offers an opt-in. Trusted sites can also allow ordinary fills, selections and disclosures. Use only the user’s requested actions. Reviewed clicks and fills require the user's decision in the popup. The countdown shows how long the user has to review. Respect a denial or expiry.
 
-For ordinary text fields, search inputs and textareas, pass only `ref` and `text` to `tab_fill`. Omit `origin` on ordinary fills and clicks. Send the entire draft once, up to **32,000 UTF-16 units** or the website's smaller limit. Use a textarea for paragraphs. Line endings are normalized before review. Text above 256 units has 75 seconds for review. Other reviewed actions have 45 seconds. Do not split a rejected draft into repeated replacements.
+For ordinary text, search, email, phone, number, date and web address fields, textareas and empty rich text editors, pass only `ref` and `text` to `tab_fill`. Omit `origin` on ordinary fills and clicks. Send the entire draft once, up to **32,000 UTF-16 units** or the website's smaller limit. Use a textarea or a rich text editor for paragraphs. Line endings are normalized before review. Text above 256 units has 75 seconds for review. Other reviewed actions have 45 seconds. Do not split a rejected draft into repeated replacements.
 
 An ordinary draft fill checks the immediate field value. Later reads omit editable field contents. Verify any observable outcome before continuing. Ask for user verification if a draft cannot be confirmed otherwise. Sending is a separate action and requires explicit authorization. After an uncertain response, inspect the conversation before any retry.
+
+### Typed fields and editors
+
+- Match the field’s `type`. Use `YYYY-MM-DD` for `date`, 24-hour `HH:MM` for `time`, `YYYY-MM-DDTHH:MM` for `datetime-local` and a plain number for `number`. A wrong format is refused before anything changes.
+- `inferredLabel:true` means the page never connected a label to the field, so the name came from nearby text or the field’s name. Compare the surrounding page before filling.
+- `filled:true` means the field already has a value. The value is never returned. Ask before replacing it unless the user requested the change.
+- `reformatted:true` after a fill means the site changed the spacing or punctuation. Do not fill again to correct it.
+- `optionCount` means a long dropdown is shortened. Use `tab_read` with a `query` for the option you need.
+- `kind:"editor"` accepts plain text once, while empty. If the editor does not accept the text, inspect the page first. Then ask the user to enter it.
+
+### When a field is missing
+
+Read `unavailable` in the `tab_read` result before saying a field is absent. Each row gives `kind`, `label` and `reason`, and has no `ref`.
+
+- `protected`, `purchase`. They need to complete it. Never request the value in chat or look for another route.
+- `has_content`. The editor already has a draft. Ask them to clear it or add the text themselves.
+- `readonly`, `disabled`. The site is not accepting input. An earlier choice may enable it. Read again after that step.
+- `unlabelled`, `unclear_item`. Ask which field or item they mean.
+- `external_form`, `external_link`, `new_window`. The control leaves this site or opens a window. They need to use it.
+- `embedded_document`. The field may be inside the frame listed. Frame contents cannot be read.
+- `unsupported`. This control type needs the user.
+
+If the field is in neither list, try `tab_locate` with its label. Then scroll or open the section that contains it and read again. `unavailable_limit` in `reasons` means more rows were left out.
 
 ## Sign-in
 

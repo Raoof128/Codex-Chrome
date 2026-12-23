@@ -151,14 +151,14 @@ test('existing status and diagnostic replies flag older extensions without probi
   assert.match(status.extensionVersionWarning, /after .*shares end/i);
   assert.deepEqual(status, {...response, expectedExtensionVersion:version, extensionVersionWarning:status.extensionVersionWarning});
   assert.deepEqual((await call(client,'tab_read')).structuredContent, response);
-  response = {regionCount:4, extensionVersion:'0.11.99.123'};
+  response = {regionCount:4, extensionVersion:'0.12.99.123'};
   const diagnosis = (await call(client,'tab_diagnose')).structuredContent;
   assert.equal(diagnosis.expectedExtensionVersion, version);
   assert.equal(diagnosis.regionCount, 4);
   const batch = await call(client,'tab_batch',{actions:[{op:'status'},{op:'diagnose'}]});
   assert.deepEqual(batch.structuredContent.results,[diagnosis,diagnosis]);
   assert.deepEqual(seen,['status','read','diagnose','status','diagnose']);
-  for (const running of [version, '0.12', '0.12.0.0', '0.12.0.1', '0.100.0', '1', '0.9.test', '0.10.0-beta', '', null, 1]) {
+  for (const running of [version, '0.13', '0.13.0.0', '0.13.0.1', '0.100.0', '1', '0.9.test', '0.10.0-beta', '', null, 1]) {
     response = {state:'connected',extensionVersion:running};
     assert.deepEqual((await call(client,'tab_status')).structuredContent,response);
   }
