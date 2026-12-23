@@ -24,7 +24,7 @@ If `tab_browsers` returns an empty list, check **Enable automatic access** in Ch
 
 ## Unexpected reviews
 
-Check `tab_status` for `reviewMode: "yolo"`. If `userIntent` is absent from the first connection tool, open a fresh Codex chat with the updated server. A task cannot switch an already bound channel into YOLO. A manual share, a profile set to **Review each interaction**, or an older extension can still require review. Check the user-selected profile and running version. A direct Codex CLI invocation does not pass the Companion wrapper’s settings. If access is offline, the Chrome YOLO launcher avoids creating a pairing offer. Never change a user’s permissions or review mode to resolve a failure.
+Check `tab_status` for `reviewMode: "yolo"`. If the first connection call left out `userIntent`, finish or stop that task and pass `chrome_yolo` on the next one. If the tool does not list the argument, open a fresh chat with the updated server. A task cannot switch an already bound channel into YOLO. A manual share, a profile set to **Review each interaction**, or an older extension can still require review. Check the user-selected profile and running version. A direct Codex CLI invocation does not pass the Companion wrapper’s settings. If access is offline, the Chrome YOLO launcher avoids creating a pairing offer. Never change a user’s permissions or review mode to resolve a failure.
 
 ## Registration and updates
 

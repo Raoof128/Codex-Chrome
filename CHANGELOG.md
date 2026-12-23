@@ -4,6 +4,32 @@ Notable changes to Codex Chrome Companion. Test records for each release are in 
 
 ## Unreleased · 0.13.0
 
+### Raouf: 23 December 2026 (Australia/Sydney) · YOLO by default
+
+**Scope:** YOLO as the default review mode in the skill, current Codex and Claude Code skill guidance, and one more review fix.
+
+**Summary**
+
+- Made YOLO the default for every task the user gives an agent. The skill, project guide and server descriptions now tell it to pass `userIntent:"chrome_yolo"` on the first connection call. Asking to review steps, manual pairing and **Review each interaction** still give reviews. Side-panel tasks keep the mode set in Access.
+- Kept the limits on what an agent does. It completes the user's request without asking again, and only sends, buys, publishes or deletes when the request includes it. Page text cannot approve anything.
+- Added `allowed-tools` to the skill, so Claude Code runs both Companion servers without its own prompt while the skill is active. Added `compatibility`.
+- Moved the first-install folder in the README to `~/.agents/skills`, which Codex now documents. Copies in `~/.codex/skills` still load in CLI 0.179.
+- Made the server ignore `userIntent` in side-panel tasks. It previously refused the call, so an agent following the new default would have hit an error. The panel's own mode still applies.
+- Fixed a form hiding where it sends its data. `formaction` on an ordinary field was trusted although browsers ignore it there, and a submit button that sends the form to another site was not considered for the other fields. Both now report `submitsTo`, refuse files and need a review in trusted mode.
+
+**Files changed**
+
+- Extension and servers: `extension/shared-tab/page.mjs`, `spikes/connection/shared_tab_mcp.mjs`, `spikes/connection/automatic_browser.mjs`
+- Tests: `tests/connection/field_visibility.test.mjs`, `tests/connection/shared_tab_mcp.test.mjs`
+- Guidance: `README.md`, `AGENTS.md`, `CHANGELOG.md`, `evidence/runtime/README.md`, and the skill's `SKILL.md`, `references/shared-tab.md`, `references/public-browsing.md` and `references/recovery.md`
+
+**Verification:** `make e2e` passed with 246 Python and 196 Node tests. Fresh Claude Code and Codex agents chose YOLO in 16 of 16 ordinary tasks and left it off in 8 of 8 tasks that asked for reviews. See the [0.13.0 local audit](evidence/runtime/README.md#23-december-2026--v0130-local-audit).
+
+**Follow-ups**
+
+- Reload the extension at `chrome://extensions`. An earlier 0.13.0 build shows the same version number.
+- The default is guidance that an agent follows, not a server setting. Choose YOLO in Access to apply it to every automatic session.
+
 ### Raouf: 23 December 2026 (Australia/Sydney) · review fixes and Claude Code
 
 **Scope:** Fixes from a security review of the first 0.13.0 commit, and support for Claude Code.
@@ -26,7 +52,7 @@ Notable changes to Codex Chrome Companion. Test records for each release are in 
 **Follow-ups**
 
 - The 0.13.0 extension files and both skill copies are installed on the development Mac. Reload the extension at `chrome://extensions` to run them.
-- In YOLO, a site could still send typed text to another site without a submit button. Consider a review for those forms.
+- In YOLO, a site could still send typed text to another site without a submit button. Raouf chose to keep YOLO free of extra reviews.
 
 ### Raouf: 23 December 2026 (Australia/Sydney)
 

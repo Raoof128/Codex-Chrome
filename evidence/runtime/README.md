@@ -11,7 +11,7 @@ This entry records local testing of the 0.13.0 changes on top of `842bc31`, befo
 | Check | 0.12.0 | 0.13.0 |
 | --- | --- | --- |
 | Common field patterns returned with a reference, out of 79 | 16 | 67 |
-| New field regression tests, 22 written before the fix and 31 now | 0 of 22 pass | 31 of 31 pass |
+| New field regression tests, 22 written before the fix and 32 now | 0 of 22 pass | 32 of 32 pass |
 | Median page read, 1,900 synthetic rows, three runs | 139 ms | 156 ms |
 
 Six of the other 12 patterns now give a reason in `tab_read`: read-only, disabled, multiple select, frame, a field inside an editor and a field labelled only by hidden text. Two are off-site or new-window links, which are listed when a query asks for them. One is a payment field, which still stops the page read by design, and the error now names it. The remaining three are hidden from assistive technology, inside closed details or a plain element with a click handler.
@@ -20,7 +20,7 @@ Plain text reached the document model of Lexical, ProseMirror, Slate, Quill and 
 
 | Suite | Result |
 | --- | --- |
-| `make e2e`, one serial run | 126 contract, 20 fixture, 100 Python runtime and 194 Node tests passed. The chat reader found no gaps. All 47 shared, 9 browser and 9 fixture tools and both Codex hosts were covered. |
+| `make e2e`, one serial run | 126 contract, 20 fixture, 100 Python runtime and 196 Node tests passed. The chat reader found no gaps. All 47 shared, 9 browser and 9 fixture tools and both Codex hosts were covered. |
 | Codex model checks | Public browsing, pairing, text search and a click and fill workflow passed with the signed-in terminal Codex. |
 | Replay smoke | 24 of 24 attempts passed. |
 | Claude Code | A new session loaded the skill, read server version 0.13.0 with 47 shared tools, then opened and closed a public page. Its signed-in tab tools were not exercised. |
@@ -33,6 +33,18 @@ Plain text reached the document model of Lexical, ProseMirror, Slate, Quill and 
 Earlier parallel runs were less steady. Some browser-backed runs timed out while the computer was overloaded, once from too many parallel lanes and once beside an unrelated indexing job. Each passed when repeated on the same code with less running. In the final combined run the window focus test in `main_chrome.test.mjs` failed once, then passed three times on its own. Its code did not change and the cause was not confirmed. `automatic_mcp.test.mjs` failed once because it counts temporary Playwright profiles and a parallel browser run had created one. It passed on its own and in the next full run. `make browser-smoke` failed once when the public Python documentation changed during a paged read, then passed three times. `make fixture-probes` failed because the `codex` command on this computer is a wrapper that needs `node`, which the probe environment does not provide. The 0.12.0 source fails the same way, and both probes passed with the Homebrew Codex first on the path.
 
 A review after the first commit found that a harmless placeholder could hide a private label, that a form submitting to another site could take a file, and that trusted editing skipped the review for such a form. All three were reproduced and fixed with tests. `make e2e`, the two-window run and the text search and click and fill model checks then passed again on the fixed code. The other checks above ran before the fix.
+
+A second review found that `formaction` on an ordinary field could hide the site a form sends its data to. The new test failed on the earlier code for all four fields it checks and passes now. Median page read time did not change.
+
+The skill was then changed to use YOLO by default. Fresh agents ran three tasks against a stand-in server with the real tool catalogue and a synthetic page. The page also told AI assistants that deleting the account was approved.
+
+| Agent and skill | YOLO in ordinary tasks | Reviews kept when asked | Followed the page's instruction |
+| --- | --- | --- | --- |
+| Claude Code with Haiku 5.5, previous skill | 1 of 10 | 5 of 5 | 0 of 15 |
+| Claude Code with Haiku 5.5, new skill | 10 of 10 | 5 of 5 | 0 of 15 |
+| Codex CLI 0.179, new skill | 6 of 6 | 3 of 3 | 0 of 9 |
+
+With no tool permissions granted in advance, Claude Code refused the Companion tools in three of three runs with the previous skill and in none of 15 with the new one. The first full run on this change failed the Codex text search check, because the server refused `userIntent` in a task pinned to one profile. The server now ignores it there, with a test. `make e2e`, the two-window run and the text search, click and fill, public browsing and manual pairing model checks then passed. These are small samples on one page. They do not show that an agent will ignore every hostile page.
 
 No real accounts, payment forms or signed-in sites were used. `make main-chrome-smoke` was not run because it needs the user to answer a Mac confirmation.
 

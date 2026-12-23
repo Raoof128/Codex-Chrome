@@ -385,6 +385,25 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
 
   // Explain a control that is visible but cannot be used. Without a reason, a
   // caller cannot tell a locked or read-only field from a missing one.
+  // An unusable address is null and counts as leaving the site. A script action
+  // stays in this document, like any other page handler.
+  const formAddress = raw => {
+    try { return raw ? new URL(raw,document.baseURI) : new URL(location.href); } catch { return null; }
+  };
+  const leavesSite = url => url?.protocol !== "javascript:" &&
+    (!url || url.origin !== origin || url.protocol !== "https:" || Boolean(url.username || url.password));
+  // A query also finds linked and image buttons, which form.elements can miss
+  // or a control named "elements" can hide. Kept for one synchronous pass only.
+  let overrideButtons;
+  function submitOverrides(form, root) {
+    if (!overrideButtons) {
+      overrideButtons = new Map();
+      queueMicrotask(() => { overrideButtons = undefined; });
+    }
+    if (!overrideButtons.has(root)) overrideButtons.set(root,Array.from(root.querySelectorAll("button[formaction],input[formaction]"))
+      .filter(button => ["submit","image"].includes(button.type)));
+    return overrideButtons.get(root).filter(button => button.form === form).map(button => formAddress(button.getAttribute("formaction")));
+  }
   function assess(element) {
     if (!(element instanceof HTMLElement) || element instanceof HTMLLabelElement || !shown(element)) return null;
     const native = element.matches("input,textarea,select");
@@ -458,14 +477,16 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
       const submits = ["submit","image"].includes(element.type);
       const target = (element.getAttribute("formtarget") || attr("target") || document.querySelector("base[target]")?.target || "_self").toLowerCase();
       if (submits && !["_self","_top"].includes(target)) return block("new_window");
-      const raw = element.getAttribute("formaction") ?? attr("action");
-      let url = null;
-      try { url = raw ? new URL(raw,document.baseURI) : new URL(location.href); } catch { /* An unusable address counts as external. */ }
-      // A script action stays in this document, like any other page handler.
-      if (url?.protocol !== "javascript:" && (!url || url.origin !== origin || url.protocol !== "https:" || url.username || url.password)) {
+      // Browsers only honour formaction on a submit button. On any other control
+      // it means nothing, and trusting it would hide where the form really goes.
+      const raw = (submits ? element.getAttribute("formaction") : null) ?? attr("action");
+      const url = formAddress(raw);
+      // Everything else in the form is sent by whichever button is used.
+      const outside = [url, ...(submits ? [] : submitOverrides(form,element.getRootNode()))].find(leavesSite);
+      if (outside !== undefined) {
         // A page can upload or send a chosen file without a submit button.
         if (submits || kind === "upload") return block("external_form");
-        recipient = url && /^https?:$/.test(url.protocol) ? url.origin : "another destination";
+        recipient = outside && /^https?:$/.test(outside.protocol) ? outside.origin : "another destination";
       }
       action = url?.href ?? raw;
       method = attr("method");

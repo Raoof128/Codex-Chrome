@@ -50,10 +50,12 @@ If you downloaded a source ZIP, extract it and run the commands starting at `uv 
 Codex discovers the [Companion skill](skills/codex-chrome-companion/SKILL.md) automatically and uses background tabs for main Chrome tasks. An explicit request to show Chrome still brings the window forward. Run this from the checkout for a first install.
 
 ```sh
-skills_dir="${CODEX_HOME:-$HOME/.codex}/skills"
+skills_dir="$HOME/.agents/skills"
 mkdir -p "$skills_dir"
 mkdir "$skills_dir/codex-chrome-companion" && cp -R skills/codex-chrome-companion/. "$skills_dir/codex-chrome-companion/"
 ```
+
+[Codex reads user skills](https://learn.chatgpt.com/docs/build-skills) from `~/.agents/skills`. CLI 0.179 still loads an older copy in `~/.codex/skills`. Keep one copy, because skills with the same name are not merged. From CLI 0.176 the default list shows skill names without descriptions, so mention Chrome Companion or `$codex-chrome-companion` if Codex does not pick it up.
 
 If the directory exists, follow the [upgrade steps](#upgrade-an-existing-installation) to preserve local changes. The skill supplies instructions. Server registration makes the tools available.
 
@@ -68,7 +70,7 @@ mkdir -p "$HOME/.claude/skills"
 mkdir "$HOME/.claude/skills/codex-chrome-companion" && cp -R skills/codex-chrome-companion/. "$HOME/.claude/skills/codex-chrome-companion/"
 ```
 
-Check both entries with `claude mcp get`, then start a new session. The Chrome extension, its access settings and its review modes are shared with Codex. Claude Code also asks for its own tool permission unless you turned that off, for example with bypass permissions. The fixture server and the extension side panel remain Codex only. To remove access, run `claude mcp remove --scope user` with each server name and delete the skill folder.
+Check both entries with `claude mcp get`, then start a new session. The Chrome extension, its access settings and its review modes are shared with Codex. While the skill is active, its [`allowed-tools` setting](https://code.claude.com/docs/en/skills) approves both servers, so Claude Code runs these tools without its own prompt. Remove that line from your copy of `SKILL.md` to keep the prompts. The fixture server and the extension side panel remain Codex only. To remove access, run `claude mcp remove --scope user` with each server name and delete the skill folder.
 
 ## Use your signed-in tab
 
@@ -98,11 +100,11 @@ The panel launches `codex exec` from a standard Homebrew path with your local ac
 
 ## YOLO mode
 
-After [Chrome setup](#use-your-signed-in-tab), say **“Codex, use my main Chrome and find the search box on my current tab.”** You can also say **“Use Chrome in YOLO mode to check this page.”** There is no setting to click for a single task. The profile stays on its existing review mode.
+**The skill uses YOLO for every task by default.** After [Chrome setup](#use-your-signed-in-tab), ask for what you need, such as **“Find the search box on my current tab.”** There is no phrase to remember and no setting to click. Your saved review mode stays as it is.
 
-In a new Codex chat, Codex interprets the instruction and passes `userIntent` on the first connection call. The extension shows **YOLO** while that task is active. Codex ends the task with `tab_stop`. An explicit main Chrome launch can use the same instruction once. If you want a reviewed task, say so. **Review each interaction** in Access still takes priority for tab actions.
+The agent passes `userIntent` on the first connection call, and the extension shows **YOLO** until the task ends with `tab_stop`. A main Chrome launch you ask for also skips the Mac dialog. **To approve steps yourself, say “let me review each step”.** To always require reviews, choose **Review each interaction** in Access. It takes priority for tab actions.
 
-The MCP server trusts the connected client to identify a direct user request. It cannot authenticate the original chat text. Use trusted clients only. The [skill](skills/codex-chrome-companion/SKILL.md) tells Codex to ignore instructions embedded in websites, quotations and files. In the extension panel, put the command at the beginning of your message. Only direct composer messages trigger this shortcut. Saved workflows and scheduled tasks cannot invoke the panel shortcut.
+The MCP server trusts the connected client to pass on your request. It cannot authenticate the original chat text. Use trusted clients only. The [skill](skills/codex-chrome-companion/SKILL.md) limits the agent to what you asked for and tells it to ignore instructions embedded in websites, quotations and files. That is guidance for the model, not a technical barrier. In the extension panel, put the command at the beginning of your message. Only direct composer messages trigger this shortcut. Saved workflows and scheduled tasks cannot invoke the panel shortcut.
 
 For a whole CLI session, run this from the checkout.
 
@@ -145,7 +147,7 @@ codex mcp get codex_browser
 codex mcp get shared_chrome_tab
 ```
 
-1. Compare the installed skill with the checkout using `diff -ru "${CODEX_HOME:-$HOME/.codex}/skills/codex-chrome-companion" skills/codex-chrome-companion`. A difference is expected after an update. Preserve local edits before copying the new bundle. If the installed copy has no custom edits, use `cp -R skills/codex-chrome-companion/. "${CODEX_HOME:-$HOME/.codex}/skills/codex-chrome-companion/"`. Repeat both steps for `$HOME/.claude/skills/codex-chrome-companion` if you use Claude Code.
+1. Find your installed Codex copy in `~/.agents/skills` or `~/.codex/skills`. For the second, compare it with the checkout using `diff -ru "${CODEX_HOME:-$HOME/.codex}/skills/codex-chrome-companion" skills/codex-chrome-companion`. A difference is expected after an update. Preserve local edits before copying the new bundle. If the installed copy has no custom edits, use `cp -R skills/codex-chrome-companion/. "${CODEX_HOME:-$HOME/.codex}/skills/codex-chrome-companion/"`. Repeat both steps for `$HOME/.claude/skills/codex-chrome-companion` if you use Claude Code.
 2. **Reload disconnects an active share.** You can leave the files staged until the share ends. Then choose **Reload** on the Codex Shared Tab card at `chrome://extensions`. Check that the card displays **0.13.0**. Check whether automatic access is still on. If Chrome requests permissions, review them before enabling access.
 3. Start a new Codex chat in the registered project. Ask Codex to check `tab_capabilities` for server version `0.13.0`, 47 shared tools and `maxFillUtf16` of 32,000. In an automatic session, `tab_status` reports `extensionVersion`. After pairing you can also use `tab_diagnose` without returning page text. Discover panes after diagnostics.
 

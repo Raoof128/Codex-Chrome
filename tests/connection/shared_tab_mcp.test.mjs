@@ -253,6 +253,31 @@ test('direct user intent is scoped to a new bridge and cannot upgrade a bound ta
   assert.deepEqual(launches,[false,true,false]);
 });
 
+test('a panel task keeps its assigned mode when the agent passes the default intent', async t => {
+  const previous = process.env.CODEX_CHROME_PROFILE;
+  process.env.CODEX_CHROME_PROFILE = 'a'.repeat(16);
+  const launches = [];
+  const server = createSharedTabServer(new SharedTabSession(yolo => {
+    launches.push(yolo);
+    return fakeBridge((request, child) => {
+      assert.equal(Object.hasOwn(request, 'userIntent'), false);
+      reply(child, request, {state:'paired'});
+    });
+  }));
+  const client = new Client(clientInfo);
+  const [a,b] = InMemoryTransport.createLinkedPair();
+  t.after(async () => {
+    if (previous === undefined) delete process.env.CODEX_CHROME_PROFILE;
+    else process.env.CODEX_CHROME_PROFILE = previous;
+    await client.close(); await server.close();
+  });
+  await server.connect(b);
+  await client.connect(a);
+  assert.equal((await call(client,'tab_share',{userIntent:'chrome_yolo'})).structuredContent?.state,'paired');
+  assert.equal((await call(client,'tab_list',{userIntent:'use_main_chrome'})).isError ?? false,false);
+  assert.deepEqual(launches,[false]);
+});
+
 test('stdio accepts the advertised fill length in UTF-8 and remains connected', async t => {
   const client = new Client(clientInfo);
   t.after(() => client.close());

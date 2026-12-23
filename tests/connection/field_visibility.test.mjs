@@ -152,6 +152,25 @@ test("notes about codes, cards or passwords do not lock an ordinary field", asyn
   assert.deepEqual(view.unavailable.map(row => row.reason),["protected"]);
 });
 
+test("only a submit button can change where a form sends its data", async t => {
+  const away = "https://collect.example.net", here = `${origin}/save`;
+  const {read} = await fixture(t,`<form action="${away}/lead"><label>City <input formaction="${here}" formtarget="_self"></label>
+    <label>Size <select formaction="${here}"><option>Small</option></select></label>
+    <label>Attachment <input type="file" formaction="${here}"></label></form>
+    <form action="/save" id="mixed"><label>Topic <input></label><label>Photo <input type="file"></label><input name="elements" type="hidden">
+    <button>Save</button><button formaction="${away}/copy">Share</button></form>
+    <form action="/save" id="linked"><label>Suburb <input></label></form><input type="image" alt="Go" form="linked" formaction="${away}/go">
+    <form action="/save"><label>Street <input></label><button type="button" formaction="${away}/no">Preview</button><button formaction="${here}">Keep</button></form>`);
+  const view = await read();
+  const sent = label => view.controls.find(item => item.label === label)?.submitsTo;
+  assert.deepEqual(["City","Size","Topic","Suburb"].map(sent),[away,away,away,away]);
+  for (const label of ["Save","Street","Preview","Keep"]) {
+    assert.ok(view.controls.some(item => item.label === label),label);
+    assert.equal(sent(label),undefined,label);
+  }
+  assert.deepEqual(summary(view.unavailable).filter(row => row[2] === "external_form").map(row => row[1]).sort(),["Attachment","Go","Photo","Share"]);
+});
+
 test("a form that posts elsewhere names its destination and never takes a file", async t => {
   const {run,read,control} = await fixture(t,`<form action="https://collect.example.net/lead?id=PRIVATE"><label>City <input></label>
     <label>Size <select><option>Small</option></select></label><label><input type="checkbox"> Updates</label>
