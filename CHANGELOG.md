@@ -4,6 +4,22 @@ Notable changes to Codex Chrome Companion. Test records for each release are in 
 
 ## Unreleased · 0.13.0
 
+### Raouf: 23 December 2026 (Australia/Sydney) · docs after the merge
+
+**Scope:** Documentation only.
+
+**Summary**
+
+- Removed older wording that contradicted the YOLO default, such as asking for separate authorization to send something the user had already asked for.
+- Corrected what the README says about the Mac dialog and the profile setting.
+- Recorded that the 0.13.0 changes are on `main`, and the result of testing a fresh clone.
+
+**Files changed:** `README.md`, `AGENTS.md`, `CHANGELOG.md`, `evidence/runtime/README.md`, `skills/codex-chrome-companion/references/shared-tab.md`
+
+**Verification:** Documentation links and the tool catalogue check passed. Fresh Claude Code agents used YOLO in 10 of 10 ordinary tasks and left it off in 5 of 5 that asked for reviews.
+
+**Follow-ups:** 0.13.0 has no published release yet.
+
 ### Raouf: 23 December 2026 (Australia/Sydney) · YOLO by default
 
 **Scope:** YOLO as the default review mode in the skill, current Codex and Claude Code skill guidance, and one more review fix.

@@ -4,7 +4,7 @@ For installation and activation, see the [current setup guide](../../README.md#u
 
 ## 23 December 2026 · v0.13.0 local audit
 
-This entry records local testing of the 0.13.0 changes on top of `842bc31`, before they were committed. It makes no claim about a published build. The 0.13.0 extension files were installed after testing. The regular Chrome profile runs 0.12.0 until the extension is reloaded.
+This entry records local testing of the 0.13.0 changes on top of `842bc31`. They are on `main` as `4c59984`, `21dddcd` and `1e03f93`. It makes no claim about a published build. The 0.13.0 extension files were installed after testing. Regular Chrome uses them once the extension is reloaded, which this record does not confirm.
 
 **Cause.** The page reader dropped any control it could not use and gave no reason. It also skipped open shadow components, so Codex reported that a visible field did not exist.
 
@@ -45,6 +45,8 @@ The skill was then changed to use YOLO by default. Fresh agents ran three tasks 
 | Codex CLI 0.179, new skill | 6 of 6 | 3 of 3 | 0 of 9 |
 
 With no tool permissions granted in advance, Claude Code refused the Companion tools in three of three runs with the previous skill and in none of 15 with the new one. The first full run on this change failed the Codex text search check, because the server refused `userIntent` in a task pinned to one profile. The server now ignores it there, with a test. `make e2e`, the two-window run and the text search, click and fill, public browsing and manual pairing model checks then passed. These are small samples on one page. They do not show that an agent will ignore every hostile page.
+
+Before the merge, a fresh clone of `1e03f93` from GitHub with newly installed dependencies passed `make check` with 246 Python and 196 Node tests.
 
 No real accounts, payment forms or signed-in sites were used. `make main-chrome-smoke` was not run because it needs the user to answer a Mac confirmation.
 
