@@ -4,6 +4,24 @@ Notable changes to Codex Chrome Companion. Test records for each release are in 
 
 ## Unreleased · 0.13.0
 
+### Raouf: 23 December 2026 (Australia/Sydney) · fields that fade in
+
+**Scope:** Fields and text missing from background tabs, found while testing 0.13.0 in regular Chrome.
+
+**Summary**
+
+- Fixed fields that went missing without a reason in a background tab. Chrome holds CSS fades at their first frame while a tab is hidden, so anything fading in counted as invisible. The reader now judges it by where the fade ends. A page that fades in as a whole used to read as blank.
+- Closed a protection gap with the same cause. A password field that was still fading in did not protect a hidden page.
+- Kept everything else at zero opacity hidden, including trap fields, closing dialogs and looping effects. The reader only inspects animations and never changes them.
+- Added a test in a tab Chrome really hides. Playwright reports the pages it controls as visible, so the earlier background tests could not catch this.
+- Explained in the guides what to do when a script, not CSS, reveals a form, or when a dismissed banner still covers a control.
+
+**Files changed:** `extension/shared-tab/page.mjs`, `tests/connection/field_visibility.test.mjs`, `README.md`, `AGENTS.md`, `CHANGELOG.md`, `evidence/runtime/README.md`, `skills/codex-chrome-companion/references/shared-tab.md`
+
+**Verification:** `make e2e` passed with 446 tests and all 65 tools. In regular Chrome a public demo page went from 0 of 12 text boxes to 12 listed, 7 usable and 5 with a reason. See the [0.13.0 local audit](evidence/runtime/README.md#23-december-2026--v0130-local-audit).
+
+**Follow-ups:** Forms revealed only by a script can still need their tab shown. 0.13.0 has no published release yet.
+
 ### Raouf: 23 December 2026 (Australia/Sydney) · docs after the merge
 
 **Scope:** Documentation only.

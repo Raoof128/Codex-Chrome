@@ -160,6 +160,8 @@ Read `unavailable` in the `tab_read` result before saying a field is absent. Eac
 
 If the field is in neither list, try `tab_locate` with its label. Then scroll or open the section that contains it and read again. `unavailable_limit` in `reasons` means more rows were left out.
 
+Fields that fade in with CSS are read normally in a background tab. A form that a script reveals can stay invisible there until its tab is shown. If a field is still missing, or `tab_diagnose` counts more `draftAreas` than the read lists, ask the user to select the task tab and read again. Do the same if a banner still covers a control after it was dismissed, because its closing animation waits for the tab too.
+
 ## Sign-in
 
 If the user only requested a page read, report the sign-in requirement. To help with explicitly requested sign-in, check the exact HTTPS origin and `reviewMode:"yolo"` first. Use `tab_read` to obtain the fields. Run only the applicable step below.

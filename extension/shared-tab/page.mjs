@@ -59,9 +59,29 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
     for (let host = el; host; host = host.getRootNode().host) if (host.closest(selector)) return true;
     return false;
   };
+  // Chrome holds CSS fades at their first frame while a tab is hidden, so a
+  // field that is fading in stays at zero opacity until the user opens the tab.
+  // Judge it by where the fade ends. Everything else at zero stays hidden.
+  function fadingIn(element) {
+    for (const {effect,playState} of element.getAnimations().reverse()) {
+      const frames = effect?.getKeyframes?.().filter(frame => frame.opacity !== undefined);
+      if (!frames?.length) continue;
+      const {direction,endTime} = effect.getComputedTiming();
+      return playState === "running" && Number.isFinite(endTime) && ["normal","reverse"].includes(direction) &&
+        Number(frames.at(direction === "normal" ? -1 : 0).opacity) > 0;
+    }
+    return false;
+  }
+  function displayed(element) {
+    if (element.checkVisibility({checkOpacity:true, checkVisibilityCSS:true})) return true;
+    if (document.visibilityState !== "hidden" || !element.checkVisibility({checkVisibilityCSS:true})) return false;
+    for (let el = element; el; el = el.assignedSlot || parentOf(el))
+      if (getComputedStyle(el).opacity === "0" && !fadingIn(el)) return false;
+    return true;
+  }
   function visible(element) {
     if (!element.isConnected || within(element,'[hidden],[inert],[aria-hidden="true"]') ||
-        !element.checkVisibility({checkOpacity:true, checkVisibilityCSS:true}) || !element.getClientRects().length) return false;
+        !displayed(element) || !element.getClientRects().length) return false;
     let closed = element.closest("details:not([open])");
     while (closed) {
       if (!closed.querySelector(":scope > summary")?.contains(element)) return false;
@@ -865,7 +885,7 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
         units += node.length;
         const el = node.parentElement || node.getRootNode().host;
         if (!el) continue;
-        if (!el.checkVisibility({opacityProperty:true,visibilityProperty:true}) &&
+        if (!displayed(el) &&
             getComputedStyle(el).display !== "contents") continue;
         range.selectNodeContents(node);
         const box = range.getBoundingClientRect();
@@ -885,7 +905,8 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
         continue;
       }
       const style = getComputedStyle(node);
-      if (style.display === "none" || style.visibility !== "visible" || style.opacity === "0" ||
+      if (style.display === "none" || style.visibility !== "visible" ||
+          (style.opacity === "0" && !(document.visibilityState === "hidden" && fadingIn(node))) ||
           style.contentVisibility === "hidden" || style.webkitTextSecurity !== "none") continue;
       if (node.matches('[aria-busy="true"]')) reasons.add("loading");
       if (node.matches('[role="feed"],[role="log"],[aria-setsize],[aria-rowcount]')) reasons.add("dynamic_list");

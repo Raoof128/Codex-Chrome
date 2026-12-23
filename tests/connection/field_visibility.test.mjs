@@ -465,6 +465,104 @@ test("a background task can fill a hidden page's editor", async t => {
   assert.equal((await page.locator("[contenteditable]").innerText()).trim(),"Background text");
 });
 
+// Chrome holds CSS fades at their first frame while a tab is hidden. A long
+// delay holds them there in a test page, which always counts as visible.
+const heldFades = `<style>
+  @keyframes appear { from { opacity:0 } }
+  @keyframes leave { to { opacity:0 } }
+  @keyframes pulse { from { opacity:0 } to { opacity:1 } }
+  .transition { opacity:0; transition:opacity 1s 1000s } .transition.on { opacity:1 }
+  .keyframes { animation:appear 1s 1000s backwards }
+  .invisible { opacity:0 }
+  .leaving { opacity:0; animation:leave 1s 1000s backwards }
+  .looping { animation:pulse 1s 1000s infinite backwards }
+</style>`;
+async function hiddenFades(t, html, ...shadow) {
+  const tools = await fixture(t, heldFades + html, ...shadow);
+  await tools.page.evaluate(() => {
+    document.body.getBoundingClientRect();
+    for (const el of document.querySelectorAll(".transition")) { getComputedStyle(el).opacity; el.classList.add("on"); }
+  });
+  const hide = () => tools.page.evaluate(() => Object.defineProperty(document,"visibilityState",{value:"hidden"}));
+  return {...tools,hide,labels:async () => (await tools.run("read",{op:"read"},true)).data.controls.map(item => item.label)};
+}
+
+test("a field that is still fading in is listed and filled in a hidden tab", async t => {
+  const {page,run,hide,labels} = await hiddenFades(t,`<div class="transition"><label>Suburb <input id="suburb"></label></div>
+    <section class="keyframes"><div class="transition"><label>Street <input></label></div></section>
+    <div id="host" class="transition"></div>`,'<label>Phone <input type="tel"></label>');
+  assert.deepEqual(await labels(),[]);
+  await hide();
+  assert.deepEqual(await labels(),["Suburb","Street","Phone"]);
+  const {ref} = (await run("read",{op:"read"},true)).data.controls[0];
+  assert.equal((await run("prepare",{op:"fill",ref,text:"Ryde"},true)).ok,true);
+  assert.equal((await run("apply",{op:"fill",ref,text:"Ryde"},true)).ok,true);
+  assert.equal(await page.locator("#suburb").inputValue(),"Ryde");
+  assert.match((await run("read",{op:"text"},true)).data.text,/Suburb[\s\S]*Street/);
+});
+
+test("fields that stay, become or only flash invisible remain unlisted in a hidden tab", async t => {
+  const {hide,labels} = await hiddenFades(t,`<label class="invisible">Trap <input></label>
+    <label class="leaving">Closing <input></label><label class="looping">Flashing <input></label>
+    <div class="invisible"><label class="transition">Covered <input></label></div>
+    <div class="transition" style="visibility:hidden"><label>Unseen <input></label></div>
+    <label>Shown <input></label>`);
+  await hide();
+  assert.deepEqual(await labels(),["Shown"]);
+});
+
+test("a password field that is still fading in protects a hidden tab", async t => {
+  const {run,hide} = await hiddenFades(t,'<div class="transition"><label>Password <input type="password"></label></div><p>Account page</p>');
+  await hide();
+  const result = await run("read",{op:"read"},true);
+  assert.equal(result.ok,false);
+  assert.match(result.error,/protected field \(password\)/);
+});
+
+// Playwright reports every page it controls as visible, so its animations always
+// run. Open a target it does not manage to get a tab Chrome really hides.
+async function hiddenTab(t, html) {
+  const cdp = await browser.newBrowserCDPSession();
+  // The first tab stays in front, so the second one opens hidden behind it.
+  const front = await cdp.send("Target.createTarget",{url:"about:blank"});
+  const {targetId} = await cdp.send("Target.createTarget",{url:"about:blank",background:true});
+  t.after(async () => { for (const target of [targetId,front.targetId]) await cdp.send("Target.closeTarget",{targetId:target}); });
+  const {sessionId} = await cdp.send("Target.attachToTarget",{targetId,flatten:false});
+  const replies = new Map();
+  let last = 0;
+  const send = (method, params = {}) => new Promise((resolve, reject) => {
+    replies.set(++last,resolve);
+    cdp.send("Target.sendMessageToTarget",{sessionId,message:JSON.stringify({id:last,method,params})}).catch(reject);
+  });
+  cdp.on("Target.receivedMessageFromTarget", event => {
+    if (event.sessionId !== sessionId) return;
+    const message = JSON.parse(event.message);
+    if (message.method === "Fetch.requestPaused") {
+      void send("Fetch.fulfillRequest",{requestId:message.params.requestId,responseCode:200,
+        responseHeaders:[{name:"Content-Type",value:"text/html; charset=utf-8"}],body:Buffer.from("<!doctype html>" + html).toString("base64")});
+    } else replies.get(message.id)?.(message.result);
+  });
+  const evaluate = async expression => {
+    const {result,exceptionDetails} = await send("Runtime.evaluate",{expression,awaitPromise:true,returnByValue:true});
+    assert.equal(exceptionDetails,undefined);
+    return result.value;
+  };
+  await send("Fetch.enable");
+  await send("Page.navigate",{url:origin});
+  for (let i = 0; i < 100 && await evaluate("location.origin + document.readyState") !== origin + "complete"; i++)
+    await new Promise(resolve => setTimeout(resolve,20));
+  return {evaluate,run:(phase,command) => evaluate(
+    `(${operatePage.toString()})(...${JSON.stringify([origin,"session",phase,command,false,true])})`)};
+}
+
+test("Chrome holds a short fade in a tab it hides, and its fields are still listed", async t => {
+  const {evaluate,run} = await hiddenTab(t,`<style>@keyframes appear { from { opacity:0 } } form { animation:appear 50ms }</style>
+    <form><label>Suburb <input></label></form>`);
+  await new Promise(resolve => setTimeout(resolve,400));
+  assert.deepEqual(await evaluate('[document.visibilityState,getComputedStyle(document.forms[0]).opacity]'),["hidden","0"]);
+  assert.deepEqual((await run("read",{op:"read"})).data.controls.map(item => item.label),["Suburb"]);
+});
+
 test("embedded frames are named by site so a missing form has an explanation", async t => {
   const {read} = await fixture(t,`<iframe title="Signup form" src="https://embed.example.net/form?token=PRIVATE" width="300" height="80"></iframe>
     <iframe src="https://hidden.example.net/" style="display:none"></iframe>`);

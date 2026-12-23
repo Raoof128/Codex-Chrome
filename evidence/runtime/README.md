@@ -4,7 +4,7 @@ For installation and activation, see the [current setup guide](../../README.md#u
 
 ## 23 December 2026 · v0.13.0 local audit
 
-This entry records local testing of the 0.13.0 changes on top of `842bc31`. They are on `main` as `4c59984`, `21dddcd` and `1e03f93`. It makes no claim about a published build. The 0.13.0 extension files were installed after testing. Regular Chrome uses them once the extension is reloaded, which this record does not confirm.
+This entry records local testing of the 0.13.0 changes on top of `842bc31`. They are on `main` from `4c59984` onwards. It makes no claim about a published build. The 0.13.0 extension files were installed after testing, and regular Chrome was reloaded and reported 0.13.0.
 
 **Cause.** The page reader dropped any control it could not use and gave no reason. It also skipped open shadow components, so Codex reported that a visible field did not exist.
 
@@ -20,7 +20,7 @@ Plain text reached the document model of Lexical, ProseMirror, Slate, Quill and 
 
 | Suite | Result |
 | --- | --- |
-| `make e2e`, one serial run | 126 contract, 20 fixture, 100 Python runtime and 196 Node tests passed. The chat reader found no gaps. All 47 shared, 9 browser and 9 fixture tools and both Codex hosts were covered. |
+| `make e2e`, one serial run | 126 contract, 20 fixture, 100 Python runtime and 200 Node tests passed. The chat reader found no gaps. All 47 shared, 9 browser and 9 fixture tools and both Codex hosts were covered. |
 | Codex model checks | Public browsing, pairing, text search and a click and fill workflow passed with the signed-in terminal Codex. |
 | Replay smoke | 24 of 24 attempts passed. |
 | Claude Code | A new session loaded the skill, read server version 0.13.0 with 47 shared tools, then opened and closed a public page. Its signed-in tab tools were not exercised. |
@@ -47,6 +47,16 @@ The skill was then changed to use YOLO by default. Fresh agents ran three tasks 
 With no tool permissions granted in advance, Claude Code refused the Companion tools in three of three runs with the previous skill and in none of 15 with the new one. The first full run on this change failed the Codex text search check, because the server refused `userIntent` in a task pinned to one profile. The server now ignores it there, with a test. `make e2e`, the two-window run and the text search, click and fill, public browsing and manual pairing model checks then passed. These are small samples on one page. They do not show that an agent will ignore every hostile page.
 
 Before the merge, a fresh clone of `1e03f93` from GitHub with newly installed dependencies passed `make check` with 246 Python and 196 Node tests.
+
+Testing in regular Chrome then found fields missing from background tabs. Chrome holds CSS fades at their first frame while a tab is hidden, so a field that fades in counted as invisible. Four new tests cover it, one in a tab that Chrome really hides. The three that expect a fading field to count failed on the earlier code. The fourth checks that other fields at zero opacity stay hidden.
+
+| Public page in a background tab of regular Chrome | Before | After |
+| --- | --- | --- |
+| Shoelace textarea page, 12 text boxes | None listed and no reason given | 7 usable, 5 with a reason |
+| httpbin order form | Read and filled | Read and filled |
+| Lexical editor, empty | Read and filled | Read and filled |
+
+On the Shoelace page a promotion covered the field, so filling was refused. Dismissing it had no effect until the tab was shown, because its closing animation is held as well. A Web Awesome page needed about 10 seconds to build its 20 fields, then listed all of them. A page that fades in as a whole read as blank before the fix. Median read time on a large ordinary page did not change. `make e2e`, the two-window run and the text search, click and fill and public browsing model checks passed on the fixed code. Nothing was submitted.
 
 No real accounts, payment forms or signed-in sites were used. `make main-chrome-smoke` was not run because it needs the user to answer a Mac confirmation.
 

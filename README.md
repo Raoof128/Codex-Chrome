@@ -223,7 +223,7 @@ A field Codex cannot use appears under `unavailable` in the `tab_read` result, w
 | `embedded_document` | The field is inside a frame from this or another site. Frame contents are not read. |
 | `unsupported` or `unclear_item` | The control type is not supported, or its target is ambiguous. |
 
-Closed shadow components, canvas forms and anything the site hides from assistive technology stay invisible.
+Closed shadow components, canvas forms and anything the site hides from assistive technology stay invisible. Some sites only reveal a form once its tab is showing. If a field is still missing, select the task tab and ask Codex to read it again.
 
 ## Enter longer text
 
