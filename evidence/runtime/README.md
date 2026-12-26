@@ -4,6 +4,10 @@ For installation and activation, see the [current setup guide](../../README.md#u
 
 ## 27 December 2026 · v0.13.1 Codex installation
 
+The [0.13.1 source commit](https://github.com/Raoof128/Codex-Chrome/commit/6db1e42ef57db5fe6567faa94cae23d64fbb4349) reached `main`. GitHub reported the same commit, tree and 458 files as the local checkout. The tests ran locally. GitHub reported no hosted checks for that commit.
+
+To reproduce the source ZIP, run `make package` at `6db1e42`. A clean Git export produced the same archive, with SHA-256 `b66c7b1772776a6e18bbfa7b1ebfb6903999f2e35f3b74ed982b6e01a30a098c`. All 458 entries matched the Git file contents and modes. This history entry changes the archive checksum on later revisions.
+
 The [documentation review](docs-0.13.1.md) covers each guide, the original design pack and the earlier test reports. The [upload guide](../../README.md#upload-a-file) explains the toolbar, the side panel and how to check completion on the website.
 
 - The skill passed the Codex validator in the checkout and after installation. Its five files matched. Fresh Codex Desktop and Terminal app servers each found exactly one enabled copy from both the project and the user's home directory. This checked discovery through `skills/list` without launching a model turn.
