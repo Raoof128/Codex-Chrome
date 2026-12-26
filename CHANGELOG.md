@@ -4,6 +4,10 @@ Notable changes to Codex Chrome Companion. Test records for each release are in 
 
 ## 0.13.1 · Unreleased
 
+### Raouf: 27 December 2026 (Australia/Sydney) · Branch review
+
+The [branch review](evidence/runtime/README.md#27-december-2026--v0131-branch-review) found only `main` locally and on GitHub. Both included the 0.13.1 changes. No branches were merged or deleted. Version 0.13.1 remains untagged.
+
 ### Raouf: 27 December 2026 (Australia/Sydney) · Codex skill and documentation
 
 - Added upload instructions to the skill and project guide. The user picks the file in the toolbar. Codex checks the site for completion before reporting success.

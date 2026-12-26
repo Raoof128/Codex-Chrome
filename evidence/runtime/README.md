@@ -2,6 +2,12 @@
 
 For installation and activation, see the [current setup guide](../../README.md#upgrade-an-existing-installation). Each dated entry records its own tested version. Earlier tool counts, permissions and connection experiments describe those builds.
 
+## 27 December 2026 · v0.13.1 branch review
+
+At the time of the check, local `main`, `origin/main` and GitHub’s default branch all pointed to [`05685aa`](https://github.com/Raoof128/Codex-Chrome/commit/05685aae613a7e3a70122cfbfbec6daa30ab8003), which includes the upload change at `6db1e42`. Neither side had commits missing from the other. Git and GitHub listed only `main`, and GitHub had no open pull requests.
+
+The checkout was clean. There were no additional worktrees or stale remote references. No branch was merged or deleted. This check covered repository state only. The [upload test results](#26-december-2026--v0131-file-uploads) remain those of the 26 December run.
+
 ## 27 December 2026 · v0.13.1 Codex installation
 
 The [0.13.1 source commit](https://github.com/Raoof128/Codex-Chrome/commit/6db1e42ef57db5fe6567faa94cae23d64fbb4349) reached `main`. GitHub reported the same commit, tree and 458 files as the local checkout. The tests ran locally. GitHub reported no hosted checks for that commit.
