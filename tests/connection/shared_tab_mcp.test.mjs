@@ -38,7 +38,11 @@ test('stdio client can discover the 47 tools without sharing any tab', async t =
   assert.equal(focus.tab_screenshot,'always');
   assert.equal(focus.tab_text,undefined);
   assert.equal(focus.tab_click,undefined);
-  assert.match(catalog.find(t=>t.name==='tab_upload').description,/task tab in front/);
+  const upload = catalog.find(t=>t.name==='tab_upload');
+  assert.equal(focus.tab_upload,'always');
+  assert.match(upload.description,/task tab in front/);
+  assert.match(upload.description,/10 GiB.*148.*10 MiB/);
+  assert.deepEqual(Object.keys(upload.inputSchema.properties).sort(), ['imagesOnly','ref']);
   const atLimit = Array(64).fill('tab_read');
   assert.ok(!(await call(client, 'tab_capabilities', {clientTools:atLimit})).isError);
   assert.ok((await call(client, 'tab_capabilities', {clientTools:[...atLimit,'tab_find']})).isError);
@@ -109,6 +113,7 @@ test('SDK validates inputs before dispatch and opaque references round-trip thro
     ['tab_open', {url:'http://example.org'}], ['tab_navigate', {url:'https://u:p@example.org/'}],
     ['tab_select', {tab:12}], ['tab_list',{origin:'https://example.com/path'}], ['tab_share',{manual:'yes'}],
     ['tab_select_option',{ref:'item',option:''}], ['tab_screenshot',{windowId:12}],
+    ['tab_upload',{ref:'item',path:'sample.mp4'}], ['tab_upload',{ref:'item',file:{data:'QQ=='}}],
     ['tab_share', { profile: 'main' }], ['tab_read', { tabId: 1 }], ['tab_read', { query: ' '.repeat(4) }],
     ['tab_read', { query: 'x'.repeat(81) }], ['tab_click', { ref: 'button > a' }],
     ['tab_click', { ref: 'x', js: 'unused' }], ['tab_fill', { ref: 'x', text: 'x'.repeat(32001) }],
@@ -158,7 +163,11 @@ test('existing status and diagnostic replies flag older extensions without probi
   const batch = await call(client,'tab_batch',{actions:[{op:'status'},{op:'diagnose'}]});
   assert.deepEqual(batch.structuredContent.results,[diagnosis,diagnosis]);
   assert.deepEqual(seen,['status','read','diagnose','status','diagnose']);
-  for (const running of [version, '0.13', '0.13.0.0', '0.13.0.1', '0.100.0', '1', '0.9.test', '0.10.0-beta', '', null, 1]) {
+  for (const running of ['0.13', '0.13.0', '0.13.0.0', '0.13.0.1']) {
+    response = {state:'connected',extensionVersion:running};
+    assert.equal((await call(client,'tab_status')).structuredContent.expectedExtensionVersion,version);
+  }
+  for (const running of [version, version+'.0', version+'.1', '0.100.0', '1', '0.9.test', '0.10.0-beta', '', null, 1]) {
     response = {state:'connected',extensionVersion:running};
     assert.deepEqual((await call(client,'tab_status')).structuredContent,response);
   }

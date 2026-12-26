@@ -145,6 +145,36 @@ test("shortcut schedule and access mode expose only relevant fields", async (t) 
   await page.locator("#block[aria-invalid=true]").waitFor();
   assert.equal(await page.evaluate(() => window.requests.filter((r) => r.action === "policy").length), 0);
 });
+test("a JSON-only or older worker never sends a large selection to FileReader", async (t) => {
+  const page = await fixture(t, {
+    popup: true,
+    state: {
+      shared: true,
+      pending: { op: "upload", token: "a", label: "Video", expiresAt: Date.now() + 45000 },
+    },
+  });
+  await page.evaluate(() => {
+    const read = FileReader.prototype.readAsDataURL;
+    window.encodes = 0;
+    FileReader.prototype.readAsDataURL = function (file) {
+      window.encodes++;
+      return read.call(this, file);
+    };
+    const files = new DataTransfer();
+    files.items.add(new File([new Uint8Array(10 * 1024 ** 2 + 1)], "clip.mov"));
+    document.querySelector("#attachment").files = files.files;
+  });
+  await page.locator("#allow").click();
+  assert.match(await page.locator("#message").innerText(), /Chrome 148/);
+  assert.equal(await page.evaluate(() => window.encodes), 0);
+  assert.equal(await page.evaluate(() => window.requests.some((r) => r.ui === "decision")), false);
+  await page.locator("#attachment").setInputFiles({name:"note.txt",mimeType:"text/plain",buffer:Buffer.from("OK")});
+  await page.locator("#allow").click();
+  await page.waitForFunction(() => window.requests.some((r) => r.ui === "decision"));
+  assert.deepEqual(await page.evaluate(() => window.requests.find((r) => r.ui === "decision").file),
+    {name:"note.txt",type:"text/plain",data:"T0s="});
+});
+
 test("expired approval is disabled and never sends a decision", async (t) => {
   const page = await fixture(t, {
     popup: true,

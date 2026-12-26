@@ -26,6 +26,7 @@ test("manifest defaults to tab-scoped access and has the native host's fixed ext
   assert.equal(manifest.host_permissions, undefined);
   assert.deepEqual(manifest.optional_host_permissions, ["https://*/*"]);
   assert.deepEqual(manifest.optional_permissions, ["tabGroups","notifications","downloads"]);
+  assert.equal(manifest.message_serialization, "structured_clone");
   assert.equal(manifest.content_scripts, undefined);
   const hash = createHash("sha256").update(Buffer.from(manifest.key,"base64")).digest("hex").slice(0,32);
   assert.equal([...hash].map(c => "abcdefghijklmnop"[parseInt(c,16)]).join(""), "napjlmnohemcckhlcdjamdppcpheajaa");
@@ -371,6 +372,30 @@ test("reviewed file controls, page inspection and pointer movement stay bound to
   await button.evaluate(node=>node.onmouseover=()=>node.textContent="Hover worked");
   assert.ok((await run("apply",{op:"computer",ref:await ref("button"),action:"hover"})).ok);
   assert.equal(await button.innerText(),"Hover worked");
+});
+
+test("video uploads honour image-only requests and recheck the form after the File arrives", async t => {
+  const {run,page,read} = await fixture(t,'<form><input aria-label="Attach" type="file"></form>');
+  await page.evaluate(() => {
+    window.chrome.runtime = {sendMessage:async ({uploadToken}) => {
+      if (uploadToken === "moved.mp4") document.querySelector("form").action = "https://other.example/";
+      if (uploadToken === "wrong.mov") return {name:uploadToken,size:1};
+      return new File(["movie"],uploadToken);
+    }};
+  });
+  const apply = async (uploadToken,imagesOnly=false) => {
+    const command = {op:"upload",ref:(await read()).controls[0].ref,imagesOnly};
+    const {accept} = (await run("prepare",command)).data;
+    assert.equal(accept.includes(".mov"),!imagesOnly);
+    return run("apply",{...command,uploadToken});
+  };
+  for (const name of ["demo.mp4","demo.MOV","demo.webm"]) {
+    assert.deepEqual((await apply(name)).data,{status:"attached",bytes:5});
+    assert.equal((await apply(name,true)).ok,false);
+  }
+  for (const name of ["wrong.mov","slide.mp4.exe",".hidden.mp4","../clip.mp4","moved.mp4"])
+    assert.equal((await apply(name)).ok,false);
+  assert.equal(await page.locator("input").evaluate(el => el.files[0].name),"demo.webm");
 });
 
 test("precise clicks stay inside a reviewed control and keyboard repetition stays on focus", async t => {

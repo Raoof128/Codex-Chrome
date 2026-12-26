@@ -2,7 +2,23 @@
 
 Notable changes to Codex Chrome Companion. Test records for each release are in the [release history](evidence/runtime/README.md).
 
-## Unreleased · 0.13.0
+## 0.13.1 · Unreleased
+
+### Raouf: 27 December 2026 (Australia/Sydney) · Codex skill and documentation
+
+- Added upload instructions to the skill and project guide. The user picks the file in the toolbar. Codex checks the site for completion before reporting success.
+- Clarified how to update an existing skill, check the running extension and diagnose a 10 MiB toolbar limit. The guides explain when saved settings can still allow immediate actions.
+- Verified skill discovery from both Codex hosts and reviewed each [project document](evidence/runtime/docs-0.13.1.md). See the [installation record](evidence/runtime/README.md#27-december-2026--v0131-codex-installation).
+
+### Raouf: 26 December 2026 (Australia/Sydney) · Large file uploads
+
+- Raised the toolbar upload limit from 10 MiB to 10 GiB on Chrome 148 and later. Added MP4, MOV and WebM. Image-only requests still accept PNG, JPEG, WebP and GIF.
+- The toolbar passes a browser-backed file to the approved document once. The site receives the selected name and file contents. The chat receives the attachment status and byte count.
+- Chrome 127–147 keeps the 10 MiB fallback. The side panel still limits chat image previews to 10 MB.
+
+The [upload tests](evidence/runtime/README.md#26-december-2026--v0131-file-uploads) covered the exact limit, rejection one byte over, a full 10 GiB transfer and three reviewed video formats. [Upgrade](README.md#upgrade-an-existing-installation) after active shares end, then start a new chat.
+
+## 0.13.0 · Earlier changes on main
 
 ### Raouf: 23 December 2026 (Australia/Sydney) · fields that fade in
 

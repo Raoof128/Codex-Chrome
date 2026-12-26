@@ -55,6 +55,11 @@ function review(pending) {
     actionNames[pending.op] || (pending.kind === "link" ? "Follow a link" : "Click a control"),
   );
   if (immediate) detail("YOLO", "Choosing a file attaches it immediately.");
+  if (pending.op === "upload") {
+    picker.accept = pending.accept || "";
+    const limit = pending.fileProbe instanceof Blob ? "10 GiB" : "10 MiB";
+    detail("File", (pending.imagesOnly ? "One image" : "One document, image or video") + " up to " + limit);
+  }
   detail("Target", pending.label);
   detail("Option", pending.option);
   detail("Context", pending.context);
@@ -232,14 +237,24 @@ async function decide(allow) {
       throw Error("Save permission was declined.");
     if (allow && pending.op === "upload") {
       const source = el("attachment").files[0];
-      if (!source || source.size > 10 * 1024 * 1024) throw Error("Choose a file up to 10 MB.");
-      const data = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result.split(",")[1]);
-        reader.onerror = () => reject(Error("File unavailable."));
-        reader.readAsDataURL(source);
-      });
-      file = { name: source.name, type: source.type, data };
+      if (!source) throw Error("Choose a file to attach.");
+      if (source.size > 10 * 1024 ** 3) throw Error("Choose a file up to 10 GiB.");
+      if (pending.fileProbe instanceof Blob) {
+        // Retain the browser's Blob backing without forwarding a picker path
+        // or the original modification time across renderer processes.
+        file = new File([source], source.name, { type: source.type });
+      } else {
+        // Chrome 127–147 only supports JSON messages. Never encode a large file.
+        if (source.size > 10 * 1024 ** 2)
+          throw Error("Files over 10 MiB require Chrome 148 or later. Reload Codex Shared Tab after upgrading.");
+        const data = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result.split(",")[1]);
+          reader.onerror = reader.onabort = () => reject(Error("File unavailable."));
+          reader.readAsDataURL(source);
+        });
+        file = { name: source.name, type: source.type, data };
+      }
     }
     if (displayed?.pending?.token !== pending.token) return;
     await submit("decision", { token: pending.token, allow, file });

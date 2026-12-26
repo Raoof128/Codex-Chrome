@@ -2,7 +2,7 @@
 // worker, MCP server and native messages are real. The Mac picker and CLI
 // output are simulated only in the disposable test profile.
 import assert from "node:assert/strict";
-import { mkdir, cp, readFile, readdir, access, unlink } from "node:fs/promises";
+import { mkdir, cp, open, readFile, readdir, access, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -220,11 +220,64 @@ async function checkControls(ctx) {
   await success("tab_stop");
 }
 
+// Run with --uploads for a headless checkout or as part of --automatic --full.
+export async function checkUploadLimit({ selected, success, call, cdp, connectPopup, scratch, until }) {
+  const limit = 10 * 1024 ** 3;
+  const exact = join(scratch, "boundary.mp4");
+  const tooLarge = join(scratch, "oversize.mp4");
+  // Sparse fixtures in the disposable profile exercise real disk-backed Files.
+  // Only the markers are written or read, even beyond the 32-bit offset range.
+  for (const [path, size] of [[exact, limit], [tooLarge, limit + 1]]) {
+    const file = await open(path, "wx", 0o600);
+    try {
+      await file.write("HEAD", 0);
+      await file.write("TAIL", size - 4);
+      assert.equal((await file.stat()).size, size);
+    } finally {
+      await file.close();
+    }
+  }
+  const target = selected.locator("input[type=file]");
+  await target.evaluate((input) => {
+    input.events = [];
+    for (const type of ["input", "change"])
+      input.addEventListener(type, () => input.events.push(type));
+  });
+  const ref = (await success("tab_read")).controls.find((c) => c.label === "Attach sketch").ref;
+  const request = call("tab_upload", { ref });
+  request.catch(() => {});
+  const picker = await connectPopup(cdp, selected.url(), true);
+  try {
+    await picker.chooseFile(tooLarge);
+    const error = await until(
+      () => picker.evaluate('document.querySelector("#message[data-kind=error]")?.textContent'),
+      "oversize picker warning",
+    );
+    assert.match(error, /10\s*Gi?B/i);
+    assert.deepEqual(await target.evaluate((input) => [input.files.length, input.events]), [0, []]);
+
+    await picker.chooseFile(exact);
+    const response = await request;
+    assert.ok(!response.isError, response.content[0].text);
+    assert.deepEqual(response.structuredContent, { status: "attached", bytes: limit });
+    assert.deepEqual(
+      await target.evaluate(async (input) => {
+        const [file] = input.files;
+        return [input.events, file.name, file.size, await file.slice(0, 4).text(), await file.slice(-4).text()];
+      }),
+      [["input", "change"], "boundary.mp4", limit, "HEAD", "TAIL"],
+    );
+    console.log("Toolbar attached 10 GiB with both byte markers and rejected 10 GiB + 1");
+  } finally {
+    await picker.close();
+  }
+}
+
 export async function checkYoloFiles(ctx) {
   const { worker, selected, origin, success, call, cdp, connectPopup } = ctx;
   await selected.goto(origin + "/controls");
   assert.equal((await success("tab_share")).reviewMode, "yolo");
-  assert.equal((await success("tab_status")).extensionVersion, "0.13.0");
+  assert.equal((await success("tab_status")).extensionVersion, "0.13.1");
   const ref = async label => (await success("tab_read")).controls.find(c => c.label === label).ref;
   await worker.evaluate(() => { self.expectYolo = true; });
   try {
@@ -234,6 +287,7 @@ export async function checkYoloFiles(ctx) {
   } finally {
     await worker.evaluate(() => { self.expectYolo = false; });
   }
+  await checkUploadLimit(ctx);
   const request = call("tab_upload", { ref: await ref("Attach sketch") });
   request.catch(() => {});
   const picker = await connectPopup(cdp, selected.url(), true);

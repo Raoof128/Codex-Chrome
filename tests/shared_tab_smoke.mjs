@@ -1,7 +1,7 @@
 // Real toolbar/native-MCP smoke test. Its only Chrome process is a separately
 // installed Chrome for Testing with a new temporary user-data directory.
 import { exerciseExtractor, exerciseExtractorModel } from './extractor_e2e.mjs';
-import { extendedChecks, checkYoloFiles, prepareDownloads, checkExports, advancedPage } from './shared_tab_extended.mjs';
+import { extendedChecks, checkYoloFiles, checkUploadLimit, prepareDownloads, checkExports, advancedPage } from './shared_tab_extended.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash, createPublicKey, randomUUID } from 'node:crypto';
@@ -19,7 +19,8 @@ import { StdioClientTransport } from '../spikes/connection/node_modules/@modelco
 const root = fileURLToPath(new URL('../', import.meta.url));
 const workflowModel = process.argv.includes('--workflow-model');
 const modelTest = workflowModel || process.argv.includes('--extractor-model');
-const auto = process.argv.includes('--automatic');
+const uploadsOnly = process.argv.includes('--uploads');
+const auto = uploadsOnly || process.argv.includes('--automatic');
 const full = process.argv.includes('--full');
 const minimized = process.argv.includes('--minimized');
 const windowsOnly = !full && (minimized || process.argv.includes('--two-windows'));
@@ -101,6 +102,16 @@ function fixture(req, res) {
     basket++;
     return res.end(String(basket));
   }
+  if (uploadsOnly && member && req.url === '/upload' && req.method === 'POST') {
+    // Drain the real request on loopback only. Never buffer or save the body.
+    const expected = 10 * 1024 ** 3;
+    if (Number(req.headers['content-length']) !== expected) return res.writeHead(400).end();
+    let received = 0;
+    req.on('data', chunk => { received += chunk.length; });
+    req.on('error', () => res.destroy());
+    req.on('end', () => res.end(String(received)));
+    return;
+  }
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
   if (req.url === '/controls' && member) return res.end(advancedPage);
@@ -139,7 +150,7 @@ async function connectPopup(cdp, shopUrl, open) {
   const target = await until(async () => popup(await targets()), 'the toolbar popup');
   const { sessionId } = await cdp.send('Target.attachToTarget', { targetId: target.targetId, flatten: false });
   let sequence = 0;
-  async function evaluate(expression) {
+  async function send(method, params = {}) {
     const id = ++sequence;
     let listener, timer;
     try {
@@ -148,13 +159,13 @@ async function connectPopup(cdp, shopUrl, open) {
           if (event.sessionId !== sessionId) return;
           const frame = JSON.parse(event.message);
           if (frame.id !== id) return;
-          if (frame.error || frame.result?.exceptionDetails) reject(new Error('Toolbar control became unavailable.'));
-          else resolve(frame.result.result.value);
+          if (frame.error || frame.result?.exceptionDetails) reject(new Error('Toolbar control became unavailable: ' + method));
+          else resolve(frame.result);
         };
         cdp.on('Target.receivedMessageFromTarget', listener);
         timer = setTimeout(() => reject(new Error('Toolbar did not reply.')), 3000);
       });
-      const message = JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, returnByValue: true, userGesture:true } });
+      const message = JSON.stringify({ id, method, params });
       const [value] = await Promise.all([reply, cdp.send('Target.sendMessageToTarget', { sessionId, message })]);
       return value;
     } finally {
@@ -162,11 +173,21 @@ async function connectPopup(cdp, shopUrl, open) {
       cdp.off('Target.receivedMessageFromTarget', listener);
     }
   }
+  async function evaluate(expression) {
+    return (await send('Runtime.evaluate', { expression, returnByValue:true, userGesture:true })).result.value;
+  }
   async function visible(selector) {
     return until(() => evaluate('Boolean(document.querySelector(' + JSON.stringify(selector) + ')?.getClientRects().length)'), selector);
   }
   return {
     visible, evaluate,
+    chooseFile: async path => {
+      await visible('#attachment');
+      const { root } = await send('DOM.getDocument');
+      const { nodeId } = await send('DOM.querySelector', { nodeId:root.nodeId, selector:'#attachment' });
+      assert.ok(nodeId, 'Toolbar picker missing');
+      await send('DOM.setFileInputFiles', { nodeId, files:[path] });
+    },
     click: async selector => {
       await visible(selector);
       await evaluate('document.querySelector(' + JSON.stringify(selector) + ').click()');
@@ -238,7 +259,7 @@ try {
     // A fixed Playwright viewport resets window bounds when a tab opens.
     // Leave Chrome's native bounds alone during the minimized-window test.
     ...(minimized ? {viewport:null} : {}),
-    channel: 'chromium', headless: false, chromiumSandbox: true, ignoreDefaultArgs: ['--disable-extensions'],
+    channel: 'chromium', headless: uploadsOnly, chromiumSandbox: true, ignoreDefaultArgs: ['--disable-extensions'],
     // CDP's loadUnpacked is session-scoped. Configure the fixture extension on
     // each browser launch so the restart test exercises its startup hooks.
     args: ['--load-extension=' + extension, '--enable-unsafe-extension-debugging', '--ignore-certificate-errors-spki-list=' + spki],
@@ -280,7 +301,9 @@ try {
   await client.connect(transport());
   if (auto) {
     await exerciseAutomatic({origin, selected, sibling, cdp, transport, profile, launchBrowser});
-    if (modelTest) {
+    if (uploadsOnly) {
+      console.log(JSON.stringify({browser:version, automatic:true, uploadLimit:true}));
+    } else if (modelTest) {
       console.log('Verified Codex model turn in the temporary profile.');
     } else if (windowsOnly) {
       console.log(JSON.stringify({browser:version, automatic:true, twoWindows:true}));
@@ -613,6 +636,23 @@ async function exerciseAutomatic({origin, selected, sibling, cdp, transport, pro
     const profiles=await success('tab_browsers');
     assert.equal(profiles.browsers.length,1);
     assert.ok(profiles.current);
+    if (uploadsOnly) {
+      await success('tab_stop');
+      await selected.goto(origin + '/controls');
+      assert.equal((await success('tab_share', {userIntent:'chrome_yolo'})).reviewMode, 'yolo');
+      await checkUploadLimit({selected,success,call,cdp,connectPopup,scratch,until});
+      await success('tab_stop');
+      const received = await selected.locator('input[type=file]').evaluate(async input => {
+        const response = await fetch('/upload', {
+          method:'POST', body:input.files[0], mode:'same-origin', redirect:'error',
+          signal:AbortSignal.timeout(120000),
+        });
+        return Number(await response.text());
+      });
+      assert.equal(received, 10 * 1024 ** 3);
+      console.log('Local HTTPS fixture received', received, 'bytes after sharing stopped');
+      return;
+    }
     if (modelTest) {
       await success('tab_stop');
       if (workflowModel) {

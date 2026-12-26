@@ -5,6 +5,17 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
   // The extension supplies the same fixed parameters as individual arguments.
   if (Array.isArray(origin)) [origin, sessionKey, phase, command] = origin;
   const fail = error => ({ok: false, error});
+  let attachment;
+  if (phase === "apply" && command.op === "upload" && command.uploadToken) {
+    // Receive the browser-backed File before inspecting the page. All origin,
+    // visibility, form and reference checks below must run after this await.
+    try {
+      attachment = await chrome.runtime.sendMessage({uploadToken:command.uploadToken});
+    } catch {
+      return fail("File unavailable. Read the shared tab again.");
+    }
+    if (!(attachment instanceof File)) return fail("File unavailable. Read the shared tab again.");
+  }
   // Only the service worker can opt a permitted automatic operation into
   // hidden-page access. Public readers and manual grants stay visible-only.
   const available = () => document.visibilityState === "visible" ||
@@ -1351,6 +1362,10 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
     return fail("The chosen point is outside the control. Check tab_page again.");
   const downloading=command.op === "download" && ["link","download"].includes(item.kind);
   const uploading=command.op === "upload" && item.kind === "upload";
+  // Share the allowlist with the toolbar. The picker filter is only a hint,
+  // so check the suffix again here before the site can see the selection.
+  const uploadFormats = [".png",".jpg",".jpeg",".webp",".gif"];
+  if (!command.imagesOnly) uploadFormats.push(".pdf",".txt",".csv",".xlsx",".docx",".pptx",".mp4",".mov",".webm");
   let end;
   if (pointer && command.action === "drag") {
     const target=current.references.get(command.to);
@@ -1399,6 +1414,7 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
         item.kind === "editor" ? ["The editor is empty. This inserts plain text once",item.context].filter(Boolean).join(" · ") : item.context,
       needsDownload:downloading, disclosure:command.op === "click" && element.matches("summary"),
       autoLink:Boolean(autoLink), external:Boolean(item.recipient),
+      ...(uploading ? {accept:uploadFormats.join(","),imagesOnly:!!command.imagesOnly} : {}),
       ...(choice !== undefined ? {option:command.option} : {}),
       ...(url ? {destination:url.origin + url.pathname} : {})}};
   }
@@ -1415,19 +1431,33 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
     if (!contact(element)) return fail("The control is covered. Reveal it and read the shared tab again.");
   }
   if (uploading) {
-    const {name,type,data} = command.file || {};
-    if (!name || name.length>180 || name.startsWith(".") || /[\\/\p{C}]/u.test(name) ||
-        !/\.(png|jpe?g|webp|gif|pdf|txt|csv|xlsx|docx|pptx)$/i.test(name) ||
-        (command.imagesOnly && !/\.(png|jpe?g|webp|gif)$/i.test(name)) || typeof data !== "string" || data.length>13981016)
-      return fail("Choose a supported document or image up to 10 MB.");
-    const bytes=Uint8Array.from(atob(data),ch=>ch.charCodeAt(0));
-    if (bytes.length>10485760) return fail("The file exceeds 10 MB.");
+    const name = attachment?.name ?? command.file?.name;
+    if (typeof name !== "string" || !name || name.length>180 || name.startsWith(".") || /[\\/\p{C}]/u.test(name) ||
+        !uploadFormats.includes(name.slice(name.lastIndexOf(".")).toLowerCase()))
+      return fail(command.imagesOnly ? "Choose a supported image." : "Choose a supported document, image or video.");
+    if (!attachment) {
+      // The legacy JSON path is deliberately small, even when a message is malformed.
+      const {type,data} = command.file;
+      const limit = 10 * 1024 ** 2;
+      if (typeof type !== "string" || typeof data !== "string" || data.length > 4 * Math.ceil(limit / 3))
+        return fail("Invalid file data.");
+      try {
+        const decoded = atob(data);
+        if (decoded.length > limit) return fail("Files over 10 MiB require Chrome 148 or later.");
+        const bytes = new Uint8Array(decoded.length);
+        for (let i = 0; i < decoded.length; i++) bytes[i] = decoded.charCodeAt(i);
+        attachment = new File([bytes],name,{type});
+      } catch {
+        return fail("Invalid file data.");
+      }
+    }
+    if (attachment.size > 10 * 1024 ** 3) return fail("The file exceeds 10 GiB.");
     const transfer=new DataTransfer();
-    transfer.items.add(new File([bytes],name,{type}));
+    transfer.items.add(attachment);
     element.files=transfer.files;
     element.dispatchEvent(new Event("input",{bubbles:true}));
     element.dispatchEvent(new Event("change",{bubbles:true}));
-    return {ok:true,data:{status:"attached",bytes:bytes.length}};
+    return {ok:true,data:{status:"attached",bytes:attachment.size}};
   } else if (pointer) {
     const point=el=>{
       const place=contact(el);

@@ -2,6 +2,52 @@
 
 For installation and activation, see the [current setup guide](../../README.md#upgrade-an-existing-installation). Each dated entry records its own tested version. Earlier tool counts, permissions and connection experiments describe those builds.
 
+## 27 December 2026 · v0.13.1 Codex installation
+
+The [documentation review](docs-0.13.1.md) covers each guide, the original design pack and the earlier test reports. The [upload guide](../../README.md#upload-a-file) explains the toolbar, the side panel and how to check completion on the website.
+
+- The skill passed the Codex validator in the checkout and after installation. Its five files matched. Fresh Codex Desktop and Terminal app servers each found exactly one enabled copy from both the project and the user's home directory. This checked discovery through `skills/list` without launching a model turn.
+- Both project and user-wide registrations exposed nine browser tools and 47 shared tools. A fresh shared server reported 0.13.1 and required the foreground for `tab_upload`. Its only arguments were `ref` and optional `imagesOnly`.
+- The native host and all 22 installed extension files matched the source. The running extension version in a personal profile remains unverified. Finish active shares before reloading the extension, then start a fresh chat.
+- Nine Python setup tests and 110 focused Node tests passed with zero failures, errors, skips or cancellations on the final run. The first Node run passed 107 tests. The headless browser closed during fixture setup and three tests failed. All three passed in isolation and the whole group then passed without code or timeout changes. The cause of the closure is unknown.
+
+The following commands repeat the focused tests after [setup](../../README.md#install).
+
+```sh
+.venv/bin/python -B -m unittest tests.runtime.test_shared_tab_setup
+node --test --test-concurrency=1 tests/connection/skill_catalog.test.mjs \
+  tests/connection/shared_tab_mcp.test.mjs tests/connection/shared_extension.test.mjs \
+  tests/connection/shared_extension_worker.test.mjs tests/connection/companion_ui.test.mjs
+```
+
+The [full run](#26-december-2026--v0131-file-uploads) preceded the final documentation and skill edits. All application and test files still match the snapshot from that run.
+
+## 26 December 2026 · v0.13.1 file uploads
+
+The last 0.13.0 automatic test used a small PNG and a short text file. A new test reproduced the toolbar's 10 MB warning on that build. The toolbar encoded the entire selection as a data URL and the page decoded it into memory. Both enforced a 10 MiB limit.
+
+On Chrome 148 and later the extension uses [structured clone messaging](https://developer.chrome.com/blog/structured-clone-messaging) to pass a browser-backed file. An early test could read both ends of the original picker file, but posting it crashed the test tab. Wrapping the selection in a new `File` backed by the original Blob kept the contents readable across the upload. The worker releases the file only to the approved top document. The isolated script checks the page and control again before attaching it.
+
+Run `node tests/shared_tab_smoke.mjs --uploads` on macOS with Chrome for Testing installed. The test uses a temporary profile, synthetic sparse files and a loopback HTTPS server. It substitutes a test selection for the macOS picker. Chrome for Testing 159.0.8154.6 passed these checks.
+
+| Check | Observed result |
+| --- | --- |
+| 10 GiB plus one byte | The toolbar rejected the file. The page had no file and received no input or change event. |
+| 10 GiB MP4 fixture | The page received the correct name, size, first and last four bytes, one input event and one change event. |
+| Upload after stopping the share | The local server received all 10,737,418,240 bytes. |
+
+The fixture tests file delivery. It contains synthetic bytes, so it does not test video decoding or a particular service's media and size restrictions. The older JSON path was tested with a simulated worker.
+
+The full desktop run of `AXE=/path/to/axe.min.js make e2e` passed all 450 tests with zero failures, errors, cancellations or skips. The totals were 126 contract, 20 fixture, 100 Python runtime and 204 Node tests. The reader audit found no gaps across 17 cases. All 24 interface states passed with axe-core 4.11.4.
+
+The [tool coverage report](tool-coverage-0.13.1.json) records all 47 shared, 9 browser and 9 fixture tools. Both Codex hosts, the Swift panel, manual reconnection and automatic access passed. All three fixture workflows completed with zero duplicate effects. The desktop two-window checks preserved the task window, editor focus and draft with the task window both open and minimized. This resolves the earlier headless focus discrepancy.
+
+After the suite, the 10 GiB loopback transfer passed again. A separate manual pairing test used FFmpeg test videos and the toolbar in a disposable profile. Denying a WebM left the field empty and fired no input or change events. Approved MOV (13,824,818 bytes), WebM (31,012 bytes) and MP4 (25,116 bytes) files each fired one input and one change event. A local HTTPS server parsed each multipart submission and verified its name, byte count and SHA-256 digest against the source.
+
+The first full attempt stopped when the console test timed out and the retirement test reported a broker startup failure. Both passed on their own and in the subsequent complete run with the same code and timeouts. The cause was not established.
+
+The browser tests used temporary profiles. See the [installation checks](#27-december-2026--v0131-codex-installation) for the separate user-wide verification.
+
 ## 23 December 2026 · v0.13.0 local audit
 
 This entry records local testing of the 0.13.0 changes on top of `842bc31`. They are on `main` from `4c59984` onwards. It makes no claim about a published build. The 0.13.0 extension files were installed after testing, and regular Chrome was reloaded and reported 0.13.0.

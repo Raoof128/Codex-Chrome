@@ -2,7 +2,7 @@
 
 ## Check each layer
 
-1. **Codex chat.** Discover `codex_browser` and `shared_chrome_tab` in the current host. For v0.13.0 expect nine browser tools and 47 shared tools. A previously opened chat can retain an older catalog. An empty MCP resource list is normal. Search tools by server and exact action. The names may include a host prefix.
+1. **Codex chat.** Discover `codex_browser` and `shared_chrome_tab` in the current host. For v0.13.1 expect nine browser tools and 47 shared tools. A previously opened chat can retain an older catalog. An empty MCP resource list is normal. Search tools by server and exact action. The names may include a host prefix.
 2. **Server.** Call `tab_capabilities({})` before pairing. Check `serverVersion`, `tools`, `maxFillUtf16` and `automaticForeground` (the steps that need the task tab in front). To compare, pass the shared tool names actually exposed to this chat as `clientTools`, omitting any MCP prefix. An omitted list returns `missingFromClient: null`. An empty result array after comparison means every advertised tool was present. If the call itself is missing, check the registration below.
 3. **Extension.** In an automatic session, check `extensionVersion` with `tab_status`. To check without selecting a tab, use `tab_browsers`, select the intended profile with `tab_select_browser`, check status and finish with `tab_stop`. After pairing, `tab_diagnose({})` also reports the running version and page diagnostics. It returns no page text. If an older extension cannot diagnose, check its version on `chrome://extensions`. Installing new files and loading them into Chrome are separate steps.
 4. **Page.** After diagnosis request fresh `tab_regions` or `tab_read` results. Check the selected pane and page state before assuming the page is empty.
@@ -24,7 +24,7 @@ If `tab_browsers` returns an empty list, check **Enable automatic access** in Ch
 
 ## Unexpected reviews
 
-Check `tab_status` for `reviewMode: "yolo"`. If the first connection call left out `userIntent`, finish or stop that task and pass `chrome_yolo` on the next one. If the tool does not list the argument, open a fresh chat with the updated server. A task cannot switch an already bound channel into YOLO. A manual share, a profile set to **Review each interaction**, or an older extension can still require review. Check the user-selected profile and running version. A direct Codex CLI invocation does not pass the Companion wrapper’s settings. If access is offline, the Chrome YOLO launcher avoids creating a pairing offer. Never change a user’s permissions or review mode to resolve a failure.
+Check `tab_status` for `reviewMode: "yolo"`. Check the user’s requested mode first. If the default was intended and the first connection call left out `userIntent`, finish or stop that task and pass `chrome_yolo` on the next ordinary task. When the user asks to review, follow the [review instructions](shared-tab.md#yolo-mode). If the tool does not list the argument, open a fresh chat with the updated server. A task cannot switch an already bound channel into YOLO. A manual share, a profile set to **Review each interaction**, or an older extension can still require review. Check the user-selected profile and running version. A direct Codex CLI invocation does not pass the Companion wrapper’s settings. If access is offline, the Chrome YOLO launcher avoids creating a pairing offer. Never change a user’s permissions or review mode to resolve a failure.
 
 ## Registration and updates
 
@@ -40,6 +40,13 @@ In Claude Code use `claude mcp get codex_browser` and `claude mcp get shared_chr
 From 0.12.0 the side panel supplies the verified installed launcher on each interactive run. Project-only setup works. If the panel reports a disabled or conflicting connector, inspect the existing CLI entry before changing anything. Check the command path, arguments and enabled tools. In the installed checkout, `./companion register` updates generated project entries. Review any separately managed user-wide allowlist. For an unavailable native host, Chrome retries automatically. If the issue persists, use `./companion shared-tab-setup` from the checkout that owns the installation.
 
 Reloading **Codex Shared Tab** ends an active share. Leave an active share running unless the user approves interruption. Once the share ends, reload the extension, open a fresh Codex chat and pair again. A conflicting shortcut can be reassigned at `chrome://extensions/shortcuts`.
+
+## Upload limits
+
+- The **Codex Shared Tab** toolbar shows the active file limit. For **10 GiB**, use Chrome 148 or later and check that `tab_status` reports `extensionVersion` 0.13.1 or later on the connected profile. Chrome 127–147 supports up to **10 MiB**. Websites can set smaller limits.
+- If Chrome is current and the toolbar still shows **10 MiB**, check the running extension against the installed version. After active shares end, reload **Codex Shared Tab** at `chrome://extensions` and [reconnect](#registration-and-updates).
+- For a supported format that still fails, check the filename. It must have an allowed extension, start with a character other than a dot and fit within 180 UTF-16 units. Slashes, backslashes and control characters are refused. Also check whether the request restricted the picker to images.
+- The side panel’s chat image preview has a separate **10 MB** limit for PNG, JPEG and WebP. For a requested website upload, use the [toolbar file picker](shared-tab.md#attach-one-file).
 
 ## Sign-in and extraction
 

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 const errors = [];
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-const folder = resolve("dist", "companion-ui-0.13.0");
+const folder = resolve("dist", "companion-ui-0.13.1");
 await mkdir(folder, { recursive: true });
 const browser = await chromium.launch({ channel: "chrome", headless: true, chromiumSandbox: true });
 const metrics = [];
@@ -291,7 +291,7 @@ section{display:grid;grid-template-columns:repeat(3,380px);gap:28px}
 figure{margin:0}figcaption{font-size:16px;font-weight:560;margin:0 0 13px 2px;color:#305649}
 img{max-width:100%;border-radius:14px;box-shadow:0 2px 4px #1737200a,0 12px 30px #163c2811}
 </style>
-<main><header><h1>Codex Chrome Companion</h1><small>Interface preview &nbsp; / &nbsp; 0.13.0</small></header><section>${tiles.join("")}</section></main></html>`);
+<main><header><h1>Codex Chrome Companion</h1><small>Interface preview &nbsp; / &nbsp; 0.13.1</small></header><section>${tiles.join("")}</section></main></html>`);
   await cover.screenshot({ path: folder + "/preview.png", fullPage: true });
 } finally {
   await browser.close();

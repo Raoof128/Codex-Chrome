@@ -11,7 +11,7 @@ import { z } from 'zod';
 import { scrollInput } from './scroll_input.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const serverVersion = '0.13.0';
+const serverVersion = '0.13.1';
 const MAX_REPLY_BYTES = 256 * 1024;
 const waitForShare = 'No connected task. For a named tab use tab_list with origin then tab_select, for a new destination use tab_open, for the current tab use tab_share. Verify the destination before reading.';
 
@@ -296,7 +296,9 @@ export function createSharedTabServer(session = new SharedTabSession()) {
       x:bounded(0,10000).optional(),y:bounded(0,10000).optional(),shift:z.boolean().optional(),repeat:bounded(1,10).optional()}),change,
       'Use a fresh visible control and optional CSS x,y inside it. For drag provide destination ref in to. For key supply one key. Shift and repeated arrow, Home, End or Page keys are supported. Use tab_fill for text, tab_screenshot for zoom and tab_scroll for movement.'],
     ['upload','upload',z.strictObject({ref,imagesOnly:z.boolean().optional()}),change,
-      'Request a file or image attachment at a visible file control. Ask the user to open the toolbar and choose a file within 45 seconds. In YOLO selecting the file attaches it immediately.'],
+      'Ask the user to choose one supported image, document or video (MP4, MOV, WebM) in the toolbar within 45 seconds. ' +
+      'The limit is 10 GiB on Chrome 148+ and 10 MiB on Chrome 127–147. Site limits apply. ' +
+      'Use imagesOnly:true to exclude documents and videos. In YOLO selecting a file attaches it immediately.'],
     ['download','download',z.strictObject({ref}),change,
       'Download a labelled same-site file. YOLO uses the default destination with an existing download grant.'],
     ['gif','gif',z.strictObject({action:z.enum(['start','stop','export','clear'])}),change,

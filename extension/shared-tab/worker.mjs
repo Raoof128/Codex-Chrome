@@ -9,6 +9,8 @@ const hostName = "com.codex_chrome.shared_tab";
 const popupUrl = chrome.runtime.getURL("popup.html");
 const loadingMessage = "The shared tab is still loading. Read again in a moment.";
 const expiredMessage = "Approval expired. Request the action again.";
+const maxUploadBytes = 10 * 1024 ** 3;
+const legacyUploadBytes = 10 * 1024 ** 2;
 class PageUnavailable extends Error {}
 let session = null;
 let lastNotice = "";
@@ -83,6 +85,7 @@ function stopAll() {
   notify();
 }
 function cleanup(s) {
+  s.upload = null;
   detach(s);
   discardRecording(s);
 }
@@ -182,6 +185,7 @@ function send(s, message) {
 
 function finish(s, id, result) {
   if (s.work !== id) return;
+  s.upload = null;
   clearTimeout(s.pending?.timer);
   s.pending = null;
   s.work = null;
@@ -682,6 +686,9 @@ async function popup(request) {
       yolo:!!here && workflows.yolo(s),
       debugging:!!here && !!s.inspector, recording:!!here && !!s.recording?.active, paused:workflows.paused,
       pending:pending ? {token:pending.token, op:pending.command.op, text:pending.command.text, ...pending.preview,
+        // Older Chrome serializes a Blob as {}. Probe the actual message channel
+        // before the picker opens, without sending any local data.
+        ...(pending.command.op === "upload" ? {fileProbe:new Blob()} : {}),
         expiresAt:pending.expiresAt} : null};
   }
   if (!tab?.id || !origin || tab.incognito || tab.id !== request.tabId || origin !== request.origin) {
@@ -711,7 +718,7 @@ async function popup(request) {
   }
   if (request.ui !== "decision" || !s?.ready || s.tabId !== tab.id || s.origin !== origin || !s.pending ||
       s.pending.token !== request.token || typeof request.allow !== "boolean") return {ok:false,error:"That action is no longer pending."};
-  const {command,timer} = s.pending;
+  const {command,timer,token,expiresAt} = s.pending;
   // Chrome may delay the timer while the popup is choosing a file or
   // requesting a permission. Check the deadline at the point of approval.
   if (Date.now() >= s.pending.expiresAt) {
@@ -719,16 +726,48 @@ async function popup(request) {
     finish(s, command.id, expired);
     return expired;
   }
+  if (request.allow && command.op === "upload") {
+    const {file} = request;
+    if (file instanceof File) {
+      if (file.size > maxUploadBytes) return {ok:false,error:"Choose a file up to 10 GiB."};
+      // executeScript arguments are JSON. Only the isolated world in the
+      // reviewed document can claim the selected File, once, during apply.
+      command.uploadToken = token;
+      s.upload = {file, token, expiresAt, documentId:s.documentId, id:command.id};
+    } else if (typeof file?.data === "string" && file.data.length <= 4 * Math.ceil(legacyUploadBytes / 3)) {
+      command.file = file;
+    } else {
+      return {ok:false,error:"File unavailable. Choose the file again."};
+    }
+  }
   clearTimeout(timer);
   s.pending = null;
   notify();
-  if (request.allow && command.op === "upload") command.file = request.file;
   if (request.allow) await apply(s, command);
   else finish(s, command.id, {ok:false,error:"The user declined this action."});
   return {ok:true};
 }
 
+async function takeUpload(token, sender) {
+  const s = automatic.owner(sender.tab?.id);
+  const upload = s?.upload;
+  if (!upload || token !== upload.token || sender.tab.id !== s.tabId ||
+      sender.frameId !== 0 || sender.origin !== s.origin || originOf(sender.url) !== s.origin ||
+      !sender.documentId || sender.documentId !== upload.documentId) return null;
+  await verify(s);
+  // Recheck after the async tab and policy lookups. A navigation, stop or
+  // concurrent claim must invalidate this handoff before the reply leaves.
+  if (!live(s) || s.upload !== upload || s.work !== upload.id ||
+      s.documentId !== upload.documentId || Date.now() >= upload.expiresAt) return null;
+  s.upload = null;
+  return upload.file;
+}
+
 chrome.runtime.onMessage.addListener((request, sender, respond) => {
+  if (sender.id === chrome.runtime.id && typeof request?.uploadToken === "string") {
+    takeUpload(request.uploadToken, sender).then(respond, () => respond(null));
+    return true;
+  }
   if (sender.id === chrome.runtime.id && sender.url === chrome.runtime.getURL("panel.html") && request?.action) {
     workflows.panel(request).then(data => respond({ok:true,data:{...data,automatic:automatic.enabled,online:automatic.ready,browser:automatic.browser,
       yoloActive:automatic.all().some(s=>s.tabId && workflows.yolo(s)),

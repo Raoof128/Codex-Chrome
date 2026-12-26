@@ -85,6 +85,68 @@ test("only the paired document can apply a write after an exact popup decision",
   assert.equal((await ui({ui:"decision",token:second.token,allow:true})).ok,false);
 });
 
+test("only the approved top document can take a file, once, without exposing it to the host", async t => {
+  const {ui,pair,command,chrome,tab,port} = await controls(t);
+  await pair();
+  await command("read","read");
+  await command("attach","upload",{ref:"input"});
+  const {pending} = await ui({ui:"status"});
+  assert.ok(pending.fileProbe instanceof Blob);
+  const file = new File(["private sample"], "private.mov", {type:"video/quicktime"});
+  const sender = {id:chrome.runtime.id, tab, frameId:0, documentId:"doc1",
+    origin:new URL(tab.url).origin, url:tab.url};
+  const take = (token, overrides={}) => new Promise(resolve => {
+    const results = chrome.runtime.onMessage.emit({uploadToken:token},{...sender,...overrides},resolve);
+    if (!results.includes(true)) resolve(null);
+  });
+  assert.equal(await take(pending.token),null);
+  let claims;
+  chrome.scripting.executeScript = async ({args}) => {
+    const {uploadToken} = args[3];
+    const refusals = [];
+    for (const patch of [{id:"unrelated"}, {tab:{...tab,id:2}}, {frameId:1}, {documentId:"doc2"},
+      {origin:"https://elsewhere.example"}, {url:"https://elsewhere.example/"}]) {
+      refusals.push(await take(uploadToken,patch));
+    }
+    refusals.push(await take("stale"));
+    const concurrent = await Promise.all([take(uploadToken),take(uploadToken)]);
+    claims = {args,refusals,concurrent};
+    return [{documentId:"doc1",frameId:0,result:{ok:true,data:{status:"attached",bytes:file.size}}}];
+  };
+  await ui({ui:"decision",token:pending.token,allow:true,file});
+  assert.deepEqual(claims.refusals,Array(7).fill(null));
+  assert.equal(claims.concurrent.filter(value => value === file).length,1);
+  assert.equal(claims.concurrent.filter(value => value === null).length,1);
+  assert.equal(await take(pending.token),null);
+  assert.equal("file" in claims.args[3],false);
+  assert.deepEqual(port.sent.at(-1),{type:"result",id:"attach",ok:true,data:{status:"attached",bytes:file.size}});
+  assert.ok(!JSON.stringify(port.sent).includes(pending.token));
+});
+
+test("navigation, expiry or lost foreground during file handoff prevents delivery", async t => {
+  const {ui,pair,command,chrome,tab,onUpdated} = await controls(t);
+  await pair();
+  const execute = chrome.scripting.executeScript;
+  for (const scenario of ["navigation","expiry","background"]) {
+    chrome.scripting.executeScript = execute;
+    await command("read","read");
+    await command("attach","upload",{ref:"input"});
+    const {pending} = await ui({ui:"status"});
+    let claimed;
+    chrome.scripting.executeScript = async ({args}) => {
+      const sender = {id:chrome.runtime.id,tab,frameId:0,documentId:"doc1",url:tab.url,origin:new URL(tab.url).origin};
+      const claim = new Promise(resolve => chrome.runtime.onMessage.emit({uploadToken:args[3].uploadToken},sender,resolve));
+      if (scenario === "navigation") onUpdated.emit(tab.id,{status:"loading"},tab);
+      else if (scenario === "expiry") t.mock.method(Date,"now",()=>pending.expiresAt);
+      else tab.active = false;
+      claimed = await claim;
+      return [{documentId:"doc1",frameId:0,result:{ok:false,error:"Cancelled"}}];
+    };
+    await ui({ui:"decision",token:pending.token,allow:true,file:new File(["video"],"film.mp4")});
+    assert.equal(claimed,null,scenario);
+  }
+});
+
 test("loss of activeTab URL on a navigation ends the existing share", async t => {
   const {tab,pair,command,ui,port,onUpdated,scripts} = await controls(t);
   await pair();
