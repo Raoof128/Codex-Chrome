@@ -2,7 +2,19 @@
 
 Notable changes to Codex Chrome Companion. Test records for each release are in the [release history](evidence/runtime/README.md).
 
-## 0.15.0 · Unreleased
+## 0.15.0 · On main, unreleased
+
+### Raouf: 30 December 2026 (Australia/Sydney) · Merge to main
+
+**Scope:** Repository state only.
+
+**Summary:** Fast-forwarded `main` to `feat/companion-0.15.0`, which also carries the 0.14.0 cursor work.
+
+**Files:** `AGENTS.md`, `CHANGELOG.md`, test record.
+
+**Verification:** The reloaded extension in regular Chrome runs the merged code. See the [merge record](evidence/runtime/README.md#30-december-2026--v0150-merge-to-main).
+
+**Follow-ups:** Try a signed-in site and a live Codex conversation before tagging a release.
 
 ### Raouf: 30 December 2026 (Australia/Sydney) · Installation
 
@@ -26,7 +38,7 @@ Notable changes to Codex Chrome Companion. Test records for each release are in 
 
 **Verification:** [Installation checks](evidence/runtime/README.md#30-december-2026--v0150-installation).
 
-**Follow-ups:** Reload the extension once more to load this change. Edits that keep the same version number are still not detected.
+**Follow-ups:** None. The change is loaded. Edits that keep the same version number are still not detected.
 
 ### Raouf: 30 December 2026 (Australia/Sydney) · Enter in embedded forms
 
@@ -57,7 +69,7 @@ Notable changes to Codex Chrome Companion. Test records for each release are in 
 - Compared these features with Claude in Chrome from public documentation in the [parity record](evidence/runtime/claude-parity-0.15.0.md).
 - The [verification notes](evidence/runtime/README.md#30-december-2026--v0150-act-on-the-page) list what passed, what needed a repeat and what was not tested.
 
-## 0.14.0 · Unreleased
+## 0.14.0 · On main with 0.15.0, unreleased
 
 ### Raouf: 30 December 2026 (Australia/Sydney) · Agent cursor and activity
 

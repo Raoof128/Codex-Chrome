@@ -2,6 +2,12 @@
 
 For installation and activation, see the [current setup guide](../../README.md#upgrade-an-existing-installation). Each dated entry records its own tested version. Earlier tool counts, permissions and connection experiments describe those builds.
 
+## 30 December 2026 · v0.15.0 merge to main
+
+`feat/companion-0.15.0` was the only branch besides `main`. `main` had no commits missing from it, so the merge was a fast-forward to include [`6f78a9b`](https://github.com/Raoof128/Codex-Chrome/commit/6f78a9b) and [`20b40b4`](https://github.com/Raoof128/Codex-Chrome/commit/20b40b4). GitHub had no open pull requests.
+
+Before the merge, Chrome's saved worker was checked after a second **Reload**. It held the running version change, and `tab_status` reported 0.15.0 from that code. No test suite was repeated for the merge, because it changed no code. There is no tag or published release.
+
 ## 30 December 2026 · v0.15.0 installation
 
 Version 0.15.0 replaced 0.13.1 on this Mac while Chrome was closed and no tab was shared.
