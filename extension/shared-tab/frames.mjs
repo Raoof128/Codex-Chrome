@@ -218,11 +218,13 @@ export function inspectFrame(request) {
   const address = value => { try { return new URL(value,document.baseURI); } catch { return null; } };
   const leaves = url => !url || url.origin !== origin || url.protocol !== "https:" || !!(url.username || url.password);
   const baseTarget = () => document.querySelector("base[target]")?.target || "_self";
+  // A button can belong to a form from anywhere in the same tree.
+  const submitters = form => Array.from(form.getRootNode().querySelectorAll("button,input"))
+    .filter(el => el.form === form && submits(el));
   // Why a form submission by this button (or by Enter) must stay with the user.
   function formRefusal(form, button) {
     const attr = key => Element.prototype.getAttribute.call(form,key);
-    if (purchase.test(textOf(form,4000)) && Array.from(form.querySelectorAll("button,input")).some(item => submits(item) && purchase.test(labelOf(item))))
-      return "purchase";
+    if (submitters(form).some(item => purchase.test(labelOf(item)))) return "purchase";
     const raw = button?.getAttribute("formaction") ?? attr("action");
     if (leaves(raw ? address(raw) : address(location.href === "about:srcdoc" ? document.baseURI : location.href))) return "external form";
     if ((button?.getAttribute("formtarget") || attr("target") || baseTarget()).toLowerCase() !== "_self") return "new window";
@@ -277,7 +279,7 @@ export function inspectFrame(request) {
 
   if (mode === "hit" || mode === "focus") {
     if (found || overflow) return {refused:"protected field"};
-    let target;
+    let target, submit = "";
     if (mode === "hit") target = at(request.x,request.y);
     else {
       target = document.activeElement;
@@ -291,14 +293,20 @@ export function inspectFrame(request) {
       if (request.action === "type" && (!editable || target.readOnly)) return {refused:"the focus is not in a text field"};
       if (request.submits) {
         const form = target.form ?? target.closest("form");
-        const reason = form && formRefusal(form,submits(target) ? target : null);
+        // Enter in a form is a press of its first submit button, which can send
+        // the form elsewhere. A button or link that has focus acts for itself.
+        const own = target.matches("button,a,summary,input[type=submit i],input[type=image i],input[type=button i],input[type=reset i]");
+        const button = form && !own && request.enter ? submitters(form)[0] : null;
+        const reason = form && ((button && refusal(button)) || formRefusal(form,submits(target) ? target : button));
         if (reason) return {refused:reason};
+        if (form && !own && request.enter) submit = button ? clean(labelOf(button),60) || "form" : "form";
       }
       // Typing into the body can reach page shortcuts but activates no control.
       if (target === document.body || target === document.documentElement)
         return {kind:"area", label:"", box:{x:0,y:0,width:innerWidth,height:innerHeight}};
     }
-    return describe(target);
+    const seen = describe(target);
+    return submit && !seen.refused ? {...seen,submit} : seen;
   }
 
   // mode "text"
@@ -545,6 +553,7 @@ export async function probeFrame(ctx, point, command = {}) {
   if (!focus && !(Number.isFinite(point?.x) && Number.isFinite(point?.y))) return refuse("Give a point inside the frame.");
   const submitting = command.action === "key" ? /(?:^|\+)(?:Enter|Space| )$/.test(command.keys ?? "") :
     command.action === "type" && String(command.text).includes("\n");
+  const enter = submitting && !/(?:Space| )$/.test(command.action === "key" ? command.keys : "");
   const guarded = await guard(ctx);
   if (!guarded.ok) return guarded;
   const deadline = Date.now() + budget;
@@ -556,7 +565,7 @@ export async function probeFrame(ctx, point, command = {}) {
     const steps = [];
     for (let depth = 0; depth <= maxDepth; depth++) {
       hit = await one(ctx,deadline,{mode:focus ? "focus" : "hit", origin:node.origin, action:command.action,
-        submits:submitting, ...(focus ? {} : local)},node.documentId);
+        submits:submitting, enter, ...(focus ? {} : local)},node.documentId);
       if (hit.frame === undefined) break;
       const child = hit.frame === null ? null : tree.entries.find(entry => entry.parent === node && entry.element.index === hit.frame);
       if (!child?.documentId) return stays("this frame cannot be checked");
@@ -585,8 +594,8 @@ export async function probeFrame(ctx, point, command = {}) {
     const {placement} = same;
     const box = {x:placement.x + hit.box.x*placement.sx, y:placement.y + hit.box.y*placement.sy,
       width:hit.box.width*placement.sx, height:hit.box.height*placement.sy};
-    return {ok:true,data:{kind:hit.kind, label:hit.label, box, frameOrigin:node.origin,
-      signature:JSON.stringify([identityOf(node),hit.kind,hit.label,hit.destination,
+    return {ok:true,data:{kind:hit.kind, label:hit.label, box, frameOrigin:node.origin, ...(hit.submit ? {submit:hit.submit} : {}),
+      signature:JSON.stringify([identityOf(node),hit.kind,hit.label,hit.destination,hit.submit,
         ...["x","y","width","height"].map(key => Math.round(hit.box[key]))])}};
   } catch (error) {
     if (!ctx.valid()) throw error;

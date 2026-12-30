@@ -1,7 +1,7 @@
 import {createWorkflows} from "./workflows.mjs";
 import {compilePattern, detach, setupInspector, inspect} from "./inspector.mjs";
 import {base64, discardRecording, exportGif, leftSite, noteAction, notePoint, noteView, recordDemo, recordingAction} from "./gif.mjs";
-import {access, createAutomatic, originOf} from "./automatic.mjs";
+import {access, createAutomatic, extensionVersion, originOf} from "./automatic.mjs";
 import {moveViewport} from "./scroll.mjs";
 import {operatePage} from "./page.mjs";
 import {rank} from "./rank.mjs";
@@ -1372,7 +1372,7 @@ async function receive(s, message) {
           delete result.data.unavailable;
         }
       }
-      if (op === "diagnose" && result.ok) result.data.extensionVersion = chrome.runtime.getManifest().version;
+      if (op === "diagnose" && result.ok) result.data.extensionVersion = extensionVersion;
       finish(s, id, result, actionKind(command));
       return;
     }
@@ -1598,7 +1598,7 @@ chrome.runtime.onMessage.addListener((request, sender, respond) => {
   if (sender.id === chrome.runtime.id && sender.url === chrome.runtime.getURL("panel.html") && request?.action) {
     panelRequest(request).then(async data => {
       // Snapshot before the task list waits, so a later change cannot leak into this reply.
-      const state = {automatic:automatic.enabled,online:automatic.ready,browser:automatic.browser,
+      const state = {version:extensionVersion,automatic:automatic.enabled,online:automatic.ready,browser:automatic.browser,
         activity:panelActivity(),...preferences,
         yoloActive:automatic.all().some(s=>s.tabId && workflows.yolo(s)),
         reviewing:sessions().some(s=>!!s.pending)};

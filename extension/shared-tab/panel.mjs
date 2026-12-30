@@ -752,7 +752,7 @@ el("report").onclick = () => {
   el("reportText").hidden = false;
   el("reportText").value = JSON.stringify(
     {
-      version: chrome.runtime.getManifest().version,
+      version: state.version ?? "unknown",
       automatic: state.automatic,
       connected: state.online,
       paused: state.paused,

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
 import {setImmediate as turn} from "node:timers/promises";
 import test from "node:test";
 import {record} from "../../extension/shared-tab/inspector.mjs";
@@ -1363,6 +1364,17 @@ test("tidying closes only untouched pages that the chat opened, and only when as
   assert.deepEqual((await ask("finish",{closeTabs:true})).data,{closedTabs:2,openTabs:3});
   assert.deepEqual(closed,[lookup,selected]);
   assert.ok([tab.id,typed,viewed,pinned].every(id=>tabs.has(id)));
+});
+
+test("status names the running code, even when Chrome has only refreshed the manifest",async t=>{
+  const {chrome,ask}=await chatTask(t);
+  const {version}=JSON.parse(await readFile(new URL("../../extension/shared-tab/manifest.json",import.meta.url),"utf8"));
+  // Chrome can start an older cached worker next to a newer manifest.
+  chrome.runtime.getManifest=()=>({version:"99.0.0"});
+  assert.equal((await ask("status")).data.extensionVersion,version);
+  await ask("open",{url:"https://other.example/task"});
+  await ask("read");
+  assert.equal((await ask("diagnose")).data.extensionVersion,version);
 });
 
 test("a hidden page's new tab is known by its group, because Chrome names the front tab as its opener",async t=>{

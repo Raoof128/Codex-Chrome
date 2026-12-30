@@ -307,6 +307,33 @@ test("typing and keys check the deepest focused element", async t => {
   assert.match((await type("type",{text:"a"})).error, /text field/);
 });
 
+test("Enter in a frame's form is checked as a press of its default button", async t => {
+  const {ctx,page} = await fixture(t, {
+    [top + "/"]: iframe(other + "/a"),
+    [other + "/a"]: `<form><input aria-label="Away"><button formaction="https://elsewhere.example/">Go</button></form>
+      <form><input aria-label="Window"><button formtarget="_blank">Go</button></form>
+      <form id="cart"><input aria-label="Cart"></form><button form="cart">Place order</button>
+      <form id="value"><input aria-label="Value"><input type="submit" value="Buy now"></form>
+      <form id="far"><input aria-label="Outside"></form><button form="far" formaction="https://elsewhere.example/">Go</button>
+      <form><input aria-label="Plain"><button>Search</button><button formaction="https://elsewhere.example/">Other</button></form>
+      <form><button type="button" id="menu">Menu</button><button formaction="https://elsewhere.example/">Go</button></form>`,
+  });
+  const inner = page.frames()[1];
+  const enter = {action:"key",keys:"Enter"}, line = {action:"type",text:"go\n"};
+  for (const [label,reason] of [["Away",/external form/],["Window",/new window/],["Cart",/purchase/],["Value",/purchase/],["Outside",/external form/]]) {
+    await inner.getByLabel(label, {exact:true}).focus();
+    for (const command of [enter,line]) assert.match((await probeFrame(ctx, null, command)).error ?? "allowed", reason, label);
+    assert.equal((await probeFrame(ctx, null, {action:"type",text:"words"})).ok, true, label);
+  }
+  await inner.getByLabel("Plain", {exact:true}).focus();
+  const plain = await probeFrame(ctx, null, enter);
+  assert.equal(plain.data?.submit, "Search", plain.error);
+  await inner.locator("#menu").focus();
+  const menu = await probeFrame(ctx, null, enter);
+  assert.equal(menu.ok, true, menu.error);
+  assert.equal(menu.data.submit, undefined);
+});
+
 test("a page that swaps, moves or replaces a frame during a probe is refused", async t => {
   for (const attack of ["swap","move","navigate"]) {
     const {ctx,hooks,page} = await fixture(t, {

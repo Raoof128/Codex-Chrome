@@ -2,6 +2,9 @@
 // connection starts empty. No tab query or script runs until a chat requests it.
 import { dialogOpened, releaseLink } from "./cdp.mjs";
 
+// Compiled in, because Chrome can run an older cached worker next to a newer
+// manifest. Keep it equal to the version in manifest.json.
+export const extensionVersion = "0.15.0";
 export const access = { permissions: ["tabGroups"], origins: ["https://*/*"] };
 
 export function originOf(url) {
@@ -475,7 +478,7 @@ export function createAutomatic({ hostName, manual, notify, badge, receive, stop
     }
     if (!live(s) || !enabled || !(await chrome.permissions.contains(access)) || !live(s))
       return failure("Automatic access is off.");
-    if (op === "status") return success({ ...state(s), extensionVersion: chrome.runtime.getManifest().version });
+    if (op === "status") return success({ ...state(s), extensionVersion });
     if (op === "list") return list(s, origin);
     if (op === "start" && s.tabId) return success(state(s));
     if (op === "select") {

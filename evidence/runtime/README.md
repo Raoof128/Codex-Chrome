@@ -6,12 +6,16 @@ For installation and activation, see the [current setup guide](../../README.md#u
 
 Version 0.15.0 replaced 0.13.1 on this Mac while Chrome was closed and no tab was shared.
 
-- The 32 installed extension files matched the source. Chrome was then opened, and the running extension in a regular profile reported 0.15.0 with automatic access still on. No page was read.
+- The 32 installed extension files matched the source. Chrome was then opened with automatic access still on.
+- **Starting Chrome did not load the new code.** `extensionVersion` reported 0.15.0 because it comes from the manifest. Chrome still ran a cached worker saved on 23 December, before 0.13.1. A first live task on Wikipedia connected and read the page, but `tab_screenshot` failed with messages from the old worker. Choose **Reload** on the extension card after every upgrade, even if Chrome was closed during it.
+- After **Reload**, the cached worker held the new code and the live task was repeated on Wikipedia in regular Chrome, with the task tab in the background. A screenshot without an earlier read, a click by position, typing with live suggestions, opening the first suggestion, reading and scrolling all worked. One batch stopped safely when the site replaced its search box after the click. A new screenshot and a second call completed it.
+- `extensionVersion` now comes from the running code, not the manifest. The new worker test failed before the change and passes after it. The 135 related Node tests, the panel tests and the 11 setup tests pass. One public browsing test timed out loading its page while the Mac was busy, and passed alone.
+- An automated review of the commit found that Enter in an embedded page's form did not check the default button's own address, window or purchase label. The new frame test failed before the fix and passes after it. All 45 frame and coordinate input tests pass.
 - Fresh servers reported 0.15.0 with 51 shared tools and nine browser tools. The project and user-wide Codex registrations now include `tab_form`, `tab_frames`, `tab_dialog` and `tab_script`. No other user-wide setting changed.
 - The Codex and Claude Code copies of the skill matched the source. The Claude Code copy had been an earlier 0.13.1 draft.
 - Claude Code reported its shared tab server as connected.
 
-Not checked: a task on a live website, a live Codex conversation and the finish notification in regular Chrome. Page scripts and notifications were left as the user had them.
+Not checked: other live websites, a signed-in site, the on-page display as the user sees it, a live Codex conversation and the finish notification in regular Chrome. Page scripts and notifications were left as the user had them.
 
 ## 30 December 2026 · v0.15.0 act on the page
 

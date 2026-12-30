@@ -12,9 +12,33 @@ Notable changes to Codex Chrome Companion. Test records for each release are in 
 
 **Files:** `AGENTS.md`, `CHANGELOG.md`, test record.
 
-**Verification:** The running extension in regular Chrome reported 0.15.0. See the [installation checks](evidence/runtime/README.md#30-december-2026--v0150-installation).
+**Verification:** The installed files match the source. Chrome still ran an older cached worker after a restart, although it reported 0.15.0. After **Reload** a live task on Wikipedia passed. See the [installation checks](evidence/runtime/README.md#30-december-2026--v0150-installation).
 
-**Follow-ups:** Start a new chat so it loads all 51 shared tools. Try a low-risk task on a live website.
+**Follow-ups:** Start a new chat so it loads all 51 shared tools.
+
+### Raouf: 30 December 2026 (Australia/Sydney) · Report the running version
+
+**Scope:** `extensionVersion` and upgrade guidance.
+
+**Summary:** `tab_status`, `tab_diagnose` and the panel report now name the running code. They used to read the manifest, which can be newer than the worker that Chrome has saved. An outdated worker from 0.15.0 onwards now triggers `extensionVersionWarning`. The guides say to choose **Reload** after every upgrade.
+
+**Files:** `automatic.mjs`, `worker.mjs`, `panel.mjs`, `shared_extension_worker.test.mjs`, README, `recovery.md`, test record.
+
+**Verification:** [Installation checks](evidence/runtime/README.md#30-december-2026--v0150-installation).
+
+**Follow-ups:** Reload the extension once more to load this change. Edits that keep the same version number are still not detected.
+
+### Raouf: 30 December 2026 (Australia/Sydney) · Enter in embedded forms
+
+**Scope:** Security fix from an automated review of 0.15.0.
+
+**Summary:** Enter or a line break in an embedded page's form is now checked as a press of its default button, including a button placed outside the form. Submissions to another site or window and purchases stay with the user. A review names the button.
+
+**Files:** `frames.mjs`, `frames.test.mjs`, test record.
+
+**Verification:** The new test failed before the fix. All 45 frame and coordinate input tests pass after it.
+
+**Follow-ups:** None.
 
 ### Raouf: 30 December 2026 (Australia/Sydney) · Act on the page
 
