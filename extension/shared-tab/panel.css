@@ -47,7 +47,7 @@ nav button {
   border-radius: 7px 7px 0 0;
 }
 nav button[aria-pressed="true"] {
-  color: var(--green);
+  color: var(--accent);
   border-bottom-color: currentColor;
   font-weight: 650;
 }
@@ -91,6 +91,17 @@ section:focus-visible,
   padding-block: 7px;
   max-height: 15vh;
   overflow: auto;
+}
+#activity {
+  padding: 6px var(--pad);
+  background: var(--wash);
+  color: var(--accent);
+  font-size: 0.91rem;
+  font-weight: 560;
+}
+#activity[data-action="review"] {
+  background: var(--honey);
+  color: var(--amber);
 }
 #chat {
   display: flex;
@@ -179,7 +190,7 @@ section:focus-visible,
   background: var(--soft);
 }
 #ideas button svg:first-child {
-  color: var(--green);
+  color: var(--accent);
   width: 19px;
   height: 19px;
 }
@@ -203,14 +214,14 @@ section:focus-visible,
   width: fit-content;
   background: var(--wash);
   padding: 10px 13px;
-  border-radius: 15px 15px 3px 15px;
+  border-radius: 16px;
 }
 #thread .author {
   font-size: 0.92rem;
   font-weight: 650;
   letter-spacing: -0.012em;
   margin-bottom: 8px;
-  color: var(--green);
+  color: var(--accent);
 }
 #thread .author img {
   width: 21px;
@@ -268,7 +279,7 @@ section:focus-visible,
   min-height: 34px;
   flex: none;
   padding: 3px 1px;
-  color: var(--green);
+  color: var(--accent);
   font-size: 0.89rem;
 }
 .compose-box {
@@ -276,13 +287,13 @@ section:focus-visible,
   border: 1px solid var(--border);
   padding: 10px 9px 8px;
   background: var(--surface);
-  border-radius: 17px;
+  border-radius: 20px;
   box-shadow: var(--shadow);
 }
 .compose-box:has(#prompt:focus) {
-  border-color: var(--green);
-  box-shadow: 0 3px 14px -4px color-mix(in srgb, var(--green) 30%, transparent);
-  outline: 1px solid var(--green);
+  border-color: var(--accent);
+  box-shadow: 0 3px 14px -4px color-mix(in srgb, var(--accent) 30%, transparent);
+  outline: 1px solid var(--accent);
 }
 #prompt {
   padding: 1px 4px 5px;
@@ -340,13 +351,21 @@ section:focus-visible,
   height: 36px;
   width: 36px;
 }
+#send:not(:disabled) {
+  color: var(--on-sky);
+  background: var(--sky);
+  border-color: transparent;
+}
+#send:hover:not(:disabled) {
+  background: var(--sky-hover);
+}
 #send svg {
   width: 20px;
   height: 20px;
   stroke-width: 2;
 }
 #send:disabled {
-  color: var(--green);
+  color: var(--accent);
   background: var(--wash);
 }
 #options,
@@ -423,7 +442,7 @@ section:focus-visible,
 }
 .run {
   background: var(--wash);
-  color: var(--green);
+  color: var(--accent);
   border: 0;
   padding-inline: 10px;
 }
@@ -474,13 +493,18 @@ form .hint,
 .access-actions #pause:hover {
   background: var(--honey);
 }
+.cursor-option {
+  min-height: 36px;
+  margin-top: 10px;
+}
 #settings .rule-fields {
   gap: 12px;
 }
 #settings .rule-fields .hint {
   margin: 0;
 }
-#unsaved {
+#unsaved,
+#taskMode {
   color: var(--amber);
 }
 #modeHelp {
@@ -495,6 +519,20 @@ form .hint,
   padding-bottom: 15px;
 }
 @media (prefers-reduced-motion: no-preference) {
+  #activity .glyph {
+    animation: point 0.46s ease-out;
+  }
+  @keyframes point {
+    from {
+      transform: translate(3px, 2px);
+    }
+    65% {
+      transform: scale(0.88);
+    }
+    to {
+      transform: none;
+    }
+  }
   #welcome:not([hidden]) .flight {
     animation: arrive 0.48s cubic-bezier(0.15, 0.8, 0.25, 1);
   }
@@ -637,4 +675,35 @@ form .hint,
   background: var(--honey);
   padding: 8px var(--pad);
   font-size: 0.91rem;
+}
+#tasksArea {
+  flex: 0 1 auto;
+  min-height: 48px;
+  max-height: min(30vh, 230px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding: 6px;
+  padding-inline: var(--pad);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.option-help {
+  margin-inline-start: 26px;
+}
+#scriptsConfirm {
+  margin-block-start: 8px;
+  margin-inline-start: 26px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--honey);
+}
+#scriptsConfirm .row {
+  flex-wrap: wrap;
+  margin-top: 9px;
+}
+@media (max-height: 540px) {
+  #tasksArea {
+    max-height: 19vh;
+  }
 }

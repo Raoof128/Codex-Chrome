@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { setImmediate as turn } from "node:timers/promises";
 import { chromium } from "../../spikes/connection/node_modules/playwright-core/index.mjs";
-import { allowed, nextRun } from "../../extension/shared-tab/workflows.mjs";
+import { allowed, createWorkflows, nextRun } from "../../extension/shared-tab/workflows.mjs";
 import { base64, encodeGif } from "../../extension/shared-tab/gif.mjs";
 import { record } from "../../extension/shared-tab/inspector.mjs";
 
@@ -13,6 +14,90 @@ test("admin deny wins over local allow and lists require exact origins", () => {
   assert.equal(allowed(site, { block: [site] }, { Allow: [site] }), false);
   assert.equal(allowed("https://example.org.attacker.invalid", { allow: [site] }, {}), false);
   assert.equal(allowed("file:///private", {}, {}), false);
+});
+
+async function simulatedPolicy(t) {
+  const previous = globalThis.chrome;
+  t.after(() => {
+    if (previous) globalThis.chrome = previous;
+    else delete globalThis.chrome;
+  });
+  let changed;
+  const event = { addListener() {} };
+  const local = {
+    policy: { mode: "auto", paused: false },
+    get: async (key) => ({ [key]: structuredClone(local[key]) }),
+    async set({ policy }) {
+      local.policy = structuredClone(policy);
+      changed({ policy: { newValue: local.policy } }, "local");
+    },
+  };
+  globalThis.chrome = {
+    storage: {
+      local,
+      managed: { get: async () => ({}) },
+      onChanged: { addListener: (listener) => (changed = listener) },
+    },
+    alarms: { onAlarm: event },
+    runtime: { onStartup: event },
+  };
+  const stopAll = t.mock.fn();
+  const workflows = createWorkflows({ notify() {}, stopAll });
+  await workflows.ready;
+  return { workflows, local, stopAll };
+}
+
+const settings = { mode: "manual", allow: [], block: ["https://blocked.test"], trusted: [] };
+const apply = { action: "policy", ...settings, paused: false };
+const pause = { action: "pause", paused: true };
+
+for (const [first, second] of [[pause, apply], [apply, pause]]) {
+  test(`concurrent ${first.action} then ${second.action} preserves both settings and pause`, async (t) => {
+    const { workflows, local } = await simulatedPolicy(t);
+    await Promise.all([workflows.panel(first), workflows.panel(second)]);
+    assert.deepEqual(local.policy, { ...settings, paused: true });
+    assert.equal(workflows.paused, true);
+    await workflows.panel({ action: "pause", paused: false });
+    assert.equal(workflows.paused, false);
+    assert.equal(workflows.check("https://blocked.test"), false);
+    assert.equal(workflows.yolo({ channel: "test", chromeYolo: true }), false);
+  });
+}
+
+test("pause stops access immediately through an earlier policy write and its storage event", async (t) => {
+  const { workflows, local, stopAll } = await simulatedPolicy(t);
+  const writes = [Promise.withResolvers(), Promise.withResolvers()];
+  const save = local.set;
+  let index = 0;
+  local.set = async (data) => {
+    await writes[index++].promise;
+    await save(data);
+  };
+  const applying = workflows.panel(apply);
+  await turn();
+  const pausing = workflows.panel(pause);
+  await turn();
+  assert.equal(stopAll.mock.callCount(), 1);
+  assert.equal(workflows.paused, true);
+  writes[0].resolve();
+  await turn();
+  assert.equal(workflows.check("https://example.org"), false);
+  writes[1].resolve();
+  await Promise.all([applying, pausing]);
+  assert.deepEqual(local.policy, { ...settings, paused: true });
+});
+
+test("failed pause keeps access closed and later policy writes can recover", async (t) => {
+  const { workflows, local } = await simulatedPolicy(t);
+  const save = local.set;
+  local.set = async () => { throw Error("storage unavailable"); };
+  await assert.rejects(workflows.panel(pause), /storage unavailable/);
+  local.set = save;
+  await workflows.panel(apply);
+  assert.equal(workflows.paused, true);
+  assert.equal(local.policy.paused, true);
+  await workflows.panel({ action: "pause", paused: false });
+  assert.equal(workflows.check("https://example.org"), true);
 });
 
 test("schedules preserve local time, weekday and calendar day through a short month", () => {
@@ -63,7 +148,7 @@ test("a real decoder reads a multi-frame GIF across dictionary resets", async (t
     pixels[i + 3] = 255;
   }
   const url = "data:image/gif;base64," + base64(encodeGif([pixels, new Uint8Array(pixels.length)], 120, 70));
-  const browser = await chromium.launch({ channel: "chrome", headless: true, chromiumSandbox: true });
+  const browser = await chromium.launch({ channel: "chromium", headless: true, chromiumSandbox: true });
   t.after(() => browser.close());
   const page = await browser.newPage();
   const result = await page.evaluate(async (url) => {

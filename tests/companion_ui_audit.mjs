@@ -4,9 +4,9 @@ import assert from "node:assert/strict";
 const errors = [];
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-const folder = resolve("dist", "companion-ui-0.13.1");
+const folder = resolve("dist", "companion-ui-0.15.0");
 await mkdir(folder, { recursive: true });
-const browser = await chromium.launch({ channel: "chrome", headless: true, chromiumSandbox: true });
+const browser = await chromium.launch({ channel: "chromium", headless: true, chromiumSandbox: true });
 const metrics = [];
 async function shot(
   name,
@@ -19,11 +19,15 @@ async function shot(
     state = {},
     home = false,
     zoom = false,
+    rtl = false,
+    press,
   } = {},
 ) {
   const page = await uiFixture(browser, { popup, width, height, theme, state, home, errors });
   if (!popup && !home && view !== "chat") await page.locator("[data-view=" + view + "]").click();
   if (zoom) await page.addStyleTag({ content: ":root{font-size:20px!important}" });
+  if (rtl) await page.evaluate(() => (document.documentElement.dir = "rtl"));
+  if (press) await page.locator(press).press("Space");
   await page.evaluate(async () => {
     await document.fonts.ready;
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -49,6 +53,11 @@ async function shot(
     smallButtons: [...document.querySelectorAll("button")].filter(
       (e) => e.offsetHeight && e.offsetHeight < 32,
     ).length,
+    // WCAG 2.2 target size. A checkbox is used through its label.
+    tinyTargets: [...document.querySelectorAll("button, summary, input[type=checkbox]")]
+      .filter((e) => e.offsetParent)
+      .map((e) => (e.matches("input") ? e.closest("label") : e).getBoundingClientRect())
+      .filter((box) => box.width < 24 || box.height < 24).length,
   }));
   if (process.env.AXE) {
     await page.addScriptTag({ path: process.env.AXE });
@@ -263,6 +272,48 @@ try {
     }),
     shot("home-dark", { theme: "dark", width: 320, height: 640, home: true }),
   ]);
+  const task = (id, origin, extra = {}) => ({
+    id,
+    origin,
+    activity: "read",
+    mode: "auto",
+    hasTab: true,
+    background: true,
+    ...extra,
+  });
+  const tasks = [
+    task("1", "https://docs.google.com", { activity: "click", mode: "yolo", debugging: true, background: false }),
+    task("2", "https://github.com", { recording: true }),
+    task("3", "https://" + "very-long-label.".repeat(12) + "example.net", { inspecting: true, mode: "manual" }),
+    task("4", "https://mail.google.com", { activity: "review", mode: "trusted", shared: true }),
+    task("5", "", { hasTab: false, activity: null }),
+  ];
+  const many = { ...auto, chats: 5, tasks };
+  const review = (values) => ({ ...pending, pending: { token: "1", expiresAt: Date.now() + 75000, ...values } });
+  await Promise.all([
+    shot("tasks-one", { state: { ...auto, chats: 1, activity: "click", tasks: tasks.slice(0, 1) } }),
+    shot("tasks-five", { theme: "dark", state: many }),
+    shot("tasks-narrow", { width: 320, height: 540, state: many }),
+    shot("tasks-rtl", { width: 320, rtl: true, state: many }),
+    shot("popup-tasks", { popup: true, width: 320, state: { ...many, shared: true } }),
+    shot("scripts-confirm", { view: "access", width: 320, state: auto, press: "#allowScripts" }),
+    shot("scripts-on", { view: "access", theme: "dark", state: { ...auto, allowScripts: true } }),
+  ]);
+  await Promise.all([
+    shot("review-script", {
+      popup: true,
+      state: review({ op: "script", label: "Run a page script", code: "return document.title; // \u202e\n".repeat(40) }),
+    }),
+    shot("review-form", {
+      popup: true,
+      theme: "dark",
+      state: review({
+        op: "form",
+        label: "Fill 2 fields",
+        fields: [{ label: "Name", value: "Sam" }, { label: "Updates", value: "Unchecked" }],
+      }),
+    }),
+  ]);
   const cover = await browser.newPage({ viewport: { width: 1280, height: 940 } });
   const tiles = await Promise.all(
     [
@@ -291,7 +342,7 @@ section{display:grid;grid-template-columns:repeat(3,380px);gap:28px}
 figure{margin:0}figcaption{font-size:16px;font-weight:560;margin:0 0 13px 2px;color:#305649}
 img{max-width:100%;border-radius:14px;box-shadow:0 2px 4px #1737200a,0 12px 30px #163c2811}
 </style>
-<main><header><h1>Codex Chrome Companion</h1><small>Interface preview &nbsp; / &nbsp; 0.13.1</small></header><section>${tiles.join("")}</section></main></html>`);
+<main><header><h1>Codex Chrome Companion</h1><small>Interface preview &nbsp; / &nbsp; 0.15.0</small></header><section>${tiles.join("")}</section></main></html>`);
   await cover.screenshot({ path: folder + "/preview.png", fullPage: true });
 } finally {
   await browser.close();
@@ -314,6 +365,7 @@ assert.deepEqual(errors, []);
 for (const m of metrics) {
   assert.equal(m.overflow, 0, m.name);
   assert.equal(m.overflowCount, 0, m.name);
+  assert.equal(m.tinyTargets, 0, m.name);
   if (m.violations) assert.deepEqual(m.violations, [], m.name);
   for (const check of m.contrast ?? []) assert.ok(check.passed, m.name + " " + check.selector);
 }

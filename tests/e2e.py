@@ -46,7 +46,7 @@ def main() -> None:
     report = LOG / "coverage.json"
     report.unlink(missing_ok=True)
     # All headed exercises share the Mac foreground. Always run serially.
-    suite = run("check", "make", "check", timeout=480)
+    suite = run("check", "make", "check", timeout=1500)
     if not re.search(r"^✔ browser_open_main focuses and routes", suite, re.M):
         raise AssertionError("Main launcher integration must pass, including on macOS")
     if (
@@ -134,7 +134,15 @@ def main() -> None:
             assert set(data["passed"]) <= set(calls["automatic"])
             continue
         calls[mode] = data["passed"]
-    shared = exact(SHARED_TAB_TOOLS, calls["manual"] + calls["automatic"], "shared")
+    # Playwright reports every tab as visible. This run starts Chrome directly.
+    parity = {}
+    for mode, flags in [("hidden", []), ("minimized", ["--minimized"])]:
+        log = run("parity-" + mode, "node", "tests/parity_smoke.mjs", *flags)
+        data = json.loads(log.strip().splitlines()[-1])
+        assert data["passed"] and not data["failed"]
+        parity[mode] = data["passed"]
+        calls["parity"] = data["tools"]
+    shared = exact(SHARED_TAB_TOOLS, sum(calls.values(), []), "shared")
     results = {
         "version": json.loads(
             (ROOT / "extension/shared-tab/manifest.json").read_text()
@@ -144,6 +152,7 @@ def main() -> None:
         "shared": shared,
         "byMode": calls,
         "background": background,
+        "parity": parity,
         "browser": public,
         "fixture": fixtures,
         "fixtureCalls": families,

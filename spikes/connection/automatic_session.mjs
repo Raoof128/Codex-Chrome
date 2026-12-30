@@ -2,6 +2,7 @@ import { operatePage } from '../../extension/shared-tab/page.mjs';
 import { moveViewport } from '../../extension/shared-tab/scroll.mjs';
 import { scrollInput } from './scroll_input.mjs';
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 import { publicURL, startPublicProxy } from './automatic_network.mjs';
 import { HOME, demoURL, demoDocument } from './automatic_pages.mjs';
@@ -12,6 +13,38 @@ const REF_LIMIT = 100;
 const DEFAULT_ERROR = 'Chrome could not load this page. Try a public HTTPS HTML page or reopen the browser.';
 class ReaderError extends Error {}
 function refuse(message) { throw new ReaderError(message); }
+
+// Execute only the packaged renderer in an isolated world. Public sites keep
+// JavaScript disabled. No page content, search terms or refs enter this world.
+const cursorSource = readFile(new URL('../../extension/shared-tab/effects.js', import.meta.url), 'utf8').catch(() => '');
+function showCursor(kind, box) {
+  const rect = box && { left: box.x, top: box.y, width: box.width, height: box.height };
+  const point = box ? { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+    : { x: innerWidth * .78, y: innerHeight * .55 };
+  globalThis.__codexCompanionCursor.show('public', kind, point, null, rect);
+}
+
+function publicCursor(cdp, frameId) {
+  let timer;
+  return async (kind, element) => {
+    try {
+      const expression = await cursorSource;
+      if (!expression) return;
+      const box = element ? await element.boundingBox() : null;
+      if (element && !box) return;
+      const { executionContextId } = await cdp.send('Page.createIsolatedWorld', { frameId, worldName: 'CompanionCursor' });
+      const context = { contextId: executionContextId, allowUnsafeEvalBlockedByCSP: false };
+      await cdp.send('Runtime.evaluate', { ...context, expression });
+      // Chrome also suppresses isolated-world timers in this profile. Scope
+      // expiry to the document that rendered it, even if navigation wins.
+      clearTimeout(timer);
+      timer = setTimeout(() => cdp.send('Runtime.evaluate', { ...context,
+        expression: 'globalThis.__codexCompanionCursor?.clear("public")' }).catch(() => {}), 1400).unref();
+      await cdp.send('Runtime.callFunctionOn', { executionContextId, functionDeclaration: showCursor.toString(),
+        arguments: [{ value: kind }, { value: box }] });
+    } catch { /* Cosmetic failures must never cancel or replay a browser action. */ }
+  };
+}
 
 function address(value) {
   if (typeof value !== 'string' || !value || value.length > 2048 || /[\x00-\x20\x7f\\]/.test(value)) refuse('Enter a public HTTPS URL of at most 2048 characters.');
@@ -129,7 +162,7 @@ function navigationURL(value) {
 }
 
 export class AutomaticBrowser {
-  #browser; #page; #proxy; #navigation; #current;
+  #browser; #page; #proxy; #navigation; #current; #cursor;
   #history = []; #viewport = false; #refs = new Map(); #epoch = 0; #retiring = Promise.resolve(); #busy = false;
 
   async #action(fn) {
@@ -144,7 +177,7 @@ export class AutomaticBrowser {
   }
   #retire() {
     const browser = this.#browser, proxy = this.#proxy;
-    this.#browser = this.#page = this.#proxy = this.#navigation = this.#current = undefined;
+    this.#browser = this.#page = this.#proxy = this.#navigation = this.#current = this.#cursor = undefined;
     this.#history = []; this.#refs.clear(); this.#epoch++;
     this.#retiring = Promise.allSettled([this.#retiring, browser?.close(), proxy?.close()]);
     return this.#retiring;
@@ -167,6 +200,11 @@ export class AutomaticBrowser {
     const cdp = await context.newCDPSession(page);
     const { frameTree } = await cdp.send('Page.getFrameTree');
     const frameId = frameTree.frame.id;
+    // Playwright normally reports its pages as focused even in the background.
+    try {
+      await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: false });
+      this.#cursor = publicCursor(cdp, frameId);
+    } catch { /* Skip cues when Chrome cannot report real focus. */ }
     // Playwright routes see only the first request of an HTTP redirect chain.
     // Chromium pauses *each response* before following its Location header.
     cdp.on('Fetch.requestPaused', async event => {
@@ -348,16 +386,22 @@ export class AutomaticBrowser {
       this.#refs.clear();
       const result = await page.evaluate(moveViewport, { sessionKey: null, command: args });
       if (!result.ok || this.#page !== page || this.#epoch !== epoch) refuse('The page changed. Read it again.');
+      if (result.data.moved) {
+        const direction = args.direction === 'top' ? 'up' : args.direction === 'bottom' ? 'down' : args.direction;
+        await this.#cursor?.(direction);
+      }
       return this.#view(0, result.data);
     });
   }
   async follow({ ref } = {}) {
     return this.#action(async () => {
       const item = await this.#target(ref, 'link');
-      if (!item.sameWindow || navigationURL(item.url) === navigationURL(this.#current)) return this.#navigate(item.url);
       const link = await this.#element(ref, item);
-      try { return await this.#navigate(item.url, undefined, () => link.click({ timeout: 3500 })); }
-      finally { await link.dispose().catch(() => {}); }
+      try {
+        await this.#cursor?.('click', link);
+        if (!item.sameWindow || navigationURL(item.url) === navigationURL(this.#current)) return await this.#navigate(item.url);
+        return await this.#navigate(item.url, undefined, () => link.click({ timeout: 3500 }));
+      } finally { await link.dispose().catch(() => {}); }
     });
   }
   async click({ ref } = {}) {
@@ -366,8 +410,10 @@ export class AutomaticBrowser {
       const summary = await this.#element(ref, item);
       // Only non-interactive native disclosure text can be activated. Calling
       // the fixed DOM click on the actual summary prevents a nested hit target.
-      try { await summary.evaluate(el => el.click()); }
-      finally { await summary.dispose().catch(() => {}); }
+      try {
+        await this.#cursor?.('click', summary);
+        await summary.evaluate(el => el.click());
+      } finally { await summary.dispose().catch(() => {}); }
       return this.#view(0);
     });
   }
@@ -380,6 +426,7 @@ export class AutomaticBrowser {
       address(target.href);
       const input = await this.#element(ref, item);
       try {
+        await this.#cursor?.('fill', input);
         await input.fill(query.trim(), { timeout: 3500 });
         // A native GET with no submitter includes only the reviewed search field.
         // Named submit buttons cannot add data or override the method/destination.

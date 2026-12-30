@@ -2,6 +2,48 @@
 
 For installation and activation, see the [current setup guide](../../README.md#upgrade-an-existing-installation). Each dated entry records its own tested version. Earlier tool counts, permissions and connection experiments describe those builds.
 
+## 30 December 2026 · v0.15.0 installation
+
+Version 0.15.0 replaced 0.13.1 on this Mac while Chrome was closed and no tab was shared.
+
+- The 32 installed extension files matched the source. Chrome was then opened, and the running extension in a regular profile reported 0.15.0 with automatic access still on. No page was read.
+- Fresh servers reported 0.15.0 with 51 shared tools and nine browser tools. The project and user-wide Codex registrations now include `tab_form`, `tab_frames`, `tab_dialog` and `tab_script`. No other user-wide setting changed.
+- The Codex and Claude Code copies of the skill matched the source. The Claude Code copy had been an earlier 0.13.1 draft.
+- Claude Code reported its shared tab server as connected.
+
+Not checked: a task on a live website, a live Codex conversation and the finish notification in regular Chrome. Page scripts and notifications were left as the user had them.
+
+## 30 December 2026 · v0.15.0 act on the page
+
+The [parity record](claude-parity-0.15.0.md) compares Companion with Claude in Chrome from public documentation. It is not a side-by-side test.
+
+The checks below ran in this checkout, after the restyle and the four later additions. They ran in groups on a busy Mac that was low on disk space, not as one `make e2e` run.
+
+- `node tests/parity_smoke.mjs` passed 22 of 22 checks with the task tab hidden, and again with `--minimized`. It starts Chrome for Testing 159 directly, because Playwright reports every tab as visible. It now also covers a closing screenshot, a tab opened by the page, `closeTabs` and the finish notification. The notification is recorded in the test browser, not shown.
+- All 466 Node tests passed, counting repeats after fixes. One public browsing test could not load its page while other browser suites ran, and passed alone.
+- The 126 contract, 20 fixture and 104 Python runtime tests passed. Five fixture tests first stopped with a fixture driver error while other browser suites ran, and passed when repeated alone.
+- `node tests/shared_tab_smoke.mjs` passed in its `--reconnect`, `--automatic --full` and `--automatic --minimized` runs. Together with the parity run, each of the 51 shared tools succeeded in a live browser at least once.
+- `tests/hosts_smoke.py`, the three fixture families, the Mac panel build and the native panel run passed. The host test, one automatic run and one native panel run each failed once and passed when repeated. The last two failed while another project's browser tests had the Mac overloaded.
+- The strict reader audit passed 17 scenarios and all 33 panel states passed their layout checks. The axe-core pass on those states came before the restyle and was not repeated.
+
+The live run found one fault that the unit tests had missed. For a hidden page, Chrome gives the tab that the user is looking at as the new tab's opener, so `openedTabs` stayed empty. Companion now relies on Chrome's `Page.windowOpen` event and the task's tab group, and on the opener last. This needed no new permission. Both the hidden and the ungrouped case are now tested.
+
+Three expectations were out of date and were corrected: the position of the restyled status tab, and, in two places, the tab counts that `tab_stop` now returns.
+
+Not tested in this run: a personal Chrome profile, live websites, a live model, other Spaces and full-screen apps.
+
+## 30 December 2026 · v0.14.0 agent cursor
+
+The [40-agent audit](agent-audit-0.14.0.md) covers the page cursor, panel activity, Codex and Claude Code tool discovery, JavaScript inspection, trust and cancellation. This is local development evidence. The published browser documentation was compared with Companion's behaviour. No personal Chrome profile, live Claude model or Anthropic extension was used for this exercise.
+
+- The initial check passed 126 contract, 20 fixture, 101 Python runtime and 230 Node tests, with zero failures, errors, cancellations or skips among the included tests. The Node run forced temporary browser launches headless and excluded the macOS test that focuses two real Chrome windows. This was a subset of the desktop suite. The reader audit passed 17 scenarios. All 24 UI states passed with axe-core.
+- Three runs of `node tests/shared_tab_smoke.mjs --cursor` passed on Chrome for Testing 159.0.8154.6. In each run two MCP clicks each added one item. Switching tabs and stopping the session cleared the overlay before its timeout. The sibling received no clicks or overlays. The test checked actual tab selection because Playwright emulates document visibility.
+- Separate tests covered screenshot pixels, protected forms, animation endpoints, reduced motion, hover, field entry, cancellation and recording suppression. The worker and workflow suites passed 64 tests after the shortcut change. The two new shortcut regressions had reproduced an unwanted native launch before the fix.
+- The preview used a synthetic planner and a fixture of the extension panel. It ran the real page action and renderer code. The panel conversation and activity updates were scripted. No personal data or live model was involved.
+- Follow-up work added motion continuity after the visible host expires, dismissal after a clamped scroll and bounded recovery of deep controls. During follow-up testing two headless Chrome runs closed after two passes. A headless shell run passed eight of ten cursor tests and missed two short-lived cues. The host was low on disk space and swap. The geometry tests now freeze the page clock while sampling. Production timing remains unchanged.
+
+The full foreground desktop suite, including app switching, was not repeated for this build. Keep the previous [0.13.1 results](#26-december-2026--v0131-file-uploads) separate.
+
 ## 27 December 2026 · v0.13.1 branch review
 
 At the time of the check, local `main`, `origin/main` and GitHub’s default branch all pointed to [`05685aa`](https://github.com/Raoof128/Codex-Chrome/commit/05685aae613a7e3a70122cfbfbec6daa30ab8003), which includes the upload change at `6db1e42`. Neither side had commits missing from the other. Git and GitHub listed only `main`, and GitHub had no open pull requests.

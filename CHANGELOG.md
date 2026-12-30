@@ -2,7 +2,48 @@
 
 Notable changes to Codex Chrome Companion. Test records for each release are in the [release history](evidence/runtime/README.md).
 
-## 0.13.1 · Unreleased
+## 0.15.0 · Unreleased
+
+### Raouf: 30 December 2026 (Australia/Sydney) · Installation
+
+**Scope:** 0.15.0 on Raouf's Mac, replacing 0.13.1.
+
+**Summary:** Installed the native host, extension and both skill copies, and added the four new tools to the project and user-wide Codex registrations.
+
+**Files:** `AGENTS.md`, `CHANGELOG.md`, test record.
+
+**Verification:** The running extension in regular Chrome reported 0.15.0. See the [installation checks](evidence/runtime/README.md#30-december-2026--v0150-installation).
+
+**Follow-ups:** Start a new chat so it loads all 51 shared tools. Try a low-risk task on a live website.
+
+### Raouf: 30 December 2026 (Australia/Sydney) · Act on the page
+
+- Added coordinate clicks, drags, hover, scrolling, typing and shortcuts with `tab_computer`, using positions from `tab_screenshot`. Both work on hidden tabs and minimised windows. Recognised private fields are covered in captures, and pages with a visible password, one-time code or payment field are refused.
+- Added a [display around the task page](README.md#new-in-0150) with the task's state and a **Stop** button.
+- Added `tab_form`, `tab_frames`, `tab_dialog` and `tab_script`, for 51 shared tools. `tab_batch` runs up to 12 steps and stops at the first error. Page scripts are off until the user turns them on.
+- Demo recordings hold up to 50 changed frames and work in the background.
+- Replaced green with Codex sky blue, `#38BDF8`, across the display, cursor, panel, popup, icons, illustration, start page and Mac panel. Text on light pages uses a deeper sky for contrast. Each task state also has its own outline shape.
+- Restyled the page display, cursor and side panel closer to Claude in Chrome's layout: a glowing edge, a status tab at the top centre that says **Codex is working here**, a sky arrow with an attached label, and a rounder message box. The artwork and code are our own.
+- A review of coordinate input inside an embedded page now names that page's site.
+- Results now list tabs that a page opened during an action. The task stays on its own tab.
+- With notifications on, a Codex or Claude Code task announces when it finishes. Lost connections, **Stop** and **Cancel** are not announced as finished.
+- `tab_batch` accepts `finalScreenshot` and `tab_computer` accepts `screenshot`, to return the page with the result. A failed capture never marks finished steps as failed.
+- `tab_stop` accepts `closeTabs` to close pages the task opened only for a lookup. Tabs the user viewed, moved or pinned, and pages that took a click or input, stay open.
+- Fixed new tab reports for a hidden task tab. Chrome names the tab in front as the opener there, so the report was empty.
+- Compared these features with Claude in Chrome from public documentation in the [parity record](evidence/runtime/claude-parity-0.15.0.md).
+- The [verification notes](evidence/runtime/README.md#30-december-2026--v0150-act-on-the-page) list what passed, what needed a repeat and what was not tested.
+
+## 0.14.0 · Unreleased
+
+### Raouf: 30 December 2026 (Australia/Sydney) · Agent cursor and activity
+
+- Added a [cursor](README.md#follow-the-agent-cursor) that moves between controls, changes shape and marks clicks, drags, typing and scrolling. The shared-page cursor respects the **Access** toggle, reduced motion and forced colours. The disposable browser uses the same artwork.
+- The Codex side panel shows brief activity and explains how an active YOLO task affects a saved review mode. The cursor setting leaves access rules and active reviews intact.
+- Fixed two timing problems. Applying site settings during a pause could undo the pause. A shared shortcut could start after a stop or page reload during lookup.
+- On long pages, targeted reads and control searches can recover buttons and links past the first traversal limit. They still report incomplete results.
+- Checked the Claude Code tool catalogue and documented [tool search and JavaScript inspection](skills/codex-chrome-companion/references/shared-tab.md#tool-search-and-inspection-examples). See the [agent audit](evidence/runtime/agent-audit-0.14.0.md) and [verification notes](evidence/runtime/README.md#30-december-2026--v0140-agent-cursor).
+
+## 0.13.1 · Earlier changes on main
 
 ### Raouf: 27 December 2026 (Australia/Sydney) · Branch review
 

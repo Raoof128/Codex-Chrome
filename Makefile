@@ -15,7 +15,7 @@ check:
 	# The headed suites share the macOS foreground application.
 	node --test --test-concurrency=1 tests/connection/*.test.mjs tests/runtime/test_mcp_sdk.mjs
 	node tests/chat_reader_audit.mjs --strict
-	for script in extension/shared-tab/*.mjs; do node --check "$$script" || exit 1; done
+	for script in extension/shared-tab/*.mjs extension/shared-tab/*.js; do node --check "$$script" || exit 1; done
 	node --check spikes/connection/selected_tab.mjs
 	node --check spikes/connection/index_reuse.mjs
 	node --check spikes/connection/smoke.mjs

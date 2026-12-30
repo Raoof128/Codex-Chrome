@@ -2,7 +2,7 @@
 
 ## Check each layer
 
-1. **Codex chat.** Discover `codex_browser` and `shared_chrome_tab` in the current host. For v0.13.1 expect nine browser tools and 47 shared tools. A previously opened chat can retain an older catalog. An empty MCP resource list is normal. Search tools by server and exact action. The names may include a host prefix.
+1. **Codex chat.** Discover `codex_browser` and `shared_chrome_tab` in the current host. For v0.15.0 expect nine browser tools and 51 shared tools. A previously opened chat can retain an older catalog. An empty MCP resource list is normal. Search tools by server and exact action. The names may include a host prefix.
 2. **Server.** Call `tab_capabilities({})` before pairing. Check `serverVersion`, `tools`, `maxFillUtf16` and `automaticForeground` (the steps that need the task tab in front). To compare, pass the shared tool names actually exposed to this chat as `clientTools`, omitting any MCP prefix. An omitted list returns `missingFromClient: null`. An empty result array after comparison means every advertised tool was present. If the call itself is missing, check the registration below.
 3. **Extension.** In an automatic session, check `extensionVersion` with `tab_status`. To check without selecting a tab, use `tab_browsers`, select the intended profile with `tab_select_browser`, check status and finish with `tab_stop`. After pairing, `tab_diagnose({})` also reports the running version and page diagnostics. It returns no page text. If an older extension cannot diagnose, check its version on `chrome://extensions`. Installing new files and loading them into Chrome are separate steps.
 4. **Page.** After diagnosis request fresh `tab_regions` or `tab_read` results. Check the selected pane and page state before assuming the page is empty.
@@ -13,6 +13,12 @@ If `tab_browsers` returns an empty list, check **Enable automatic access** in Ch
 
 ## Recover without switching tabs
 
+- A coordinate click that did nothing is usually a conversion mistake or an old image. Capture again, convert with that capture's `region` and `scale`, and check the page has not moved. [Screenshot loop](shared-tab.md#screenshot-loop)
+- If calls stall or time out after a click or key, check `tab_dialog({"action":"status"})`. An open page dialog blocks the page. [Page dialogs](shared-tab.md#page-dialogs)
+- If the user pressed **Cancel** on Chrome's debugging bar or **Stop** on the page, the task has ended. Say so and wait for the user before reconnecting.
+- If browser control cannot start, another debugger such as DevTools may be attached to the tab. Ask the user to close it. Do not reload the page to work around it.
+- Missing cursor feedback alone is expected on hidden or unfocused pages, during sign-in or capture and on fast navigations. Check the [agent cursor settings](shared-tab.md#agent-cursor) and running extension version. Use the site's state to verify any change before retrying it.
+
 - An `extensionVersionWarning` on `tab_status` or `tab_diagnose` means Chrome is running an older build than the server expects. Compare `extensionVersion` with `expectedExtensionVersion`. Keep current shares intact. Use the [upgrade procedure](#registration-and-updates) after sharing ends. The explicit page scroll target requires 0.12.0 on both sides.
 - If opening or navigating reports an uncertain result, use `tab_list` for the intended origin before doing anything else. Look for the requested destination and `created` or `selected` flags. Avoid creating a duplicate tab.
 - If a control is unknown or expired, check the outcome first. If the intended change is still needed, use `tab_read` with a distinctive label or `tab_locate` with a few words. Copy the exact fresh `ref`.
@@ -20,7 +26,7 @@ If `tab_browsers` returns an empty list, check **Enable automatic access** in Ch
 - For a disconnected profile, use `tab_browsers`, match its ID, then `tab_select_browser` and list the intended origin. A side-panel task stays with its original profile. If that profile disconnected, start a new task from its panel.
 - If a new page is still loading, check the target origin and repeat the read once after it settles. Inspect `tab_list` before considering another open. A timed-out open may have created a tab.
 - When a control is missing, try `tab_locate` with a few label words. If it still cannot be found, check `tab_diagnose` for frames, canvas or editor limits. Get fresh references after diagnosis.
-- If another command is running, wait for its result. Stopping a batch cancels the remaining observations. Inspect the page after uncertain changes.
+- If another command is running, wait for its result. Stopping a batch cancels the steps that have not run. Inspect the page after uncertain changes.
 
 ## Unexpected reviews
 
@@ -68,7 +74,7 @@ Reloading **Codex Shared Tab** ends an active share. Leave an active share runni
 | `text_limit`, `fragment_limit`, `partial_row` or `byte_limit` | The view may have omitted text. Try a distinctive literal word in the relevant pane. Inspect adjacent visible rows as needed. |
 | `control_limit` | Use a short literal filter with `tab_read` and match the fresh controls. |
 | `unavailable` rows or `unavailable_limit` | The page has fields that cannot be used. [Report each reason](shared-tab.md#when-a-field-is-missing). |
-| `filtered`, `embedded_document` or `canvas` | The reader excluded content or encountered an unsupported surface. Preserve field protections. Describe the coverage limit. |
+| `filtered`, `embedded_document` or `canvas` | The reader excluded content. For an embedded page try `tab_frames`. For a canvas use a screenshot. Preserve field protections and describe the coverage limit. |
 
 ## Interrupted work
 

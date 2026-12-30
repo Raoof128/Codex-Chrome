@@ -70,6 +70,8 @@ export function createWorkflows({ hostName, notify, stopAll, browserId }) {
   let policy = {},
     managed = {},
     policyRevision = 0,
+    policyWrites = Promise.resolve(),
+    pendingPause = null,
     paused = false,
     running = null,
     recording = null;
@@ -87,12 +89,33 @@ export function createWorkflows({ hostName, notify, stopAll, browserId }) {
       if (revision !== policyRevision) return;
       policy = saved ?? {};
       managed = admin;
-      paused = Boolean(policy.paused);
+      paused = pendingPause !== null || Boolean(policy.paused);
     } catch {
       if (revision === policyRevision) paused = true;
     }
   }
   const ready = loadPolicy();
+
+  // Pause and Apply share a storage key. Serialize the entire read/modify/write
+  // so each request preserves the other one's most recent changes.
+  function updatePolicy(changes) {
+    const pauseAtRequest = pendingPause;
+    const write = policyWrites.then(async () => {
+      const saved = (await local("policy")) ?? {};
+      const next = {
+        ...saved,
+        ...changes,
+        paused: changes.paused ?? (pendingPause !== null || Boolean(saved.paused)),
+      };
+      await storage.set({ policy: next });
+      // An older write or its storage event must never lift a newer pause.
+      if (pendingPause === pauseAtRequest) pendingPause = null;
+      await loadPolicy();
+    });
+    // Report failures to the caller without blocking subsequent attempts.
+    policyWrites = write.catch(() => {});
+    return write;
+  }
 
   function alert(message) {
     if (chrome.notifications)
@@ -126,7 +149,7 @@ export function createWorkflows({ hostName, notify, stopAll, browserId }) {
     if (recording) void record(false).catch(() => {});
   }
 
-  async function launch({ prompt, id, image, model, scheduled = false }, direct = false) {
+  async function launch({ prompt, id, image, model, scheduled = false }, direct = false, canLaunch) {
     await ready;
     if (model !== undefined && !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/.test(model))
       throw Error("Use a Codex model ID or leave the model blank.");
@@ -141,6 +164,9 @@ export function createWorkflows({ hostName, notify, stopAll, browserId }) {
       throw Error("Resume access and enter a prompt.");
     const chat = id && ((await local("history")) ?? []).find((item) => item.id === id);
     if (running || paused || (id && !chat)) throw Error("Wait for the current task or start a new chat.");
+    // The originating tab may have changed during storage or policy reads.
+    // Keep this check synchronous and adjacent to the native handoff.
+    if (canLaunch && canLaunch() !== true) throw Error("The shared tab changed or sharing ended.");
     const port = chrome.runtime.connectNative(hostName);
     const job = { port, id: chat?.id ?? crypto.randomUUID(), prompt };
     running = job;
@@ -203,11 +229,11 @@ export function createWorkflows({ hostName, notify, stopAll, browserId }) {
   async function shortcuts() {
     return (await local("shortcuts")) ?? [];
   }
-  async function runShortcut(id, scheduled = false, expected) {
+  async function runShortcut(id, scheduled = false, expected, canLaunch) {
     const item = (await shortcuts()).find((x) => x.id === id);
     if (!item || (expected !== undefined && item.prompt !== expected))
       throw Error("Shortcut unavailable or changed.");
-    return launch({ prompt: item.prompt, scheduled });
+    return launch({ prompt: item.prompt, scheduled }, false, canLaunch);
   }
   if (storage) {
     chrome.storage.onChanged.addListener((changes, area) => {
@@ -332,12 +358,11 @@ export function createWorkflows({ hostName, notify, stopAll, browserId }) {
         // open panel must never prevent an emergency pause or widen access.
         if (message.paused) {
           policyRevision++;
+          pendingPause = Symbol();
           paused = true;
           stopAll();
         }
-        const saved = (await local("policy")) ?? {};
-        await storage.set({ policy: { ...saved, paused: message.paused } });
-        await loadPolicy();
+        await updatePolicy({ paused: message.paused });
         break;
       }
       case "policy": {
@@ -351,9 +376,7 @@ export function createWorkflows({ hostName, notify, stopAll, browserId }) {
             throw Error("Enter exact HTTPS origins without paths.");
         }
         if (!["manual", "auto", "trusted", "yolo"].includes(mode)) throw Error();
-        const saved = (await local("policy")) ?? {};
-        await storage.set({ policy: { allow, block, mode, trusted, paused: saved.paused === true } });
-        await loadPolicy();
+        await updatePolicy({ allow, block, mode, trusted });
         break;
       }
       default:

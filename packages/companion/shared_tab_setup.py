@@ -22,6 +22,16 @@ from packages.shared_tab.wire import WireError
 
 EXTENSION_FILES = (
     "manifest.json",
+    "cdp.mjs",
+    "commands.mjs",
+    "dialogs.mjs",
+    "effects.js",
+    "form.mjs",
+    "frames.mjs",
+    "hud.js",
+    "pixel.mjs",
+    "rank.mjs",
+    "script.mjs",
     "page.mjs",
     "scroll.mjs",
     "worker.mjs",
@@ -148,7 +158,19 @@ def _audit(target: Path, root: Path) -> dict[str, str]:
     _owned(target, directory=True)
     _owned(target / "extension", directory=True)
     installed = {p.name for p in (target / "extension").iterdir()}
-    v070 = set(EXTENSION_FILES) - {"flight.svg", "ui.css", "ui.mjs"}
+    v0140 = set(EXTENSION_FILES) - {
+        "cdp.mjs",
+        "commands.mjs",
+        "dialogs.mjs",
+        "form.mjs",
+        "frames.mjs",
+        "hud.js",
+        "pixel.mjs",
+        "rank.mjs",
+        "script.mjs",
+    }
+    v0131 = v0140 - {"effects.js"}
+    v070 = v0131 - {"flight.svg", "ui.css", "ui.mjs"}
     legacy = v070 - {
         "automatic.mjs",
         "inspector.mjs",
@@ -165,7 +187,14 @@ def _audit(target: Path, root: Path) -> dict[str, str]:
         OWNER,
         "host.pyz",
         "extension",
-    } or installed not in (set(EXTENSION_FILES), v070, legacy, legacy - {"scroll.mjs"}):
+    } or installed not in (
+        set(EXTENSION_FILES),
+        v0140,
+        v0131,
+        v070,
+        legacy,
+        legacy - {"scroll.mjs"},
+    ):
         raise ValueError(
             "Unexpected files in the installed Chrome bundle. They have been preserved."
         )

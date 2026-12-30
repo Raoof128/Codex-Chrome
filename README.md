@@ -1,8 +1,8 @@
 # Codex Chrome Companion
 
-**v0.13.1 for macOS** · [Background work](#background-work) · [Install](#install) · [YOLO mode](#yolo-mode) · [Sign-in](#sign-in-in-yolo) · [Uploads](#upload-a-file) · [Upgrade](#upgrade-an-existing-installation) · [Read without scrolling](#read-without-scrolling) · [Read a conversation](#read-a-conversation) · [Troubleshoot](#troubleshooting) · [Verification](#verification)
+**v0.15.0 for macOS** · [New in 0.15.0](#new-in-0150) · [Background work](#background-work) · [Install](#install) · [YOLO mode](#yolo-mode) · [Sign-in](#sign-in-in-yolo) · [Uploads](#upload-a-file) · [Upgrade](#upgrade-an-existing-installation) · [Read without scrolling](#read-without-scrolling) · [Read a conversation](#read-a-conversation) · [Troubleshoot](#troubleshooting) · [Verification](#verification)
 
-Work in Chrome from Codex, Claude Code or the extension’s side panel. Turn on automatic access once to connect to existing and new signed-in HTTPS tabs on request. Manual single-tab sharing is still available. The [release history](evidence/runtime/README.md) covers the current sign-in controls, text extraction and the YOLO default.
+Work in Chrome from Codex, Claude Code or the extension’s side panel. Turn on automatic access once to connect to existing and new signed-in HTTPS tabs on request. Manual single-tab sharing is still available. The [release history](evidence/runtime/README.md) covers earlier releases. See [what was checked for 0.15.0](#verification) and what was not.
 
 | What you want | What to ask Codex | How it works |
 | --- | --- | --- |
@@ -10,22 +10,56 @@ Work in Chrome from Codex, Claude Code or the extension’s side panel. Turn on 
 | Open your regular Chrome | “Bring my main Chrome forward.” | Chrome comes forward by default. Ask to confirm first for a Mac prompt in a standard session. |
 | Use an existing tab | “Read my open GitHub tab and summarize the visible checks.” | Codex finds a matching HTTPS tab by origin. It asks for clarification if the target is ambiguous. |
 | Compare multiple sites | “Open these two URLs in a new Codex group in my regular Chrome, then compare their tables.” | New tabs open in the background and share your login state. |
+| Click around a canvas or custom app | “Play the next move on the board in my chess tab.” | Codex takes a screenshot, clicks at a position and takes another to check. |
+| Fill a whole form | “Fill in the booking form with these details. Do not submit.” | Up to 25 listed fields in one step. |
+| Read an embedded page | “What address does the map on this page show?” | Codex lists the frames and reads the one you mean. |
+| Answer a page dialog | “A confirm box appeared. Cancel it.” | Codex reads the dialog and answers as you say. |
+| Record a demo | “Record adding the item to the basket.” | A short GIF of the task tab. You check it before sharing. |
 | Read a long page | “Find the renewal date in the article in my current Chrome tab.” | Codex searches the loaded text before scrolling. |
 | Use Chrome autofill | “Use my main Chrome and fill the sign-in form on example.org using Chrome autofill.” | Codex checks the origin and focuses the field. Chrome controls saved passwords. |
 | [Attach a file](#upload-a-file) | “Attach my video to the current form and wait before submitting.” | You pick one file in the toolbar. Codex checks the site for progress. |
 | Use the panel | “Summarize the selected page. Save a short report.” | The extension sends the task to your local Codex CLI. |
 | Rehearse an approved record update | [Operate a fixture](#operate-a-fixture) | A separate broker and operator console control synthetic data. |
 
-The [browser guide](skills/codex-chrome-companion/references/public-browsing.md) covers nine tools in `codex_browser`. The [signed-in guide](skills/codex-chrome-companion/references/shared-tab.md) covers all 47 tools in `shared_chrome_tab`. The nine [fixture tools](#fixture-mcp-tools) belong to `chrome_companion`.
+The [browser guide](skills/codex-chrome-companion/references/public-browsing.md) covers nine tools in `codex_browser`. The [signed-in guide](skills/codex-chrome-companion/references/shared-tab.md) covers all 51 tools in `shared_chrome_tab`. The nine [fixture tools](#fixture-mcp-tools) belong to `chrome_companion`.
+
+## New in 0.15.0
+
+- **Click from screenshots.** `tab_screenshot` then `tab_computer` can click, double-click, drag, hover, scroll, type and press shortcuts at a position, so canvas pages, maps and custom widgets are reachable. Screenshots can be cropped to look closer. Ordinary filled fields are visible in captures; fields recognised as private are covered.
+- **Background capture and input.** Both work while the task tab is hidden or its window is minimised.
+- **A display around the page.** While a task has access, the task page shows an edge glow and a small panel with the task's state and a **Stop** button that ends that task. It is absent on sign-in pages and after a navigation until the next read. The disposable public browser does not show it. **Access → Show screen glow and task status** turns it off; it starts on.
+- **Forms, frames and dialogs.** `tab_form` fills several fields, `tab_frames` reads embedded pages and `tab_dialog` answers alert, confirm, prompt and leave-page boxes.
+- **Page scripts, off by default.** `tab_script` runs JavaScript only after you turn on **Access → Page scripts** and confirm the **Turn on page scripts?** prompt.
+- **Several steps in one call.** `tab_batch` runs up to 12 clicks, fills, scrolls, screenshots and reads, and stops at the first error.
+- **See the result straight away.** `tab_computer` and `tab_batch` can return a fresh screenshot with their result.
+- **New tabs are reported.** If a page opens a tab during an action, Codex is told and stays on its own tab until it chooses the new one.
+- **A notification when a task finishes.** Turn on **Access → Enable notifications**. Codex and Claude Code tasks then tell you when they end, unless you are already looking at the page.
+- **Optional tidy-up.** At the end of a task Codex can close pages it opened only to look something up. It keeps your own tabs, any tab you viewed, moved or pinned, and any page it clicked or typed in.
+- **Longer demo recordings** of the task tab, up to 50 frames, recorded in the background. The display and private fields are left out of the frames.
+
+Chrome shows its own bar saying that Codex Shared Tab is debugging the browser, in every window of that profile. **Cancel** on that bar stops the task. The [research record](evidence/runtime/claude-parity-0.15.0.md) compares these features with Claude in Chrome from public documentation, and lists what is still unverified.
+
+To use them, [update](#upgrade-an-existing-installation), start a new chat and describe the task. In Codex, name Chrome Companion or `$codex-chrome-companion`. In Claude Code, ask for your Chrome tab with the [servers and skill installed](#use-it-in-claude-code). If you also have Claude in Chrome connected, say which one you want. The [screenshot loop](skills/codex-chrome-companion/references/shared-tab.md#screenshot-loop) explains what the agent does.
 
 ## Background work
 
-Automatic access works in the background by default. Try “Use my main Chrome to open https://example.org and summarize the page.” Codex opens an inactive tab in a green **Codex** group. You can keep typing in another tab or app. For an existing tab, name the site or page. If you say “this tab”, keep it selected until Codex connects. After that, switching tabs or windows keeps the task on its original page. From 0.12.0 onward, the first new group stays in the selected task’s window even if you have switched windows. Later tabs join that same group.
+Automatic access works in the background by default. Try “Use my main Chrome to open https://example.org and summarize the page.” Codex opens an inactive tab in a blue **Codex** group. You can keep typing in another tab or app. For an existing tab, name the site or page. If you say “this tab”, keep it selected until Codex connects. After that, switching tabs or windows keeps the task on its original page. From 0.12.0 onward, the first new group stays in the selected task’s window even if you have switched windows. Later tabs join that same group.
 
-- Codex can read, search, scroll, click, fill ordinary fields and navigate in the task tab. Changes there are real. Avoid editing the same page at the same time. **Command+Shift+U** stops all tasks. Switching tabs does not stop automatic access.
-- Review rules still apply. If an action needs approval, select the task tab and open the extension icon. Screenshots, recordings, debugging, sign-in entry, file actions, resizing and shortcut handoffs need that tab in front. Codex will wait for your involvement or report the requirement. It will never switch to your current tab as a fallback.
+- Codex can read, search, scroll, click, type, fill ordinary fields, take screenshots and navigate in the task tab. Changes there are real. Avoid editing the same page at the same time. **Command+Shift+U** stops all tasks. Switching tabs does not stop automatic access.
+- Review rules still apply. If an action needs approval, select the task tab and open the extension icon. Sign-in entry, file actions, resizing and shortcut handoffs need that tab in front. Debugging, console, network and GIF recording work in the background. Codex will wait for your involvement or report the requirement. It will never switch to your current tab as a fallback.
 - Some sites pause while hidden. Chrome can freeze or discard a tab. Restore it yourself and have Codex read again before continuing. Check the result of an interrupted action before retrying it.
 - Manual code pairing keeps its original foreground rules. An explicit request to bring Chrome forward still uses the launcher.
+
+## Follow the agent cursor
+
+Watch the focused task page to see where Companion acts. The sky blue pointer glides between controls, changes to a hand for hover or drag and becomes a text cursor for typing. A ring marks a click. A small arrow shows the direction a page or pane moved. A fast navigation may replace the page before you see the animation.
+
+Open the **Codex side panel** to see brief activity such as **Searching the page** or **Filling a field**, even when the selected task runs in the background. The panel shows one activity at a time across the profile. It sends panel prompts to Codex. Both Codex and Claude Code actions through Companion can trigger the indicator. See [tool search and inspection examples](skills/codex-chrome-companion/references/shared-tab.md#tool-search-and-inspection-examples) for both clients.
+
+- **Access → Show agent cursor** controls the shared-page animation independently of site permissions. It starts on. Turning it off leaves the panel indicator, reviews and sessions intact. Reduced motion or forced colours give you a static cue.
+- The cursor leaves your mouse and keyboard alone. Switching away clears the cue. Background actions never replay when you return. Companion keeps the cursor out of its own screenshots and sign-in entry.
+- The disposable public browser also shows brief cues for supported interactions. It runs separately from the extension settings and keeps website JavaScript disabled.
+- A cue shows where an action took place. Check the site's response before reporting success or trying again. The overlay contains a fixed label and geometry. Sites can observe the temporary display element in their DOM.
 
 ## Install
 
@@ -135,9 +169,17 @@ Codex can also enter a username or password you explicitly supplied for that sit
 
 ## Privacy and authority
 
-The full extension declares Chrome debugger access at install time. `tab_debug` starts visible debugging for the selected tab. Switch away or choose **Stop debugger** in the toolbar to discard logs. The extension also declares storage, side panel, alarms, native messaging, scripting and temporary tab access. Persistent HTTPS access and groups, notifications and Save As permissions are requested separately. Review the [manifest](extension/shared-tab/manifest.json) and [Chrome permission guide](https://developer.chrome.com/docs/extensions/reference/api/permissions).
+The full extension declares Chrome debugger access at install time. Screenshots, coordinate input and dialog answers use it, and `tab_debug` uses it to collect console and network records. Chrome shows its debugging bar for as long as the debugger is attached. Choose **Stop debugger** in the toolbar to discard logs. On a manual share, switching away does too. The extension also declares storage, side panel, alarms, native messaging, scripting and temporary tab access. Persistent HTTPS access and groups, notifications and Save As permissions are requested separately. Review the [manifest](extension/shared-tab/manifest.json) and [Chrome permission guide](https://developer.chrome.com/docs/extensions/reference/api/permissions).
 
 Automatic access can expose signed-in content to a local MCP client and its model. Only use trusted local software and workspaces. The local socket uses a private installation key. Processes with unrestricted access to your macOS account can also read that key. This is not a security boundary against such processes. Site lists restrict Companion operations, not every page request or another connector. Page content and logs may contain private data. Screenshots and GIFs can include anything visible. Check the viewport before approving. Use Chrome autofill for passwords. Leave CAPTCHA, payments and irreversible decisions to the user. Keep private data out of issue reports.
+
+Know these limits before you rely on 0.15.0.
+
+- **Masking and protection are detection.** Automatic screenshots cover recognised identity, card and username fields and autofilled fields, and refuse the whole page while a password, one-time code or payment field is visible. Protected fields are refused for input. Ordinary text you typed stays visible, and private data shown as page text, an image or a canvas is not covered. Manual shares refuse any page with a frame or a filled field.
+- **A coordinate click is a real click.** It can submit, delete or send. In YOLO nothing asks first.
+- **There is no safety classifier.** Companion does not judge whether page text is trying to instruct the agent. Claude in Chrome's default mode screens actions on Anthropic's side. Companion relies on fixed refusals, origin checks, site lists, review and your Stop button.
+- **Page scripts can read anything on the page**, including values the readers withhold. Leave them off unless a task needs them.
+- **The on-page display is feedback.** A website can detect that an extra element exists. It does not confirm that an action worked.
 
 ## Upgrade an existing installation
 
@@ -159,8 +201,8 @@ codex mcp get shared_chrome_tab
 
    If the differences are just the update, run `test -d "$installed" && cp -R skills/codex-chrome-companion/. "$installed/"`. Repeat for each client you use. Keep a single copy for Codex.
 
-2. **Reload disconnects an active share.** You can leave the files staged until the share ends. Then choose **Reload** on the Codex Shared Tab card at `chrome://extensions`. Check that the card displays **0.13.1**. Check whether automatic access is still on. If Chrome requests permissions, review them before enabling access.
-3. Start a new Codex chat in the registered project. Ask Codex to check `tab_capabilities` for server version `0.13.1`, 47 shared tools and `maxFillUtf16` of 32,000. In an automatic session, `tab_status` reports `extensionVersion`. After pairing you can also use `tab_diagnose` without returning page text. Discover panes after diagnostics.
+2. **Reload disconnects an active share.** You can leave the files staged until the share ends. Then choose **Reload** on the Codex Shared Tab card at `chrome://extensions`. Check that the card displays **0.15.0**. Check whether automatic access is still on. If Chrome requests permissions, review them before enabling access.
+3. Start a new Codex chat in the registered project. Ask Codex to check `tab_capabilities` for server version `0.15.0`, 51 shared tools and `maxFillUtf16` of 32,000. In an automatic session, `tab_status` reports `extensionVersion`. After pairing you can also use `tab_diagnose` without returning page text. Discover panes after diagnostics.
 
 A call to `tab_capabilities` without arguments lists server support. To compare the tools in a particular chat, pass its actual shared tool names in `clientTools`, including the `tab_` prefix and omitting any server prefix. If the running extension is older than the server, `tab_status` and `tab_diagnose` include an `extensionVersionWarning`. The warning uses existing version metadata and leaves sharing intact. See [how to interpret the comparison](skills/codex-chrome-companion/references/recovery.md#check-each-layer).
 
@@ -197,7 +239,7 @@ Unlock the conversation yourself before reading. Codex can use the following seq
 | Move | `tab_scroll_region` | Use the same scrollable pane. Check `scroll.moved`, position and the new rows. |
 | Wait | `tab_wait` | If rendering is delayed, wait on that pane. The deadline defaults to 1,500 ms and accepts 250 to 5,000 ms. |
 
-If a view returns `pending`, `truncated` or entries in `reasons`, report the portion actually observed. Unloaded history, embedded frames, closed shadow roots, canvas text and editable drafts may be unavailable. A missing match cannot establish that a message never existed.
+If a view returns `pending`, `truncated` or entries in `reasons`, report the portion actually observed. Unloaded history, embedded frames, closed shadow roots, canvas text and editable drafts may be missing from pane reads. A screenshot or `tab_frames` can cover some of these. A missing match cannot establish that a message never existed.
 
 Pane references expire after two minutes of inactivity. Discover fresh panes after another listing, a page-wide read or scroll, diagnostics, a thread change, navigation or a recovered share. Before clicking or filling, get a fresh control `ref` with `tab_read`.
 
@@ -231,10 +273,10 @@ A field Codex cannot use appears under `unavailable` in the `tab_read` result, w
 | `readonly` or `disabled` | The website does not accept input there yet. |
 | `unlabelled` | No visible text identifies the field. Describe it to Codex or fill it yourself. |
 | `external_form`, `external_link` or `new_window` | The control leaves the site or opens another window. This includes the submit button and file fields of a form that sends its data to another site. |
-| `embedded_document` | The field is inside a frame from this or another site. Frame contents are not read. |
+| `embedded_document` | The field is inside a frame. `tab_frames` can read frame text, but `tab_fill` cannot reach into it. |
 | `unsupported` or `unclear_item` | The control type is not supported, or its target is ambiguous. |
 
-Closed shadow components, canvas forms and anything the site hides from assistive technology stay invisible. Some sites only reveal a form once its tab is showing. If a field is still missing, select the task tab and ask Codex to read it again.
+Closed shadow components, canvas forms and anything the site hides from assistive technology are not listed as fields. Codex can try them from a screenshot. Some sites only reveal a form once its tab is showing. If a field is still missing, select the task tab and ask Codex to read it again.
 
 ## Enter longer text
 
@@ -243,6 +285,14 @@ Closed shadow components, canvas forms and anything the site hides from assistiv
 Use `tab_read` to find a text, search, email, phone, number, date or web address field, a textarea or an empty rich text editor. `tab_fill` replaces its value in one operation. Ordinary drafts use review unless YOLO or a trusted-site rule applies. The limit is **32,000 UTF-16 units**. Some emoji take two units. Shorter website limits still apply. Paragraphs need a textarea or a rich text editor. Dates use `YYYY-MM-DD` and times use 24-hour `HH:MM`. A rich text editor accepts plain text only while it is empty, so an existing draft or signature stays as it is. Some editors refuse the text, and Codex reports that.
 
 Line endings are normalized before review. The popup shows the remaining review time. Focus the preview to scroll through the full text. **Deny**, **Allow once** and **Stop sharing** stay visible during review. Drafts over 256 units have 75 seconds for review. Shorter entries and reviewed clicks have 45 seconds. A successful fill checks the immediate field value. A site may change it later. Verify the result before any submission or retry.
+
+## Click from screenshots
+
+> Open the drawing app in my Chrome tab and draw a box around the second chart.
+
+Codex takes a screenshot, works out the position, acts once and takes another screenshot. It prefers listed controls when a page has them. Positions are in CSS pixels, converted from each screenshot's region and scale. See the [screenshot loop](skills/codex-chrome-companion/references/shared-tab.md#screenshot-loop).
+
+If a box such as “Are you sure?” blocks the page, Codex can report it and answer the way you asked. Without instructions it should ask you or dismiss it. Chrome may cancel a dialog from a hidden tab before Codex is watching, and confirmations that look private or financial, or are too long to show, are left to you. Recording a demo with `tab_gif` saves a short GIF to your downloads. Check it for private details before you share it.
 
 ## Upload a file
 
@@ -253,7 +303,7 @@ Keep the task tab in front. When Codex requests the file, open **Codex Shared Ta
 | Where you choose the file | Maximum per file | Supported files |
 | --- | --- | --- |
 | Website form via the toolbar, Chrome 148+ with Companion 0.13.1+ | **10 GiB** (10,737,418,240 bytes) | PNG, JPEG, WebP, GIF, PDF, TXT, CSV, XLSX, DOCX, PPTX, MP4, MOV and WebM |
-| Website form via the toolbar, Chrome 127–147 with Companion 0.13.1 | **10 MiB** | Same formats |
+| Website form via the toolbar, Chrome 127–147 with Companion 0.13.1+ | **10 MiB** | Same formats |
 | Side panel chat image preview | **10 MB** | PNG, JPEG and WebP |
 
 Websites can impose smaller limits and accept fewer formats. Image-only requests allow PNG, JPEG, WebP and GIF. For a website upload, the [toolbar picker](skills/codex-chrome-companion/references/shared-tab.md#attach-one-file) sends the selected name and contents to the page. Codex receives an attachment status and byte count from `tab_upload`. It takes no local file path.
@@ -276,8 +326,14 @@ The site may start uploading as soon as you choose the file. **Attached** means 
 | No Mac dialog appears for regular Chrome | The default skill and a CLI session launched in YOLO can both skip this dialog. To request it, use a standard interactive session and ask to confirm the launch. Check for a pending approval in Codex. To check the launcher by itself, run `make main-chrome-smoke` and review the Mac prompt. |
 | The new server is installed but Chrome still limits entry to 256 | Check the running extension card, finish any active share, reload the extension and pair in a fresh chat. Also check the field’s own limit. |
 | Messages appear in Chrome but the read is empty | Check the selected tab and pane. Inspect `pending` and `reasons`. Try one visible word with `tab_find` after rendering settles. |
+| The page changes without showing a cursor | Check [Show agent cursor](#follow-the-agent-cursor), the running extension version and whether the task page has focus. A hidden task can still act. Verify the result before repeating anything. |
 | The toolbar still says 10 MiB | Check Chrome is 148+ and the running extension is 0.13.1 or newer. [Reload after active shares end](#upgrade-an-existing-installation). The [chat image limit](#upload-a-file) is separate. |
 | The file attached but the upload appears stuck | Check the site’s progress or rejection message and whether it requires a separate submission. Avoid attaching the file a second time while the result is unclear. |
+| A Chrome bar says an extension is debugging the browser | Expected while a task has access. **Cancel** stops the task. |
+| Coordinate clicks land in the wrong place | The page moved after the screenshot, or the image position was not converted. Ask Codex to capture again. |
+| Calls stall after a click | A page dialog may be open. Ask Codex to check `tab_dialog`. |
+| Browser control will not start | Close DevTools or another debugger on that tab. |
+| Codex says page scripts are off | Turn on **Access → Page scripts** only if the task needs them. |
 | A click or fill timed out | Inspect the result before considering another action. Never automatically repeat an uncertain write. |
 
 See [connection and reader recovery](skills/codex-chrome-companion/references/recovery.md) for diagnostic fields and failure modes.
@@ -345,6 +401,10 @@ Each client has space for 32 pending handoff notices. In the operator console, u
 
 ## Verification
 
+The [0.15.0 test record](evidence/runtime/README.md#30-december-2026--v0150-act-on-the-page) covers the merged build. `tests/parity_smoke.mjs` drives a real Chrome for Testing window through the MCP server, native host and extension. Its 20 checks passed with the task tab hidden behind another tab and again with its window minimised. They used local fixture pages and a disposable profile, before the final colour change. The full end-to-end run was not finished. A personal Chrome profile, live websites, a live model, other Spaces and full-screen apps were not tested. The entries below belong to earlier versions.
+
+The [0.14.0 agent audit](evidence/runtime/agent-audit-0.14.0.md) covers the cursor, side panel, Claude Code integration, tool search, JavaScript inspection and access controls. The [local test record](evidence/runtime/README.md#30-december-2026--v0140-agent-cursor) lists the checks and remaining desktop verification.
+
 The [0.13.1 test record](evidence/runtime/README.md#26-december-2026--v0131-file-uploads) covers 450 passing tests and [all 65 MCP tools](evidence/runtime/tool-coverage-0.13.1.json). The full run checked attachment at 10 GiB and rejection one byte over. A separate `--uploads` run streamed all 10 GiB to a local HTTPS server. Additional tests verified reviewed MOV, WebM and MP4 submissions. See the [installation checks](evidence/runtime/README.md#27-december-2026--v0131-codex-installation) and [changelog](CHANGELOG.md).
 
 For the full local run, install Chrome for Testing using the command below, have both Codex hosts available and close the native fixture controller. Run `make panel` and then `AXE=/absolute/path/to/axe.min.js make e2e`. The suite uses temporary profiles and synthetic data. Run the full transfer, public, model and personal Chrome checks separately. `make main-chrome-smoke` uses the Mac confirmation, which a launch with `userIntent` skips.
@@ -355,7 +415,8 @@ The [runtime history](evidence/runtime/README.md) links earlier tests, including
 | --- | --- |
 | `make e2e` | Run the full local suite on macOS, including the UI audit, both Codex hosts, Swift controller, manual and two-profile Chrome exercises. Fails on any unexercised MCP tool. The local result is `.local/e2e/coverage.json`. Set `AXE` to the absolute path of `axe.min.js` from axe-core 4.11.4 to reproduce the accessibility checks. Temporary test windows can take focus during launcher verification. |
 | `make check` | Checks the original pack, protocol fixtures, runtime, browser and SDK tests, then runs the 17 chat scenarios in strict mode. |
-| `make ui-audit` | Check 24 synthetic screens and generate screenshots in `dist/companion-ui-0.13.1/`. Set `AXE` to the absolute path of a local `axe.min.js` to include accessibility checks. |
+| `node tests/shared_tab_smoke.mjs --cursor` | Exercise the extension, native host and MCP in a temporary headless Chrome for Testing profile. Check click counts, tab isolation and cleanup on switching or stopping. |
+| `make ui-audit` | Check 33 synthetic screens and generate screenshots in `dist/companion-ui-0.15.0/`. Set `AXE` to the absolute path of a local `axe.min.js` to include accessibility checks. |
 | `node tests/chat_reader_audit.mjs --strict` | Run only the chat scenarios against intercepted, synthetic HTML in a fresh Chrome profile. A gap fails the run. |
 | `make mcp-smoke` | The nine-tool workflow through the shipped launcher, with two enrolled clients, real Chrome and an independent database grader. |
 | `make host-smoke` | Checks the tool catalogs, pairing lifecycle, disposable browsing and fixture workflow through the CLI and desktop-bundled host. It does not drive the desktop GUI. |
@@ -375,4 +436,4 @@ The [runtime history](evidence/runtime/README.md) links earlier tests, including
 | `make smoke` | The original 24 deterministic Chrome replays across three fixture families. |
 | `make fixture-probes` | Document identity, retirement of fixture sessions and handshakes with the fixture host. |
 | `make panel` | Build the local native control panel. |
-| `make package` | Build `dist/codex-chrome-companion-0.13.1.zip` from the source allowlist, skill, documentation and synthetic evidence. |
+| `make package` | Build `dist/codex-chrome-companion-0.15.0.zip` from the source allowlist, skill, documentation and synthetic evidence. |

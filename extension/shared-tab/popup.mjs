@@ -1,5 +1,5 @@
 import { access } from "./automatic.mjs";
-import { el, signal } from "./ui.mjs";
+import { el, signal, taskList } from "./ui.mjs";
 let displayed,
   revision = 0,
   timer;
@@ -17,7 +17,115 @@ function detail(title, content) {
   el("details").append(key, value);
   return value;
 }
+// Characters that hide, reorder or pose as ordinary space are spelled out.
+const hidden = /[^\P{C}\n\t]|\p{Default_Ignorable_Code_Point}|[\u2028\u2029\u2800]|[^\S\n\t ]/gu;
+const bidi = /\p{Bidi_Control}/gu;
+// Text to be entered keeps the joiners that Persian words and emoji need.
+const unseen = new RegExp("(?![\\u200c\\u200d\\ufe0f])(?:" + hidden.source + ")", "gu");
+function reveal(text, pattern) {
+  const parts = document.createDocumentFragment();
+  let last = 0,
+    count = 0;
+  for (const found of text.matchAll(pattern)) {
+    const mark = document.createElement("mark");
+    mark.textContent = "[U+" + found[0].codePointAt(0).toString(16).toUpperCase().padStart(4, "0") + "]";
+    parts.append(text.slice(last, found.index), mark);
+    last = found.index + found[0].length;
+    count++;
+  }
+  parts.append(text.slice(last));
+  return { parts, count };
+}
+// Page-derived words must not reorder what the user is asked to approve.
+function pageDetail(title, content) {
+  const value = detail(title, content);
+  if (value) value.replaceChildren(reveal(String(content), bidi).parts);
+  return value;
+}
+function codeBlock(code) {
+  const lines = code.split("\n").length;
+  const value = detail(
+    "Code to run (" + lines.toLocaleString() + (lines === 1 ? " line, " : " lines, ") +
+      code.length.toLocaleString() + " characters)",
+    code,
+  );
+  const block = document.createElement("pre");
+  const { parts, count } = reveal(code, hidden);
+  block.className = "code";
+  block.tabIndex = 0;
+  block.setAttribute("role", "region");
+  block.setAttribute("aria-label", "Code to run");
+  block.append(parts);
+  // Right-to-left words stay readable, each sealed so it cannot move its neighbours.
+  for (const node of [...block.childNodes]) {
+    if (node.nodeType !== Node.TEXT_NODE) continue;
+    const pieces = node.data.split(/([\p{Script=Arabic}\p{Script=Hebrew}]+)/u);
+    if (pieces.length < 2) continue;
+    node.replaceWith(
+      ...pieces.map((piece, index) => {
+        if (!(index % 2)) return piece;
+        const word = document.createElement("bdi");
+        word.dir = "rtl";
+        word.textContent = piece;
+        return word;
+      }),
+    );
+  }
+  value.replaceChildren(block);
+  if (count) {
+    const note = document.createElement("p");
+    note.textContent =
+      "Warning: " + count + (count === 1 ? " hidden character is" : " hidden characters are") +
+      " shown as [U+code].";
+    note.className = "code-warning";
+    value.prepend(note);
+  }
+}
+function draft(title, text, empty) {
+  const value = detail(title, text || empty);
+  if (text) value.replaceChildren(reveal(text, unseen).parts);
+  value.className = "fill-preview";
+}
+// Refuse the review unless everything that will be done can be shown.
+function complete(pending) {
+  const string = (value) => typeof value === "string";
+  const { op, action, fields } = pending;
+  if (!Object.hasOwn(actionNames, op)) return false;
+  if (["form", "pixel", "dialog", "script"].includes(op) && !(string(pending.label) && pending.label)) return false;
+  if (Object.hasOwn(variants, op) && !Object.hasOwn(variants[op], action)) return false;
+  if (pending.text !== undefined && !string(pending.text)) return false;
+  if (op === "fill") return string(pending.text);
+  if (op === "script") return string(pending.code) && !!pending.code;
+  if (op === "pixel" && action === "type") return !!pending.text;
+  if (op === "pixel" && action === "key") return string(pending.keys) && !!pending.keys;
+  if (op === "form")
+    return (
+      Array.isArray(fields) &&
+      fields.length > 0 &&
+      (pending.fieldCount === undefined || pending.fieldCount === fields.length) &&
+      fields.every((field) => string(field?.label) && string(field?.value))
+    );
+  return true;
+}
+function fieldList(fields) {
+  const value = detail("Fields (" + fields.length + ")", " ");
+  const list = document.createElement("ol");
+  for (const field of fields) {
+    const item = document.createElement("li"),
+      name = document.createElement("strong"),
+      entry = document.createElement("span");
+    name.dir = entry.dir = "auto";
+    name.append(reveal(field.label || "Unnamed field", unseen).parts);
+    entry.append(reveal(field.value || "Clear the field", unseen).parts);
+    entry.className = "fill-preview";
+    item.append(name, entry);
+    list.append(item);
+  }
+  value.replaceChildren(list);
+}
+// Only these can be approved. Anything else is refused by review().
 const actionNames = {
+  click: "Click a control",
   fill: "Fill a field",
   screenshot: "Capture the visible tab",
   upload: "Attach a file",
@@ -28,6 +136,24 @@ const actionNames = {
   resize: "Resize the window",
   shortcut_run: "Run a shortcut",
   select_option: "Choose an option",
+  form: "Fill a form",
+  script: "Run JavaScript on this page",
+  pixel: "Act at a point on the page",
+  dialog: "Answer a page dialog",
+};
+const variants = {
+  pixel: {
+    left_click: "Click at a point",
+    right_click: "Right-click at a point",
+    double_click: "Double-click at a point",
+    triple_click: "Triple-click at a point",
+    hover: "Hover over a point",
+    drag: "Drag on the page",
+    scroll: "Scroll the page",
+    type: "Type text",
+    key: "Press keys",
+  },
+  dialog: { accept: "Accept a page dialog", dismiss: "Dismiss a page dialog" },
 };
 function review(pending) {
   clearInterval(timer);
@@ -48,30 +174,45 @@ function review(pending) {
   el("details").replaceChildren();
   el("details").scrollTop = 0;
   el("remaining").hidden = true;
-  el("allow").disabled = el("deny").disabled = false;
+  // Allow stays off until every detail below has been drawn.
+  el("allow").disabled = true;
+  el("deny").disabled = false;
   if (!pending) return;
+  if (!complete(pending)) throw Error("Incomplete review");
   detail(
     "Action",
-    actionNames[pending.op] || (pending.kind === "link" ? "Follow a link" : "Click a control"),
+    variants[pending.op]?.[pending.action] ||
+      (pending.op === "click" && pending.kind === "link" ? "Follow a link" : actionNames[pending.op]),
   );
+  // The code comes first, so it is on screen before anything a page supplied.
+  if (pending.op === "script") {
+    detail("Before you allow", "It runs with your signed-in access and can read or change anything on this page.");
+    codeBlock(pending.code);
+  }
   if (immediate) detail("YOLO", "Choosing a file attaches it immediately.");
   if (pending.op === "upload") {
     picker.accept = pending.accept || "";
     const limit = pending.fileProbe instanceof Blob ? "10 GiB" : "10 MiB";
     detail("File", (pending.imagesOnly ? "One image" : "One document, image or video") + " up to " + limit);
   }
-  detail("Target", pending.label);
-  detail("Option", pending.option);
-  detail("Context", pending.context);
-  detail("Destination", pending.destination);
-  if (pending.op === "fill") {
-    const text = pending.text;
-    if (typeof text !== "string") throw Error("Missing draft");
-    detail(
-      "Text to enter (" + text.length.toLocaleString() + " UTF-16 units)",
-      text || "Clear the field",
-    ).className = "fill-preview";
-  }
+  pageDetail("Target", pending.label);
+  pageDetail("Option", pending.option);
+  // A script's context repeats its code, which is already shown above.
+  if (pending.op !== "script") pageDetail("Context", pending.context);
+  pageDetail("Destination", pending.destination);
+  if (pending.op === "form") fieldList(pending.fields);
+  if (pending.keys) detail("Keys", pending.keys + (pending.repeat > 1 ? " × " + pending.repeat : ""));
+  const { text } = pending;
+  if (["fill", "pixel", "dialog"].includes(pending.op) && text !== undefined)
+    draft(
+      (pending.op === "dialog" ? "Answer to enter" : "Text to enter") +
+        " (" + text.length.toLocaleString() + " UTF-16 units)",
+      text,
+      "Clear the field",
+    );
+  else if (pending.op === "dialog" && pending.action === "accept")
+    detail("Answer", "A prompt keeps the website's default text.");
+  el("allow").disabled = false;
   if (Number.isFinite(pending.expiresAt)) {
     el("remaining").hidden = false;
     const tick = () => {
@@ -163,6 +304,9 @@ async function refresh() {
     el("stop").querySelector("span").textContent = state.chats ? "Stop all sessions" : "Stop sharing";
     el("stop").hidden = !(state.shared || state.connecting || state.elsewhere || state.chats);
     offers(state.offers);
+    // One task on this tab is already described above.
+    const tasks = state.tasks ?? [];
+    taskList(el("tasksArea"), tasks.length > 1 || !state.shared ? tasks : [], taskAction, el("stop"));
     if (state.shared || state.connecting) el("code").value = "";
     // Do not reset scroll or a chosen file on unrelated status updates.
     if (changed) review(pending);
@@ -183,6 +327,16 @@ async function submit(ui, extra = {}) {
     if (!result?.ok) message(result?.error || "The action could not be completed.", "error");
   } catch {
     el("message").textContent = "Codex disconnected. Reopen this popup.";
+  }
+}
+
+async function taskAction(action, task) {
+  try {
+    const result = await chrome.runtime.sendMessage({ action, task });
+    await refresh();
+    if (!result?.ok) message(result?.error || "The action could not be completed.", "error");
+  } catch {
+    message("Codex disconnected. Reopen this popup.", "error");
   }
 }
 

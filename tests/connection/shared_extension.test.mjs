@@ -7,7 +7,7 @@ import {operatePage} from "../../extension/shared-tab/page.mjs";
 
 const origin = "https://shop.example";
 let browser;
-before(async () => { browser = await chromium.launch({channel:"chrome", headless:true, chromiumSandbox:true}); });
+before(async () => { browser = await chromium.launch({channel:"chromium", headless:true, chromiumSandbox:true}); });
 after(async () => { await browser?.close(); });
 
 async function fixture(t, html) {

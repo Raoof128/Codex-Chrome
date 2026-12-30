@@ -96,6 +96,46 @@ class AutomaticTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(wire.WireError):
             await other.action({"id": "local", "op": "read"})
 
+    async def test_finish_reaches_chrome_and_keeps_only_tab_counts(self):
+        host = await self.native()
+        self.assertEqual(await self.session.finish(False), {})
+        for quiet in (False, True):
+            await self.session.auto.connect(bridge.rendezvous_dir())
+            profile = {"CODEX_CHROME_PROFILE": "panel"} if quiet else {}
+            with patch.dict(os.environ, profile):
+                ending = asyncio.create_task(self.session.finish(True))
+                frame = await asyncio.wait_for(wire.receive(host.stdout), 3)
+            self.assertEqual((frame["op"], frame["closeTabs"]), ("finish", True))
+            self.assertEqual(frame.get("quiet", False), quiet)
+            await wire.send(
+                host.stdin,
+                {
+                    "channel": frame["channel"],
+                    "type": "result",
+                    "id": frame["id"],
+                    "ok": True,
+                    "data": {"closedTabs": 2, "openTabs": True, "title": "page"},
+                },
+            )
+            self.assertEqual(await asyncio.wait_for(ending, 3), {"closedTabs": 2})
+
+    async def test_an_older_extension_only_loses_the_tidy_up(self):
+        host = await self.native()
+        await self.session.auto.connect(bridge.rendezvous_dir())
+        ending = asyncio.create_task(self.session.finish(False))
+        frame = await asyncio.wait_for(wire.receive(host.stdout), 3)
+        await wire.send(
+            host.stdin,
+            {
+                "channel": frame["channel"],
+                "type": "result",
+                "id": frame["id"],
+                "ok": False,
+                "error": "Unsupported shared-tab request.",
+            },
+        )
+        self.assertEqual(await asyncio.wait_for(ending, 3), {})
+
     async def test_discovery_and_switch_require_real_connected_profile_ids(self):
         await self.native()
         await self.native()

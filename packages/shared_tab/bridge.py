@@ -34,6 +34,7 @@ from .wire import (
 )
 
 PAIR_SECONDS = 300
+FINISH_SECONDS = 5
 IO_ERRORS = (OSError, EOFError, TimeoutError, WireError)
 LOST = "Sharing ended. If you approved a change, check the tab before requesting another action."
 
@@ -165,6 +166,29 @@ class Session:
             if not future.done():
                 future.set_result({"ok": False, "error": LOST})
             self.pending = None
+
+    async def finish(self, close_tabs: bool) -> dict[str, int]:
+        """Tell Chrome that the task ended normally, before access is revoked.
+
+        The caller always stops the session afterwards. An older extension, a
+        slow reply or a lost connection only loses the tidy-up.
+        """
+        if not self.auto.connected:
+            return {}
+        request: dict[str, Any] = {"op": "finish", "closeTabs": close_tabs}
+        if os.getenv("CODEX_CHROME_PROFILE"):
+            request["quiet"] = True  # The side panel announces its own tasks.
+        try:
+            async with asyncio.timeout(FINISH_SECONDS):
+                reply = await self.auto.execute(request)
+        except IO_ERRORS:
+            return {}
+        data = reply.get("data", {})
+        return {
+            key: data[key]
+            for key in ("closedTabs", "openTabs")
+            if type(data.get(key)) is int and data[key] >= 0
+        }
 
     async def watch(self, offer: Offer, recovery: dict | None = None) -> None:
         writer = None
@@ -520,18 +544,26 @@ async def run_session(reader: asyncio.StreamReader, out: asyncio.StreamWriter) -
                 active = None
             op = request.get("op")
             if op == "stop":
-                if set(request) != {"id", "op"}:
+                close_tabs = request.get("closeTabs", False)
+                if (
+                    not {"id", "op"} <= set(request) <= {"id", "op", "closeTabs"}
+                    or type(close_tabs) is not bool
+                ):
                     await reply(
                         req_id,
                         {"ok": False, "error": "Unexpected operation parameters."},
                     )
                     continue
+                # Stopping an unfinished action is not a finished task.
+                tidied = {} if active else await session.finish(close_tabs)
                 session.stop()
                 if active:
                     active.cancel()
                     await asyncio.gather(active, return_exceptions=True)
                     active = None
-                await reply(req_id, {"ok": True, "data": session.status()})
+                await reply(
+                    req_id, {"ok": True, "data": {**session.status(), **tidied}}
+                )
             elif active:
                 await reply(
                     req_id, {"ok": False, "error": "Another tab operation is pending."}

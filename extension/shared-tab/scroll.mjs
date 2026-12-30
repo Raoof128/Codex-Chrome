@@ -1,8 +1,10 @@
 // Serialized into the browser by both readers. No selectors or executable
 // strings come from the caller. The extension also pins the document ID.
-export function moveViewport({origin, sessionKey, command, background = false}) {
+export function moveViewport({origin, sessionKey, command, background = false, effectToken = null}) {
   const fail = error => ({ok:false, error});
   const {direction, pixels} = command;
+  const effects = sessionKey && effectToken ? globalThis.__codexCompanionCursor : null;
+  const draw = effects?.arm(effectToken);
   // Only a shared, unscoped scroll may explicitly address the document.
   // Never make a pane request fall through to the surrounding page.
   const pageOnly = command.target === "page";
@@ -86,6 +88,21 @@ export function moveViewport({origin, sessionKey, command, background = false}) 
     beforeY + (horizontal ? 0 : step);
   target.scrollTo({top, left:beforeX + (horizontal ? step : 0), behavior:"instant"});
   const x = target.scrollLeft, y = target.scrollTop;
+  // Use the measured displacement, including in a reverse feed. A scroll at
+  // the limit must not look like a movement or trigger a second attempt.
+  if (draw) {
+    try {
+      const box = target === root ? {left:0,top:0,right:innerWidth,bottom:innerHeight} :
+        target.getBoundingClientRect();
+      const left = Math.max(0,box.left), right = Math.min(innerWidth,box.right);
+      const top = Math.max(0,box.top), bottom = Math.min(innerHeight,box.bottom);
+      const kind = x !== beforeX ? (x < beforeX ? "left" : "right") : (y < beforeY ? "up" : "down");
+      if ((x !== beforeX || y !== beforeY) && right > left && bottom > top) {
+        const point = {x:left + (right-left)*.78, y:top + (bottom-top)*.55};
+        draw(kind, point);
+      } else effects.clear(effectToken);
+    } catch { /* The viewport has already moved. Feedback is best effort. */ }
+  }
   return {ok:true, data:{target:target === root ? "page" : "panel", x, y,
     moved:x !== beforeX || y !== beforeY, atTop:y <= min + 1, atBottom:y >= max - 1}};
 }

@@ -12,7 +12,7 @@ const serverFile = fileURLToPath(new URL('../../spikes/connection/shared_tab_mcp
 const clientInfo = { name: 'selected-tab-check', version: '1' };
 const call = (client, name, args = {}) => client.callTool({ name, arguments: args });
 
-test('stdio client can discover the 47 tools without sharing any tab', async t => {
+test('stdio client can discover the 51 tools without sharing any tab', async t => {
   const client = new Client(clientInfo);
   t.after(() => client.close());
   await client.connect(new StdioClientTransport({ command: process.execPath, args: [serverFile] }));
@@ -22,9 +22,9 @@ test('stdio client can discover the 47 tools without sharing any tab', async t =
     ['tab_click', 'tab_fill', 'tab_read', 'tab_scroll', 'tab_share', 'tab_status', 'tab_stop',
       'tab_capabilities', 'tab_diagnose', 'tab_regions', 'tab_read_region', 'tab_scroll_region', 'tab_read_messages', 'tab_find', 'tab_wait',
       'tab_list', 'tab_select', 'tab_open', 'tab_navigate', 'tab_back', 'tab_forward', 'tab_reload', 'tab_close', 'tab_tables', 'tab_performance', 'tab_select_option', 'tab_screenshot',
-      'tab_browsers', 'tab_select_browser', 'tab_switch_browser', 'tab_page', 'tab_text', 'tab_locate', 'tab_group', 'tab_group_read', 'tab_debug', 'tab_console', 'tab_network', 'tab_javascript', 'tab_resize', 'tab_computer', 'tab_upload', 'tab_download', 'tab_gif', 'tab_shortcuts', 'tab_shortcut_run', 'tab_batch'].sort());
+      'tab_browsers', 'tab_select_browser', 'tab_switch_browser', 'tab_page', 'tab_text', 'tab_locate', 'tab_group', 'tab_group_read', 'tab_debug', 'tab_console', 'tab_network', 'tab_javascript', 'tab_resize', 'tab_computer', 'tab_upload', 'tab_download', 'tab_gif', 'tab_shortcuts', 'tab_shortcut_run', 'tab_batch', 'tab_form', 'tab_frames', 'tab_dialog', 'tab_script'].sort());
   const capabilities = (await call(client, 'tab_capabilities', {clientTools:['tab_read']})).structuredContent;
-  assert.equal(capabilities.missingFromClient.length, 46);
+  assert.equal(capabilities.missingFromClient.length, 50);
   assert.ok(capabilities.missingFromClient.includes('tab_scroll'));
   const clientTools = catalog.map(tool => tool.name);
   const complete = await call(client, 'tab_capabilities', {clientTools});
@@ -33,9 +33,9 @@ test('stdio client can discover the 47 tools without sharing any tab', async t =
   const focus = complete.structuredContent.automaticForeground;
   assert.ok(Object.keys(focus).every(name => clientTools.includes(name)));
   assert.equal(focus.tab_fill,'signIn only');
-  assert.equal(focus.tab_gif,'start or export');
-  assert.equal(focus.tab_debug,'start');
-  assert.equal(focus.tab_screenshot,'always');
+  assert.equal(focus.tab_gif,undefined);
+  assert.equal(focus.tab_debug,undefined);
+  assert.equal(focus.tab_screenshot,undefined);
   assert.equal(focus.tab_text,undefined);
   assert.equal(focus.tab_click,undefined);
   const upload = catalog.find(t=>t.name==='tab_upload');
@@ -163,7 +163,7 @@ test('existing status and diagnostic replies flag older extensions without probi
   const batch = await call(client,'tab_batch',{actions:[{op:'status'},{op:'diagnose'}]});
   assert.deepEqual(batch.structuredContent.results,[diagnosis,diagnosis]);
   assert.deepEqual(seen,['status','read','diagnose','status','diagnose']);
-  for (const running of ['0.13', '0.13.0', '0.13.0.0', '0.13.0.1']) {
+  for (const running of ['0.13', '0.13.0', '0.13.0.0', '0.13.0.1', '0.13.1']) {
     response = {state:'connected',extensionVersion:running};
     assert.equal((await call(client,'tab_status')).structuredContent.expectedExtensionVersion,version);
   }
@@ -331,4 +331,19 @@ test('batches validate before reading, own their waits and stop at a session bou
   assert.deepEqual(observed,['read','stop','start']);
   const after = await call(client,'tab_batch',{actions:[{op:'status'},{op:'wait',durationMs:50}]});
   assert.deepEqual(after.structuredContent.results,[{op:'status'},{waitedMs:50}]);
+});
+
+test("a screenshot result carries the image, its scale and how to turn pixels into clicks", async t => {
+  const data = {width:720, height:180, viewport:[1000,700], scale:3, region:[10,90,240,60], covered:1, jpeg:'/9j/AA'};
+  const server = createSharedTabServer({request:async () => data, close() {}});
+  const client = new Client({name:'capture-test', version:'0'});
+  const [near, far] = InMemoryTransport.createLinkedPair();
+  await server.connect(far);
+  await client.connect(near);
+  t.after(async () => { await client.close(); await server.close(); });
+  const result = await client.callTool({name:'tab_screenshot', arguments:{x:10, y:90, width:240, height:60}});
+  assert.deepEqual(result.content[0], {type:'image', data:'/9j/AA', mimeType:'image/jpeg'});
+  assert.match(result.content[1].text, /x = 10 \+ image x \/ 3, y = 90 \+ image y \/ 3/);
+  assert.equal(result.structuredContent.jpeg, undefined);
+  assert.equal(result.structuredContent.covered, 1);
 });

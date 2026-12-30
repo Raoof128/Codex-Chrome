@@ -101,7 +101,7 @@ h2 {
   letter-spacing: -0.012em;
 }
 h2 svg {
-  color: var(--green);
+  color: var(--accent);
 }
 #access-title,
 #review-title {
@@ -123,12 +123,12 @@ h2 svg {
 }
 #offers button {
   background: var(--wash);
-  color: var(--green);
+  color: var(--accent);
   border-color: transparent;
 }
 #offers button:hover {
-  background: var(--green);
-  color: var(--on-green);
+  background: var(--sky);
+  color: var(--on-sky);
 }
 #offers button strong {
   letter-spacing: 0.07em;
@@ -140,7 +140,7 @@ h2 svg {
 }
 summary {
   min-height: 35px;
-  color: var(--green);
+  color: var(--accent);
   margin-top: 3px;
 }
 details[open] > summary {
@@ -205,7 +205,7 @@ dd:first-of-type {
   border-radius: 5px;
   padding: 7px 8px;
   margin-right: 8px;
-  color: var(--green);
+  color: var(--accent);
   font-weight: 550;
   cursor: pointer;
 }
@@ -225,7 +225,7 @@ footer button {
   border-color: transparent;
 }
 #toggle {
-  color: var(--green);
+  color: var(--accent);
   background: var(--wash);
   border-color: transparent;
 }
@@ -248,4 +248,48 @@ footer button {
   #remaining {
     padding-inline: 5px;
   }
+}
+.code {
+  margin: 4px 0 0;
+  padding: 8px 9px;
+  max-height: 210px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--soft);
+  font: 12px/1.5 ui-monospace, monospace;
+  font-weight: 400;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  /* Logical order is what runs, so show exactly that, even for RTL letters. */
+  direction: ltr;
+  unicode-bidi: bidi-override;
+}
+mark {
+  background: var(--honey);
+  color: var(--amber);
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  font-weight: 650;
+}
+#details .code-warning {
+  margin: 2px 0;
+  color: var(--amber);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+#details ol {
+  margin: 3px 0 0;
+  padding-inline-start: 20px;
+  font-size: 0.94rem;
+  font-weight: 400;
+}
+#details li + li {
+  margin-top: 5px;
+}
+#details li :is(strong, span) {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

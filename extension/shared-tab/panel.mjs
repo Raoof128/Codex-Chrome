@@ -1,5 +1,5 @@
 import { access } from "./automatic.mjs";
-import { el, glyph, label, signal } from "./ui.mjs";
+import { activityLabels, el, glyph, label, signal, taskList } from "./ui.mjs";
 
 const node = (tag, text, className) => {
   const child = document.createElement(tag);
@@ -35,7 +35,16 @@ async function request(action, args = {}) {
   if (!reply?.ok) throw Error(reply?.error || "Companion is unavailable. Check the extension in Chrome.");
   return reply.data;
 }
+// Cursor and glow default to on. Page scripts stay off unless saved on.
+const preferences = {
+  showCursor: { action: "cursor", name: "Agent cursor", fallback: true },
+  showHud: { action: "hud", name: "Screen glow and task status", fallback: true },
+  allowScripts: { action: "scripts", name: "Page scripts", fallback: false },
+};
+const saving = new Set();
+const isOn = (field) => state?.[field] ?? preferences[field].fallback;
 function view(name) {
+  el("scriptsConfirm").hidden = true;
   for (const button of document.querySelectorAll("nav button")) {
     const active = name === button.dataset.view;
     button.setAttribute("aria-pressed", String(active));
@@ -279,6 +288,16 @@ function renderLibrary() {
   }
   el("items").replaceChildren(fragment);
 }
+// Keep page content, typed values and tab names out of the live region.
+function renderActivity(action) {
+  const row = el("activity");
+  const text = activityLabels.get(action) || "";
+  el("reviewHint").hidden = !state.reviewing || action === "review";
+  if (el("activityLabel").textContent === text) return;
+  row.hidden = !text;
+  row.dataset.action = text ? action : "";
+  el("activityLabel").textContent = text;
+}
 function modeHelp() {
   const mode = el("mode").value;
   el("trustedField").hidden = mode !== "trusted";
@@ -287,7 +306,7 @@ function modeHelp() {
     auto: "Simple same-site links can open directly. Review other clicks and text changes in the toolbar.",
     yolo: "All automatic chats in this profile can click, submit forms, make purchases and capture visible content without review. Limit sites below. This stays on until you change it.",
     trusted:
-      "Listed sites can also accept text, selections and disclosure clicks without review. Sites may save changes immediately.",
+      "Listed sites can accept text, selections and disclosure clicks without review. Changes may autosave. YOLO skips reviews on all allowed sites.",
   }[mode];
 }
 function renderAccess() {
@@ -306,6 +325,18 @@ function renderAccess() {
     : state.managed
       ? "Your organization also manages access."
       : "";
+  for (const field of Object.keys(preferences)) {
+    if (saving.has(field)) continue;
+    el(field).checked = isOn(field);
+    el(field).disabled = false;
+  }
+  if (isOn("allowScripts")) el("scriptsConfirm").hidden = true;
+  const override = state.online && state.yoloActive && state.policy.mode !== "yolo";
+  const savedMode = [...el("mode").options].find((option) => option.value === (state.policy.mode || "auto"));
+  el("taskMode").hidden = !override || !savedMode;
+  el("taskMode").textContent = override && savedMode
+    ? `A task is using YOLO without review. Your saved mode is still ${savedMode.textContent}.`
+    : "";
   if (!dirty) {
     el("mode").value = state.policy.mode || "auto";
     for (const key of ["allow", "block", "trusted"]) el(key).value = (state.policy[key] || []).join("\n");
@@ -348,7 +379,8 @@ async function refresh() {
         ? "Automatic actions run without review in this profile."
         : "An active task can run actions without review. Your profile settings are unchanged."
       : state.online ? "Automatic connection ready" : "Use the toolbar for manual sharing";
-  el("reviewHint").hidden = !state.reviewing;
+  renderActivity(state.activity);
+  taskList(el("tasksArea"), state.tasks ?? [], taskAction, el("stop"));
   renderChat();
   renderLibrary();
   renderAccess();
@@ -614,6 +646,62 @@ async function changeGrant(button, permission, granted) {
 }
 el("toggle").onclick = () => state && changeGrant(el("toggle"), access, state.automatic);
 el("alerts").onclick = () => state && changeGrant(el("alerts"), { permissions: ["notifications"] }, state.alerts);
+async function savePreference(field, enabled) {
+  const { action, name } = preferences[field];
+  const input = el(field);
+  if (!state || saving.has(field)) return;
+  const focused = document.activeElement === input;
+  saving.add(field);
+  input.disabled = true;
+  try {
+    const reply = await request(action, { enabled });
+    if (typeof reply[field] !== "boolean") throw Error("Couldn’t save the setting.");
+    state[field] = reply[field];
+    // Supersede earlier status reads that could otherwise undo the new value.
+    await refresh();
+  } catch (error) {
+    throw Error(`${error.message} ${name} is still ${isOn(field) ? "on" : "off"}.`);
+  } finally {
+    input.checked = isOn(field);
+    input.disabled = false;
+    saving.delete(field);
+    if (focused && document.activeElement === document.body) input.focus({ preventScroll: true });
+  }
+}
+for (const field of ["showCursor", "showHud"])
+  el(field).onchange = handle(() => savePreference(field, el(field).checked));
+function confirmScripts(open) {
+  el("scriptsConfirm").hidden = !open;
+  // Start on the safe choice, so a repeated key press cannot turn scripts on.
+  if (open) el("scriptsCancel").focus();
+}
+el("allowScripts").onchange = handle(() => {
+  const input = el("allowScripts");
+  if (input.checked) {
+    input.checked = false;
+    confirmScripts(true);
+    return;
+  }
+  confirmScripts(false);
+  return savePreference("allowScripts", false);
+});
+el("scriptsCancel").onclick = () => {
+  confirmScripts(false);
+  el("allowScripts").focus();
+};
+el("scriptsConfirm").onkeydown = (event) => {
+  if (event.key === "Escape") el("scriptsCancel").click();
+};
+el("scriptsOn").onclick = handle(() => {
+  confirmScripts(false);
+  el("allowScripts").focus();
+  return savePreference("allowScripts", true);
+});
+const taskAction = handle(async (action, task) => {
+  await request(action, { task });
+  await refresh();
+  if (action === "stopTask") notice("Task stopped.");
+});
 el("mode").onchange = modeHelp;
 el("settings").oninput = (event) => {
   dirty = true;

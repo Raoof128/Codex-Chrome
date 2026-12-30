@@ -14,13 +14,13 @@ struct PanelView: View {
             HStack(spacing: 12) {
                 Image(systemName: "terminal").font(.title2.weight(.medium))
                     .foregroundStyle(Color.white).frame(width: 38, height: 38)
-                    .background(Color(red: 0.07, green: 0.38, blue: 0.30), in: RoundedRectangle(cornerRadius: 10))
+                    .background(Color(red: 0.012, green: 0.412, blue: 0.631), in: RoundedRectangle(cornerRadius: 10))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Operator control").font(.title2.bold()).accessibilityAddTraits(.isHeader)
                     let enabled = model.status?.latchEnabled == true
                     HStack(spacing: 6) {
-                        Circle().fill(enabled && !model.stopping ? Color.green : Color.secondary)
+                        Circle().fill(enabled && !model.stopping ? Color(red: 0.22, green: 0.741, blue: 0.973) : Color.secondary)
                             .frame(width: 7, height: 7).accessibilityHidden(true)
                         Text(model.stopping ? "Stopping…" : enabled ? "Execution enabled" : model.status == nil ? "Broker unavailable" : "Execution paused")
                             .font(.callout).foregroundStyle(.secondary)

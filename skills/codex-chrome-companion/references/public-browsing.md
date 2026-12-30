@@ -1,8 +1,10 @@
-# Browser tools in v0.13.1
+# Browser tools in v0.15.0
 
 Use the `codex_browser` server. The first `browser_open` starts a visible disposable profile. Keep the same connection for follow-ups. Use `browser_open_main` only to launch or show regular Chrome on explicit request. For any task in that profile, start directly with the [background tab tools](shared-tab.md).
 
 For a public page, keep extraction and navigation in this disposable session. If the user asks for an existing signed-in session, switch to the [shared-tab workflow](shared-tab.md) and verify its destination. Opening regular Chrome alone provides no page access.
+
+In 0.15.0 the disposable window can briefly mark clicks, searches and scrolling while focused. The extension's **Show agent cursor** preference applies only to shared tabs. Website scripts remain disabled. Check the returned view even when a page changes too quickly to see a cue.
 
 A question mark marks an optional argument. Use an empty object when there are no arguments.
 

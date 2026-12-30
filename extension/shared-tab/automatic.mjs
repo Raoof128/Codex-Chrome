@@ -1,5 +1,7 @@
 // The optional host grant is made only by Chrome's permission UI. A native
 // connection starts empty. No tab query or script runs until a chat requests it.
+import { dialogOpened, releaseLink } from "./cdp.mjs";
+
 export const access = { permissions: ["tabGroups"], origins: ["https://*/*"] };
 
 export function originOf(url) {
@@ -15,6 +17,8 @@ export function originOf(url) {
     return "";
   }
 }
+
+import {leftSite} from "./gif.mjs";
 
 const connectionAlarm = "codex-automatic-reconnect";
 const commands = new Set([
@@ -47,7 +51,7 @@ function historyStep(origin, direction) {
   return true;
 }
 
-export function createAutomatic({ hostName, manual, notify, badge, receive, stop, workflows, cleanup }) {
+export function createAutomatic({ hostName, manual, notify, badge, receive, stop, workflows, cleanup, unlink = () => {} }) {
   const chats = new Map();
   let browser = "",
     port = null,
@@ -171,6 +175,15 @@ export function createAutomatic({ hostName, manual, notify, badge, receive, stop
           work: null,
           tabs: new Map(),
           created: new Set(),
+          // Tabs that the user looked at or the task changed. Never tidied.
+          keep: new Set(),
+          // Tabs that the page opened during an action, until reported.
+          opened: new Set(),
+          // When Chrome said that the page is opening a window, oldest first.
+          announced: [],
+          acting: false,
+          actedAt: 0,
+          used: false,
           group: null,
           key: crypto.randomUUID(),
           port: {
@@ -274,11 +287,94 @@ export function createAutomatic({ hostName, manual, notify, badge, receive, stop
     if (tab.frozen)
       return failure("That tab is frozen. Ask the user to restore it, then use tab_list and tab_select.");
     release(s);
+    s.used = true;
     s.tabId = tab.id;
     s.windowId = tab.windowId;
     s.origin = originOf(tab.url);
     badge(s.tabId, workflows.yolo(s) ? "YOLO" : "ON");
     return success(state(s));
+  }
+
+  // Chrome names the opener. Count only tabs that arrive with an action of the
+  // task, so links the user opens from the same page are left out.
+  const recent = (s) => s.acting || Date.now() - s.actedAt < 1500;
+
+  // Chrome's own word that this task's page asked for a window. It comes just
+  // before the tab, and names the right page even while that page is hidden.
+  function announceOpened(s) {
+    if (s?.announced && live(s) && recent(s) && s.announced.length < 20) s.announced.push(Date.now());
+  }
+
+  // For a hidden page, openerTabId is the tab the user is looking at, not the
+  // page that asked. Trust it last. A new tab also joins its page's group.
+  function noteOpened(tab) {
+    if (!(tab?.id > 0) || tab.incognito) return;
+    const now = Date.now(), tasks = all().filter((s) => s.tabId && !s.managing && recent(s));
+    for (const s of tasks) s.announced = s.announced.filter((at) => now - at < 1000);
+    const asked = tasks.find((s) => s.announced.length && s.windowId === tab.windowId);
+    const s = asked ?? tasks.find((s) => s.group !== null && s.group === tab.groupId) ??
+      tasks.find((s) => s.tabId === tab.openerTabId);
+    asked?.announced.shift();
+    if (s && s.opened.size < 20) s.opened.add(tab.id);
+  }
+
+  // References work with tab_select. The task never moves to a new tab itself.
+  // Report an origin at most, because titles and addresses are page-controlled.
+  async function openedTabs(s) {
+    const ids = [...s.opened].filter((id) => !s.created.has(id)), tabs = [];
+    s.opened.clear();
+    const until = Date.now() + 800;
+    for (const id of ids.slice(0, 5)) {
+      let tab;
+      try {
+        tab = await chrome.tabs.get(id);
+        while (!usable(tab) && (tab.pendingUrl || tab.status === "loading") && Date.now() < until) {
+          await sleep(80);
+          tab = await chrome.tabs.get(id);
+        }
+      } catch {
+        continue; // It closed again.
+      }
+      if (!live(s)) return {};
+      const site = usable(tab);
+      if (site && workflows.check(site) && !owner(id)) {
+        const ref = crypto.randomUUID();
+        s.tabs.set(ref, { id, window: tab.windowId, url: tab.url, expires: Date.now() + 120000 });
+        tabs.push({ tab: ref, origin: site, active: tab.active });
+      } else tabs.push({ status: tab.pendingUrl || tab.status === "loading" ? "loading" : "unavailable", active: tab.active });
+    }
+    if (!tabs.length) return {};
+    return {
+      openedTabs: {
+        tabs,
+        ...(ids.length > 5 ? { truncated: true } : {}),
+        note: "The page opened this. The task is still on its own tab. If the user's request needs the new tab, use tab_select with its reference, or tab_list if there is none or it is refused.",
+      },
+    };
+  }
+
+  // At the end of a task, close the pages it opened with tab_open, only when
+  // asked. Anything the user viewed, moved, pinned or is playing stays, and so
+  // does any tab that the task changed, because it can hold unsaved work.
+  async function tidy(s, close) {
+    const { group } = s, ids = [...s.created];
+    const until = Date.now() + 2500;
+    let closedTabs = 0, openTabs = 0;
+    s.managing = true; // Our own closes are not a tab lost during an operation.
+    release(s);
+    for (const id of ids) {
+      let tab;
+      try { tab = await chrome.tabs.get(id); } catch { continue; }
+      if (!live(s)) break;
+      const spare = close && Number.isInteger(group) && tab.groupId === group && owner(id) === s &&
+        !s.keep.has(id) && !tab.active && !tab.pinned && !tab.audible && Date.now() < until;
+      // A page may hold its close with a dialog. Leave that to the user.
+      const closed = spare && await Promise.race([
+        chrome.tabs.remove(id).then(() => true, () => false), sleep(800).then(() => false)]);
+      if (closed) closedTabs++;
+      else openTabs++;
+    }
+    return { closedTabs, openTabs };
   }
 
   async function select(s, ref) {
@@ -307,11 +403,37 @@ export function createAutomatic({ hostName, manual, notify, badge, receive, stop
     else params.createProperties = { windowId: tab.windowId };
     s.group = await chrome.tabs.group(params);
     if (live(s) && params.createProperties)
-      await chrome.tabGroups.update(s.group, { title: "Codex", color: "green" });
+      await chrome.tabGroups.update(s.group, { title: "Codex", color: "blue" });
   }
 
-  async function settled(s, id, expected, newlyOpened = false) {
-    const tracking = () => live(s) && owner(id) === s;
+  // A watched tab can raise a leave-page dialog. Chrome holds the navigation
+  // or close until it is answered, so report it instead of waiting.
+  async function unlessDialog(s, tab, extra, step) {
+    const link = s.link, job = { stopped: false };
+    if (!link) return step(job);
+    const opened = dialogOpened(link);
+    link.uses.add("leaving");
+    try {
+      const running = step(job);
+      running.catch(() => {});
+      const result = await Promise.race([running, opened.promise.then(() => null)]);
+      if (result) return result;
+      job.stopped = true;
+      if (!live(s)) return failure("Session ended.");
+      s.tabId = tab.id;
+      s.windowId = tab.windowId;
+      s.origin = originOf(tab.url);
+      badge(s.tabId, workflows.yolo(s) ? "YOLO" : "ON");
+      return success({ ...state(s), ...extra, dialog: link.dialog?.type ?? "beforeunload",
+        note: "A page dialog is holding this. Use tab_dialog: accept leaves the page, dismiss stays. Then check tab_list." });
+    } finally {
+      opened.cancel();
+      releaseLink(s, "leaving");
+    }
+  }
+
+  async function settled(s, id, expected, newlyOpened = false, job) {
+    const tracking = () => !job?.stopped && live(s) && owner(id) === s;
     for (let i = 0; i < 100 && tracking(); i++) {
       await sleep(80);
       if (!tracking()) break;
@@ -413,37 +535,55 @@ export function createAutomatic({ hostName, manual, notify, badge, receive, stop
       if (op === "close") {
         if (!s.created.has(id) || target.groupId !== s.group || target.pinned)
           return failure("Only a tab opened in this chat’s Codex group can be closed.");
-        release(s);
-        await chrome.tabs.remove(id);
-        return success({ ...state(s), closed: true });
-      }
-      if (op === "back" || op === "forward") {
-        if (!s.documentId) return failure("Read the tab before moving in history.");
-        const [step] = await chrome.scripting.executeScript({
-          target: { tabId: id, documentIds: [s.documentId] },
-          world: "ISOLATED",
-          func: historyStep,
-          args: [s.origin, op === "back" ? -1 : 1],
+        const closed = () => success({ ...state(s), closed: true });
+        if (!s.link) {
+          release(s);
+          await chrome.tabs.remove(id);
+          return closed();
+        }
+        s.navigatingId = id;
+        return await unlessDialog(s, target, { closed: false }, async (job) => {
+          await chrome.tabs.remove(id);
+          if (!job.stopped) release(s);
+          return closed();
         });
-        if (!step?.result) return failure("No accessible history entry in that direction.");
-      } else if (op === "reload") await chrome.tabs.reload(id);
-      else if (op === "navigate") await chrome.tabs.update(id, { url });
-      else return failure("Unknown tab operation.");
-      const expected = url ? originOf(url) : s.origin;
-      // Invalidate old document access while retaining ownership of just
-      // this tab. A pre-existing tab must never acquire close authority.
-      if (s.tabId === id) s.navigatingId = id;
-      release(s);
-      return await settled(s, id, expected);
+      }
+      return await unlessDialog(s, target, { navigated: false }, async (job) => {
+        if (op === "back" || op === "forward") {
+          if (!s.documentId) return failure("Read the tab before moving in history.");
+          const [step] = await chrome.scripting.executeScript({
+            target: { tabId: id, documentIds: [s.documentId] },
+            world: "ISOLATED",
+            func: historyStep,
+            args: [s.origin, op === "back" ? -1 : 1],
+          });
+          if (!step?.result) return failure("No accessible history entry in that direction.");
+        } else if (op === "reload") await chrome.tabs.reload(id);
+        else if (op === "navigate") await chrome.tabs.update(id, { url });
+        else return failure("Unknown tab operation.");
+        if (job.stopped) return failure("Held by a page dialog.");
+        const expected = url ? originOf(url) : s.origin;
+        // Invalidate old document access while retaining ownership of just
+        // this tab. A pre-existing tab must never acquire close authority.
+        if (s.tabId === id) s.navigatingId = id;
+        // Decide before release() forgets which site the frames came from.
+        leftSite(s, expected);
+        release(s);
+        return await settled(s, id, expected, false, job);
+      });
     } finally {
       s.navigatingId = null;
       s.managing = false;
+      // A failed navigation leaves no selected tab to control.
+      if (!s.tabId) unlink(s);
     }
   }
 
   function forget(id) {
     for (const s of chats.values()) {
       s.created.delete(id);
+      s.keep.delete(id);
+      s.opened.delete(id);
       if (s.navigatingId === id) s.navigatingId = null;
       const previousGroup = s.group;
       if (Number.isInteger(previousGroup))
@@ -455,7 +595,7 @@ export function createAutomatic({ hostName, manual, notify, badge, receive, stop
           .catch(() => {});
       for (const [ref, entry] of s.tabs) if (entry.id === id) s.tabs.delete(ref);
       if (s.tabId === id) {
-        if (s.work && !s.managing) stop(s, "The tab changed during an operation.");
+        if (s.work && !s.managing && s.answering !== s.work) stop(s, "The tab changed during an operation.");
         else release(s);
       }
     }
@@ -470,6 +610,10 @@ export function createAutomatic({ hostName, manual, notify, badge, receive, stop
     forget,
     release,
     manage,
+    announceOpened,
+    noteOpened,
+    openedTabs,
+    tidy,
     handles: (op) => commands.has(op),
     get browser() {
       return browser;

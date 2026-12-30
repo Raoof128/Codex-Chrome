@@ -2,23 +2,26 @@
    and control borders stay distinct even without shadows or transparency. */
 :root {
   color-scheme: light dark;
-  --paper: light-dark(#fbfcfa, #171c1b);
-  --surface: light-dark(#fff, #202725);
-  --soft: light-dark(#f0f3ef, #28302e);
-  --hover: light-dark(#e9efea, #313c39);
-  --ink: light-dark(#192a26, #f2f6f3);
-  --quiet: light-dark(#536660, #afc1ba);
-  --line: light-dark(#dfe6e1, #38443f);
-  --border: light-dark(#84948d, #788e85);
-  --green: light-dark(#10614e, #91e0c1);
-  --green-hover: light-dark(#0b503f, #b3efd6);
-  --wash: light-dark(#e5f3ec, #1e3c32);
-  --on-green: light-dark(#fff, #102b22);
+  --paper: light-dark(#fafcfe, #14191e);
+  --surface: light-dark(#fff, #1c232a);
+  --soft: light-dark(#eff4f8, #252e36);
+  --hover: light-dark(#e6eef4, #2e3943);
+  --ink: light-dark(#13232f, #f1f6fa);
+  --quiet: light-dark(#4f6272, #adbecb);
+  --line: light-dark(#dbe5ed, #35424d);
+  --border: light-dark(#7f91a0, #758b9c);
+  /* Codex sky blue fills shapes. Text and thin lines on a light page use a
+     deeper sky, because #38bdf8 on white is too faint to read. */
+  --sky: #38bdf8;
+  --sky-hover: #7dd3fc;
+  --on-sky: #04202f;
+  --accent: light-dark(#0369a1, #38bdf8);
+  --wash: light-dark(#e3f4fe, #113349);
   --red: light-dark(#a0332d, #ffaba0);
   --rose: light-dark(#fff0ed, #462825);
   --amber: light-dark(#845015, #f3c882);
   --honey: light-dark(#fff4dc, #403322);
-  --shadow: 0 4px 16px -5px light-dark(#13342525, #0006);
+  --shadow: 0 4px 16px -5px light-dark(#0c2f4525, #0006);
   --pad: clamp(14px, 5vw, 22px);
   font:
     14px/1.5 -apple-system,
@@ -40,8 +43,8 @@
   display: none !important;
 }
 ::selection {
-  background: var(--green);
-  color: var(--on-green);
+  background: var(--sky);
+  color: var(--on-sky);
 }
 body {
   margin: 0;
@@ -91,11 +94,11 @@ strong {
   overflow-wrap: anywhere;
 }
 a {
-  color: var(--green);
+  color: var(--accent);
   text-underline-offset: 0.18em;
 }
 :focus-visible {
-  outline: 2px solid var(--green);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 button,
@@ -142,12 +145,12 @@ button:disabled {
   border-color: transparent;
 }
 button.primary:not(:disabled) {
-  color: var(--on-green);
-  background: var(--green);
-  border-color: transparent;
+  color: var(--on-sky);
+  background: var(--sky);
+  border-color: light-dark(#0284c7, transparent);
 }
 button.primary:hover:not(:disabled) {
-  background: var(--green-hover);
+  background: var(--sky-hover);
 }
 button.quiet {
   background: transparent;
@@ -190,7 +193,7 @@ input:not([type="checkbox"]) {
   color: var(--ink);
   font-size: 1rem;
   font-weight: 400;
-  caret-color: var(--green);
+  caret-color: var(--accent);
 }
 textarea {
   resize: vertical;
@@ -204,7 +207,7 @@ input[type="checkbox"] {
   width: 17px;
   height: 17px;
   margin: 0;
-  accent-color: var(--green);
+  accent-color: var(--accent);
   flex: none;
   cursor: pointer;
 }
@@ -252,7 +255,7 @@ label :is(input, textarea, select):not([type="checkbox"]) {
 }
 .signal[data-state="ready"],
 .signal[data-state="working"] {
-  color: var(--green);
+  color: var(--accent);
 }
 .signal[data-state="paused"],
 .signal[data-state="pending"] {
@@ -269,7 +272,7 @@ summary {
   border-radius: 6px;
 }
 summary::marker {
-  color: var(--green);
+  color: var(--accent);
 }
 hr {
   margin: 0;
@@ -281,7 +284,7 @@ hr {
   font-size: 0.92rem;
   line-height: 1.42;
   background: var(--wash);
-  color: var(--green);
+  color: var(--accent);
 }
 :is(#notice, #message)[data-kind="error"] {
   color: var(--red);
@@ -316,5 +319,79 @@ hr {
   }
   .signal::before {
     border: 2px solid currentColor;
+  }
+}
+.tasks ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.tasks h2 {
+  font-size: 0.92rem;
+  padding-block: 7px 1px;
+}
+.tasks li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 10px;
+  padding-block: 7px;
+}
+.tasks li + li {
+  border-top: 1px solid var(--line);
+}
+.tasks li > div:first-child {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+/* The end of a host name says whose it is, so wrap it and never truncate. */
+.tasks strong {
+  display: block;
+  font-size: 0.92rem;
+  line-height: 1.35;
+  unicode-bidi: isolate;
+  text-align: match-parent;
+}
+.tasks small {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px 9px;
+  font-size: 0.83rem;
+}
+.tasks small span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.tasks small svg.glyph {
+  width: 12px;
+  height: 12px;
+}
+.task-actions {
+  display: flex;
+  gap: 5px;
+  margin-inline-start: auto;
+}
+.task-actions button {
+  min-height: 28px;
+  padding: 3px 8px;
+  gap: 5px;
+  font-size: 0.83rem;
+}
+.task-actions svg.glyph {
+  width: 13px;
+  height: 13px;
+}
+.debug-note {
+  margin: 0;
+  padding-block: 4px 7px;
+}
+@media (forced-colors: active) {
+  input[type="checkbox"] {
+    forced-color-adjust: auto;
+  }
+  mark {
+    border: 1px solid CanvasText;
   }
 }

@@ -1,6 +1,7 @@
 // Real toolbar/native-MCP smoke test. Its only Chrome process is a separately
 // installed Chrome for Testing with a new temporary user-data directory.
 import { exerciseExtractor, exerciseExtractorModel } from './extractor_e2e.mjs';
+import { checkCursor } from './cursor_smoke.mjs';
 import { extendedChecks, checkYoloFiles, checkUploadLimit, prepareDownloads, checkExports, advancedPage } from './shared_tab_extended.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -20,7 +21,8 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const workflowModel = process.argv.includes('--workflow-model');
 const modelTest = workflowModel || process.argv.includes('--extractor-model');
 const uploadsOnly = process.argv.includes('--uploads');
-const auto = uploadsOnly || process.argv.includes('--automatic');
+const cursorOnly = process.argv.includes('--cursor');
+const auto = uploadsOnly || cursorOnly || process.argv.includes('--automatic');
 const full = process.argv.includes('--full');
 const minimized = process.argv.includes('--minimized');
 const windowsOnly = !full && (minimized || process.argv.includes('--two-windows'));
@@ -259,10 +261,12 @@ try {
     // A fixed Playwright viewport resets window bounds when a tab opens.
     // Leave Chrome's native bounds alone during the minimized-window test.
     ...(minimized ? {viewport:null} : {}),
-    channel: 'chromium', headless: uploadsOnly, chromiumSandbox: true, ignoreDefaultArgs: ['--disable-extensions'],
+    channel: 'chromium', headless: uploadsOnly || cursorOnly, chromiumSandbox: true, ignoreDefaultArgs: ['--disable-extensions'],
     // CDP's loadUnpacked is session-scoped. Configure the fixture extension on
     // each browser launch so the restart test exercises its startup hooks.
-    args: ['--load-extension=' + extension, '--enable-unsafe-extension-debugging', '--ignore-certificate-errors-spki-list=' + spki],
+    // Playwright tells pages that the pixel ratio is 1. Render at that ratio on
+    // Retina too, or Companion correctly refuses a capture that disagrees.
+    args: ['--force-device-scale-factor=1', '--load-extension=' + extension, '--enable-unsafe-extension-debugging', '--ignore-certificate-errors-spki-list=' + spki],
   });
   browserContext = await launchBrowser();
   let cdp = await browserContext.browser().newBrowserCDPSession();
@@ -301,7 +305,9 @@ try {
   await client.connect(transport());
   if (auto) {
     await exerciseAutomatic({origin, selected, sibling, cdp, transport, profile, launchBrowser});
-    if (uploadsOnly) {
+    if (cursorOnly) {
+      console.log(JSON.stringify({browser:version, automatic:true, cursor:true, hide:true, stop:true, siblingIsolated:true}));
+    } else if (uploadsOnly) {
       console.log(JSON.stringify({browser:version, automatic:true, uploadLimit:true}));
     } else if (modelTest) {
       console.log('Verified Codex model turn in the temporary profile.');
@@ -338,7 +344,7 @@ try {
   assert.ok(first.text.includes(signedInMarker));
   assert.ok(!JSON.stringify(first).includes(siblingMarker) && !JSON.stringify(first).includes(cookie));
   const capabilities = await success('tab_capabilities');
-  assert.equal(capabilities.tools.length, 47);
+  assert.equal(capabilities.tools.length, 51);
   const diagnostic = await success('tab_diagnose');
   assert.equal(diagnostic.extensionVersion, capabilities.serverVersion);
   assert.ok(!JSON.stringify(diagnostic).includes(signedInMarker));
@@ -592,18 +598,19 @@ async function exerciseTwoWindows(origin, worker) {
     });
     assert.deepEqual(focus, {active:false, focused:false});
     if (minimized) assert.ok(await stillMinimized(), 'reading or editing restored the task window');
-    for (const [name, args] of [['tab_screenshot', {}], ['tab_debug', {action:'start'}]]) {
-      const rejected = await call(name, args);
-      assert.ok(rejected.isError);
-      assert.match(rejected.content[0].text, /foreground|select|active/i);
-    }
+    // Captures and diagnostics work in the background without showing the tab.
+    const background = await call('tab_screenshot');
+    assert.ok(!background.isError, background.content[0].text);
+    assert.equal(background.content[0].mimeType, 'image/jpeg');
+    assert.ok((await success('tab_debug', {action:'start'})).debugging);
+    assert.equal((await success('tab_debug', {action:'stop'})).debugging, false);
     const link = (await success('tab_read')).controls.find(c => c.label === 'Store guide');
     await success('tab_click', {ref:link.ref});
     await target.waitForURL(origin + '/guide', {timeout:5000});
     assert.equal((await success('tab_read')).title, 'Store guide');
     await exerciseFields(origin);
     assert.ok((await success('tab_close')).closed);
-    assert.deepEqual(await success('tab_stop'), {state:'idle'});
+    assert.deepEqual(await success('tab_stop'), {state:'idle',closedTabs:0,openTabs:0});
     await worker.evaluate(() => chrome.tabs.onActivated.removeListener(self.selectionWatch.activation));
     await assertSelectionKept(worker);
     if (minimized) assert.ok(await stillMinimized(), 'clicking or closing restored the task window');
@@ -636,6 +643,11 @@ async function exerciseAutomatic({origin, selected, sibling, cdp, transport, pro
     const profiles=await success('tab_browsers');
     assert.equal(profiles.browsers.length,1);
     assert.ok(profiles.current);
+    if (cursorOnly) {
+      await success('tab_stop');
+      await checkCursor({origin,selected,sibling,success,until});
+      return;
+    }
     if (uploadsOnly) {
       await success('tab_stop');
       await selected.goto(origin + '/controls');
@@ -695,12 +707,17 @@ async function exerciseAutomatic({origin, selected, sibling, cdp, transport, pro
     assert.ok(listing.tabs.some(row => row.selected && !row.active));
     assert.ok(listing.tabs.some(row => !row.selected && row.active));
     assert.match((await success('tab_text')).text,/Sibling-only calendar/);
-    assert.equal((await call('tab_screenshot')).isError,true);
-    assert.equal((await call('tab_debug',{action:'start'})).isError,true);
-    assert.ok(listing.tabs.every(row => !row.title && !row.url));
+    // This session reviews actions, so a capture would wait for the user. The
+    // reviewed crop below and the YOLO background run cover screenshots.
+    assert.ok((await success('tab_debug',{action:'start'})).debugging);
+    assert.equal((await success('tab_debug',{action:'stop'})).debugging,false);
+    // Each listing renews the tab references, so select from the latest one.
+    const after = await success('tab_list');
+    assert.equal(after.tabs.find(row => row.selected).active,false,'diagnostics must not show the tab');
+    assert.ok(after.tabs.every(row => !row.title && !row.url));
     assert.equal((await call('tab_select',{tab:ref})).isError,true);
     assert.equal((await call('tab_read')).isError,true,'failed selection must detach the older tab');
-    await success('tab_select',{tab:listing.tabs.find(row => row.active).tab});
+    await success('tab_select',{tab:after.tabs.find(row => row.active).tab});
     await success('tab_read');
     await exerciseExtractor({selected,call,success,mode:'automatic'});
     const page = await success('tab_page',{limit:100});
@@ -745,8 +762,12 @@ async function exerciseAutomatic({origin, selected, sibling, cdp, transport, pro
       const result=await recording;
       assert.ok(result.structuredContent?.recording,result.content[0].text);
     } finally {await toolbar.close();}
-    await delay(750);
-    assert.ok((await success('tab_gif',{action:'stop'})).frames>=2);
+    // A still page keeps one frame for longer, so change what it shows.
+    await selected.evaluate(() => { document.documentElement.style.filter = 'invert(1)'; });
+    await delay(1800);
+    const recorded = await success('tab_gif',{action:'stop'});
+    assert.ok(recorded.frames>=2,JSON.stringify(recorded));
+    await selected.evaluate(() => { document.documentElement.style.filter = ''; });
     if (full) await checkExports({call,selected,cdp,connectPopup,until,worker,scratch,success});
     await success('tab_gif',{action:'clear'});
     await success('tab_read');
@@ -812,7 +833,8 @@ async function exerciseAutomatic({origin, selected, sibling, cdp, transport, pro
     assert.ok((await success('tab_close')).closed);
     await assertSelectionKept(worker);
     assert.equal((await call('tab_read')).isError,true);
-    assert.deepEqual(await success('tab_stop'),{state:'idle'});
+    // The task already closed its only tab.
+    assert.deepEqual(await success('tab_stop'),{state:'idle',closedTabs:0,openTabs:0});
     assert.equal((await call('tab_read')).isError,true);
     assert.ok(!selected.isClosed() && !sibling.isClosed());
     const panel=await browserContext.newPage();

@@ -57,4 +57,117 @@ export function signal(element, text, state) {
   if (element.textContent !== text) element.textContent = text;
   element.dataset.state = state;
 }
+// Fixed words for the fixed activity names the worker reports.
+export const activityLabels = new Map([
+  ["click", "Clicking"],
+  ["double", "Double-clicking"],
+  ["right", "Right-clicking"],
+  ["hover", "Hovering"],
+  ["drag", "Dragging"],
+  ["key", "Pressing a key"],
+  ["fill", "Filling a field"],
+  ["select", "Selecting an option"],
+  ["scroll", "Scrolling"],
+  ["upload", "Attaching a file"],
+  ["read", "Reading the page"],
+  ["search", "Searching the page"],
+  ["inspect", "Inspecting the page"],
+  ["navigate", "Navigating"],
+  ["review", "Open the Codex Shared Tab popup"],
+]);
+const modes = { yolo: "YOLO, no reviews", manual: "Review each", auto: "Auto navigation", trusted: "Trusted site" };
+
+// Words and icons carry every state, so nothing depends on colour.
+function facts(task) {
+  return [
+    task.activity === "review"
+      ? ["shield", "Needs review"]
+      : [null, activityLabels.get(task.activity) || "Waiting"],
+    [task.mode === "yolo" ? "flash" : null, modes[task.mode]],
+    task.shared && [null, "Shared by code"],
+    task.background && ["tabs", "In background"],
+    task.recording && ["record", "Recording"],
+    task.inspecting && ["page", "Inspecting"],
+  ].filter((fact) => fact && fact[1]);
+}
+
+// Rows are kept by task, so focus survives the frequent status updates.
+export function taskList(area, tasks, act, fallback) {
+  if (!area.firstChild) {
+    const heading = document.createElement("h2"),
+      list = document.createElement("ul"),
+      note = document.createElement("p");
+    note.className = "hint debug-note";
+    note.textContent =
+      "Chrome’s “started debugging this browser” banner is from Codex, for clicks by position and background screenshots. Cancel on the banner stops that task.";
+    area.append(heading, list, note);
+  }
+  const [heading, list, note] = area.children;
+  area.hidden = !tasks.length;
+  heading.textContent = tasks.length + " tasks";
+  heading.hidden = tasks.length < 2;
+  note.hidden = !tasks.some((task) => task.debugging);
+  const rows = new Map([...list.children].map((row) => [row.dataset.task, row]));
+  const focused = [...rows.values()].findIndex((row) => row.contains(document.activeElement));
+  const keep = new Set(tasks.map((task) => task.id));
+  for (const [id, row] of rows) if (!keep.has(id)) row.remove();
+  const seen = new Map();
+  tasks.forEach((task, index) => {
+    let row = rows.get(task.id);
+    if (!row) {
+      row = document.createElement("li");
+      row.dataset.task = task.id;
+      const text = document.createElement("div"),
+        site = document.createElement("strong"),
+        state = document.createElement("small"),
+        actions = document.createElement("div");
+      site.dir = "ltr";
+      actions.className = "task-actions";
+      for (const [action, icon, name] of [
+        ["showTask", "tabs", "Show tab"],
+        ["stopTask", "stop", "Stop"],
+      ]) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.dataset.action = action;
+        if (action === "stopTask") button.className = "danger";
+        label(button, name, icon);
+        button.onclick = () => act(action, row.dataset.task);
+        actions.append(button);
+      }
+      text.append(site, state);
+      row.append(text, actions);
+    }
+    if (list.children[index] !== row) list.insertBefore(row, list.children[index] || null);
+    const origin = task.origin.replace(/^https:\/\//, "") || "No tab selected";
+    const count = (seen.get(origin) || 0) + 1;
+    seen.set(origin, count);
+    const name = origin + (count > 1 ? " (" + count + ")" : "");
+    const [site, state] = row.firstChild.children;
+    if (site.textContent !== name) site.textContent = name;
+    const words = facts(task);
+    // With one task the activity bar above already says what is happening.
+    const shown = tasks.length === 1 && task.activity && task.activity !== "review" ? words.slice(1) : words;
+    const key = JSON.stringify(shown);
+    if (state.dataset.key !== key) {
+      state.dataset.key = key;
+      state.replaceChildren(
+        ...shown.map(([icon, word]) => {
+          const fact = document.createElement("span");
+          fact.textContent = word;
+          if (icon) fact.prepend(glyph(icon));
+          return fact;
+        }),
+      );
+    }
+    const [show, stop] = row.lastChild.children;
+    show.hidden = !task.hasTab;
+    show.setAttribute("aria-label", "Show tab: " + name);
+    stop.setAttribute("aria-label", "Stop task: " + name);
+  });
+  if (focused >= 0 && document.activeElement === document.body)
+    (list.children[Math.min(focused, list.children.length - 1)]?.querySelector('[data-action="stopTask"]') ?? fallback)
+      ?.focus({ preventScroll: true });
+}
+
 for (const target of document.querySelectorAll("[data-icon]")) target.prepend(glyph(target.dataset.icon));

@@ -2,9 +2,9 @@
   <title>A folded paper plane crossing a wooded valley</title>
   <defs>
     <style>
-      svg{--air:#f1f6ec;--cloud:#fffefa;--far:#c5ddd0;--hill:#92c2ae;--ridge:#4b9581;--pine:#196652;--ink:#113f36;--sun:#ffb476;--wake:#609e89;--paper:#fafff9;--fold:#a7e1c7;--under:#54a587;--trail:#256b56}
+      svg{--air:#e9f3f9;--cloud:#fffefa;--far:#bfd6e3;--hill:#86b5ce;--ridge:#3881a8;--pine:#065179;--ink:#05324a;--sun:#ffb476;--wake:#508dae;--paper:#f9fdff;--fold:#98d1f0;--under:#408fb9;--trail:#13587d}
       @media(prefers-color-scheme:dark){
-        svg{--air:#243d39;--cloud:#3c5750;--far:#476861;--hill:#47635b;--ridge:#31554b;--pine:#123d34;--ink:#0b2925;--sun:#efb076;--wake:#90cab3;--trail:#98cfba}
+        svg{--air:#1e3643;--cloud:#35505e;--far:#3f5f70;--hill:#405b6a;--ridge:#284b5e;--pine:#073148;--ink:#042130;--sun:#efb076;--wake:#82bad8;--trail:#8ac0dd}
       }
       .trees{fill:var(--pine)}
       .close{fill:var(--ink)}
@@ -69,7 +69,7 @@
     <use href="#fir" transform="translate(322 66) scale(1.4 2.1)"/>
   </g>
   <path d="M46 41c40 0 81 40 88 15 6-22-44-3-17 12 11 6 30-2 45-15" stroke="var(--trail)" stroke-linecap="round" stroke-width="1.3" stroke-dasharray="3 4.2"/>
-  <g stroke="#13483e" stroke-linejoin="round" stroke-width="1.55">
+  <g stroke="#063955" stroke-linejoin="round" stroke-width="1.55">
     <path fill="var(--paper)" d="M138 30 210 8l-23 54-22-19Z"/>
     <path fill="var(--fold)" d="M159 40 210 8l-40 39-6 13Z"/>
     <path fill="var(--under)" d="m164 60 6-13 6 5Z"/>

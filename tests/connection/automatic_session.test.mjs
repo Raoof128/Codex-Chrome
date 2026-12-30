@@ -5,7 +5,7 @@ import { AutomaticBrowser } from '../../spikes/connection/automatic_session.mjs'
 
 // Capture only the fresh browser launched by the instance under test. This lets
 // us close its actual page as a user would, without touching another window.
-function isolatedReader(t) {
+function isolatedReader(t, { headless = false } = {}) {
   const launch = chromium.launch.bind(chromium);
   const reader = new AutomaticBrowser();
   const browsers = [];
@@ -16,7 +16,7 @@ function isolatedReader(t) {
     assert.equal(options.proxy.bypass, '<-loopback>');
     assert.match(options.proxy.server, /^http:\/\/127\.0\.0\.1:\d+$/);
     assert.ok(options.proxy.password.length >= 32);
-    const browser = await launch(options);
+    const browser = await launch({ ...options, headless });
     browsers.push(browser);
     return browser;
   });
@@ -29,6 +29,31 @@ const refFor = (list, label) => {
   assert.ok(target, `Expected ${label}`);
   return target.ref;
 };
+
+test('public cursor is isolated, inert, focus-bound and expires with website JavaScript disabled', async t => {
+  const { reader, page } = isolatedReader(t, { headless: true });
+  await reader.open();
+  await page().setContent(`<script>document.title="Website script ran"</script>
+    <details><summary>Open</summary><p>Public text</p></details><main style="height:300vh">Article</main>
+    <noscript><strong>Scripts disabled</strong></noscript>`);
+  assert.equal(await page().locator('noscript strong').count(), 1);
+  const view = await reader.read();
+  const cursor = page().locator('html > div[data-companion-cursor]');
+  assert.equal(await cursor.count(), 0);
+  const clicked = await reader.click({ ref: refFor(view.controls, 'Open') });
+  assert.match(clicked.text, /Public text/);
+  assert.equal(await cursor.count(), 1);
+  assert.deepEqual(await cursor.evaluate(el => [
+    el.inert, el.getAttribute('aria-hidden'), getComputedStyle(el).pointerEvents,
+    typeof globalThis.__codexCompanionCursor, document.title,
+  ]), [true, 'true', 'none', 'undefined', '']);
+  await page().evaluate(() => window.dispatchEvent(new Event('blur')));
+  assert.equal(await cursor.count(), 0);
+  const moved = await reader.scroll({ direction: 'bottom' });
+  assert.equal(moved.scroll.atBottom, true);
+  assert.equal(await cursor.count(), 1);
+  await cursor.waitFor({ state: 'detached', timeout: 3000 });
+});
 
 test('actual visible window, native disclosure, current refs, same-window link, GET search and back', async t => {
   const { reader, browsers } = isolatedReader(t);

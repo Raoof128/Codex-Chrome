@@ -5,7 +5,7 @@ import {operatePage} from "../../extension/shared-tab/page.mjs";
 
 const origin = "https://forms.example";
 let browser;
-before(async () => { browser = await chromium.launch({channel:"chrome", headless:true, chromiumSandbox:true}); });
+before(async () => { browser = await chromium.launch({channel:"chromium", headless:true, chromiumSandbox:true}); });
 after(async () => { await browser?.close(); });
 
 // Each shadow entry is the content of an open root attached to #host, then to
@@ -325,6 +325,60 @@ test("buttons and long pages cannot crowd fields out of a read", async t => {
   const long = await readLong();
   assert.ok(long.reasons.includes("node_limit"));
   assert.ok(long.controls.some(item => item.label === "Far below"));
+});
+
+// Spend the child-node budget without forcing layout of thousands of boxes.
+const longSection = "<!---->".repeat(18001);
+
+test("targeted reads recover deep actions once, including controls in nested open roots", async t => {
+  const {read,run,page} = await fixture(t,'<button>View report</button>' + longSection +
+    '<a href="/report">View report</a><div role="button">Report view</div><div id="host"></div>',
+    '<div id="inner"></div>', '<button onclick="this.textContent=\'Opened\'">View report details</button>');
+  assert.deepEqual((await read()).controls.map(item => item.kind),["button"]);
+  const literal = await read({query:"view report"});
+  assert.deepEqual(literal.controls.map(item => item.kind).sort(),["button","button","link"]);
+  assert.equal(literal.truncated,true);
+  assert.ok(literal.reasons.includes("node_limit"));
+  const located = await read({op:"locate",query:"report view"});
+  assert.deepEqual(located.controls.map(item => item.label).sort(),["Report view","View report","View report","View report details"]);
+  const {ref} = located.controls.find(item => item.label === "View report details");
+  assert.equal((await run("apply",{op:"click",ref})).ok,true);
+  assert.equal(await page.locator("#inner button").innerText(),"Opened");
+});
+
+test("targeted reads still exclude hidden and skipped actions and refuse protected controls", async t => {
+  const {read,run,page} = await fixture(t,"<body>" + longSection + `
+    <div aria-hidden="true"><button>View hidden</button></div><div inert><button>View inert</button></div>
+    <canvas><button>View fallback</button></canvas><div contenteditable><button>View draft</button></div>
+    <button disabled>View disabled</button><a href="https://away.example">View external</a>
+    <button>View verification code 492817</button><div id="host"><button>View slotted</button></div>`,
+    '<div aria-hidden="true"><slot></slot><div id="inner"></div></div><section></section>',
+    '<button>View nested</button>');
+  const view = await read({op:"locate",query:"View"});
+  assert.deepEqual(view.controls,[]);
+  assert.deepEqual(summary(view.unavailable),[["button","View disabled","disabled"],["link","View external","external_link"]]);
+  assert.doesNotMatch(JSON.stringify(view),/492817|View (hidden|inert|fallback|draft|slotted|nested)/);
+  await page.evaluate(() => { document.querySelector("#host").shadowRoot.querySelector("section").innerHTML = '<input type="password">'; });
+  assert.match((await run("read",{op:"read",query:"View"})).error,/protected field \(password\)/);
+});
+
+test("the deep action budget is shared across roots and cannot exclude a field", async t => {
+  const {read} = await fixture(t,"<body>" + longSection + '<button>Other</button>'.repeat(2000) + '<div id="host"></div>',
+    '<button>Target action</button><input aria-label="Target field">');
+  const result = await read({query:"Target"});
+  assert.deepEqual(result.controls.map(item => item.label),["Target field"]);
+  assert.ok(result.reasons.includes("node_limit"));
+  assert.ok(result.reasons.includes("control_limit"));
+});
+
+test("a long pane search never returns controls from the surrounding page", async t => {
+  const {read,run} = await fixture(t,'<div role="log" style="height:80px">Visible row' + longSection +
+    '</div><button>Outside</button><input aria-label="Outside">');
+  const {region} = (await read({op:"regions"})).panes.find(pane => pane.role === "log");
+  const found = (await run("viewport",{op:"find",region,query:"Outside"})).data;
+  assert.ok(found.reasons.includes("node_limit"));
+  assert.deepEqual(found.messages,[]);
+  assert.doesNotMatch(JSON.stringify(found),/Outside|controls/);
 });
 
 test("a form that posts elsewhere exposes its fields for review but never its submit button", async t => {

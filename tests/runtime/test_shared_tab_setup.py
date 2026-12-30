@@ -19,6 +19,20 @@ from packages.shared_tab import EXTENSION_ID, HOST_NAME
 from packages.shared_tab.wire import EXTENSION_ORIGIN, HEADER
 
 
+# Shipped first in 0.15. Older installations never contain them.
+V0150_FILES = (
+    "cdp.mjs",
+    "commands.mjs",
+    "dialogs.mjs",
+    "form.mjs",
+    "frames.mjs",
+    "hud.js",
+    "pixel.mjs",
+    "rank.mjs",
+    "script.mjs",
+)
+
+
 class ChromeHostSetupTests(unittest.TestCase):
     def setUp(self):
         workspace = tempfile.TemporaryDirectory()
@@ -186,11 +200,68 @@ class ChromeHostSetupTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             self.configure(remove=True)
 
+    def test_upgrade_verified_0131_installs_effects_and_preserves_profile_key(self):
+        self.configure()
+        record = self.extension.parent / "installation.json"
+        old = json.loads(record.read_bytes())
+        script = self.extension / "effects.js"
+        script.unlink()
+        # A damaged current installation must not pass as a verified old one.
+        with self.assertRaises(ValueError):
+            self.configure()
+        del old["sha256"]["extension/effects.js"]
+        for name in V0150_FILES:
+            del old["sha256"]["extension/" + name]
+            (self.extension / name).unlink()
+        manifest = self.extension / "manifest.json"
+        previous = json.loads(manifest.read_bytes())
+        previous["version"] = "0.13.1"
+        manifest.write_text(json.dumps(previous))
+        old["sha256"]["extension/manifest.json"] = hashlib.sha256(
+            manifest.read_bytes()
+        ).hexdigest()
+        record.write_text(json.dumps(old))
+        self.configure()
+        updated = json.loads(record.read_bytes())
+        self.assertEqual(updated["autoKey"], old["autoKey"])
+        self.assertEqual(
+            manifest.read_bytes(),
+            (self.root / "extension/shared-tab/manifest.json").read_bytes(),
+        )
+        expected = (self.root / "extension/shared-tab/effects.js").read_bytes()
+        self.assertEqual(script.read_bytes(), expected)
+        self.assertEqual(
+            updated["sha256"]["extension/effects.js"],
+            hashlib.sha256(expected).hexdigest(),
+        )
+
+    def test_upgrade_verified_0140_installs_browser_control_files(self):
+        self.configure()
+        record = self.extension.parent / "installation.json"
+        old = json.loads(record.read_bytes())
+        for name in V0150_FILES:
+            # A partly removed set is damage, not an older version.
+            with self.subTest(missing=name):
+                del old["sha256"]["extension/" + name]
+                (self.extension / name).unlink()
+                if name != V0150_FILES[-1]:
+                    with self.assertRaises(ValueError):
+                        self.configure()
+        record.write_text(json.dumps(old))
+        self.configure()
+        updated = json.loads(record.read_bytes())
+        self.assertEqual(updated["autoKey"], old["autoKey"])
+        for name in (*V0150_FILES, "effects.js", "worker.mjs"):
+            self.assertEqual(
+                (self.extension / name).read_bytes(),
+                (self.root / "extension/shared-tab" / name).read_bytes(),
+            )
+
     def test_upgrade_panel_preserves_the_profile_key_and_installs_local_art(self):
         self.configure()
         record = self.extension.parent / "installation.json"
         old = json.loads(record.read_bytes())
-        assets = ("ui.mjs", "ui.css", "flight.svg")
+        assets = (*V0150_FILES, "effects.js", "ui.mjs", "ui.css", "flight.svg")
         for name in assets:
             del old["sha256"]["extension/" + name]
             (self.extension / name).unlink()
@@ -208,6 +279,8 @@ class ChromeHostSetupTests(unittest.TestCase):
         record = self.extension.parent / "installation.json"
         previous = json.loads(record.read_bytes())
         for name in (
+            *V0150_FILES,
+            "effects.js",
             "flight.svg",
             "ui.mjs",
             "ui.css",

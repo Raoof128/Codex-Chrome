@@ -50,12 +50,12 @@ export function demoDocument(url) {
 <style>
 :root {
   color-scheme:light dark;
-  --page:light-dark(#f9fbf8,#171c1b);
-  --ink:light-dark(#192a26,#f2f6f3);
-  --quiet:light-dark(#50635d,#b2c5bd);
-  --accent:light-dark(#10614e,#91e0c1);
-  --border:light-dark(#82958d,#788e85);
-  --line:light-dark(#d8e2dc,#3c4844);
+  --page:light-dark(#fafcfe,#14191e);
+  --ink:light-dark(#13232f,#f1f6fa);
+  --quiet:light-dark(#4f6272,#adbecb);
+  --accent:light-dark(#0369a1,#38bdf8);
+  --border:light-dark(#7f91a0,#758b9c);
+  --line:light-dark(#dbe5ed,#35424d);
 }
 *{box-sizing:border-box}
 body{margin:0;background:var(--page);color:var(--ink);font:17px/1.55 system-ui,sans-serif}
@@ -71,13 +71,13 @@ label{font-weight:550;font-size:15px;flex:1 1 200px}
 input,button{font:inherit;font-size:16px;padding:10px 14px;border-radius:10px;height:46px}
 input{width:100%;margin-top:7px;font-weight:400;border:1px solid var(--border);background:var(--page);color:inherit}
 input::placeholder{color:var(--quiet)}
-button{background:var(--accent);color:var(--page);border:0;cursor:pointer;font-weight:600;padding-inline:22px}
-button:hover{box-shadow:0 4px 10px -3px #14272145}
+button{background:#38bdf8;color:#04202f;border:0;cursor:pointer;font-weight:600;padding-inline:22px}
+button:hover{box-shadow:0 4px 10px -3px #0c2f4545}
 details{border-top:1px solid var(--line)}
 summary{cursor:pointer;padding:16px 0}
 details p{margin:0}
 :focus-visible{outline:2px solid var(--accent);outline-offset:3px}
-::selection{background:var(--accent);color:var(--page)}
+::selection{background:#38bdf8;color:#04202f}
 @media(max-width:540px){
   header{flex-direction:column-reverse;align-items:flex-start}
   header div{width:min(85%,260px);margin-inline:auto}

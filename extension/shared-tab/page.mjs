@@ -1,10 +1,23 @@
 // Serialized by chrome.scripting.executeScript into the extension's isolated
 // world. Page scripts cannot reach the reference map or pass code to this API.
-export async function operatePage(origin, sessionKey, phase, command = {}, allowSignIn = false, background = false) {
+export async function operatePage(origin, sessionKey, phase, command = {}, allowSignIn = false, background = false, effectToken = null) {
   // Playwright passes one argument for the disposable public reader.
   // The extension supplies the same fixed parameters as individual arguments.
   if (Array.isArray(origin)) [origin, sessionKey, phase, command] = origin;
   const fail = error => ({ok: false, error});
+  const effects = sessionKey ? globalThis.__codexCompanionCursor : null;
+  // A previous action may still be settling when a stop or capture arrives.
+  // Arm before any asynchronous file lookup or editor verification.
+  const draw = effectToken ? effects?.arm(effectToken) : null;
+  if (command.op === "javascript" || command.signIn) effects?.clear();
+  if (command.op === "screenshot" && effects?.clear()) {
+    // Let the compositor present the clean page first. All capture guards
+    // still run below, including after this bounded wait.
+    await new Promise(resolve => {
+      const timeout = setTimeout(resolve, 100);
+      requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(timeout); resolve(); }));
+    });
+  }
   let attachment;
   if (phase === "apply" && command.op === "upload" && command.uploadToken) {
     // Receive the browser-backed File before inspecting the page. All origin,
@@ -20,8 +33,10 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
   // hidden-page access. Public readers and manual grants stay visible-only.
   const available = () => document.visibilityState === "visible" ||
     (document.visibilityState === "hidden" && (background === true || command.op === "group"));
-  if (window !== window.top || document.prerendering || !available() ||
-      location.protocol !== "https:" || location.origin !== origin) {
+  // A frame check before a screenshot returns only a verdict, never content.
+  const frameCheck = phase === "frame" && command.op === "screenshot";
+  if (!frameCheck && (window !== window.top || document.prerendering || !available() ||
+      location.protocol !== "https:" || location.origin !== origin)) {
     return fail("Open the shared tab and try again.");
   }
   const viewport = phase === "viewport";
@@ -33,6 +48,7 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
   const restricted = /\/(?:mfa|checkout|payment|payments|buy\/spc|gp\/buy|credentials|wallet|oauth|authorize)(?:\/|$)/i;
   const passwordRoute = /\/password(?:\/|$)/i.test(location.pathname);
   if (!document.body || restricted.test(location.pathname) || (passwordRoute && !loginAllowed)) {
+    effects?.clear();
     return fail("This page is unavailable for sharing.");
   }
 
@@ -127,10 +143,15 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
     }
     return {left,top,right,bottom};
   }
+  // Companion's own task display never counts as covering a control.
+  function atPoint(root, x, y) {
+    const hud = globalThis.__codexCompanionHud, top = root.elementFromPoint(x,y);
+    return top && hud?.owns(top) ? root.elementsFromPoint(x,y).find(item => !hud.owns(item)) ?? null : top;
+  }
   // document.elementFromPoint() stops at a shadow host. Continue inside open
   // roots, then accept only the control itself or a label that activates it.
   function owns(element, x, y) {
-    let target = document.elementFromPoint(x,y);
+    let target = atPoint(document,x,y);
     while (target?.shadowRoot) {
       const inner = target.shadowRoot.elementFromPoint(x,y);
       if (!inner || inner === target) break;
@@ -613,8 +634,12 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
   const hasPassword = loginAllowed && visibleInput('input[type="password" i]');
   const hasUsername = loginAllowed && visibleInput('input[autocomplete~="username" i]');
   const verification = loginAllowed && visibleInput('input[autocomplete~="one-time-code" i]');
-  if (signInRoute && !loginAllowed) return fail("This page is unavailable for sharing.");
+  if (signInRoute && !loginAllowed) {
+    effects?.clear();
+    return fail("This page is unavailable for sharing.");
+  }
   if (signInRoute || hasPassword || hasUsername || verification || command.signIn !== undefined) {
+    effects?.clear();
     if (!loginAllowed || !["read","prepare","apply"].includes(phase)) return fieldError();
     const changed = () => fail("Check the sign-in page and read the selected tab again.");
     const attr = (element, key) => Element.prototype.getAttribute.call(element,key) ?? "";
@@ -722,7 +747,7 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
           !loginFields().some(item => item.element === element && item.form === form && item.signature === signature)) return false;
       const rect = element.getBoundingClientRect();
       return rect.width > 0 && rect.height > 0 &&
-        document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2) === element &&
+        atPoint(document,rect.x+rect.width/2,rect.y+rect.height/2) === element &&
         (chrome ? command.text === undefined :
           command.signIn === kind && post && !element.matches(":autofill") &&
           ((phase === "prepare" && command.text === undefined) || (
@@ -749,7 +774,10 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
   }
   // Recheck even for a prepared action. A sign-in overlay can appear during review.
   const found = pageRisk();
-  if (found) return fieldError(found);
+  if (found) {
+    effects?.clear();
+    return fieldError(found);
+  }
 
   if (command.op === "javascript") {
     // Parse an explicit read-only subset. The caller cannot supply executable
@@ -769,6 +797,379 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
       return {ok:true,data:{value}};
     } catch { return fail("Invalid selector."); }
   }
+  // Read-only checks for trusted input and other added tools. Nothing here may
+  // focus, scroll or change the page. A sign-in page never reaches this point.
+  if (phase === "probe") {
+    if (current?.sessionKey !== sessionKey || current.href !== location.href)
+      return fail("The page changed. Use tab_screenshot or tab_read again.");
+    const found = pageRisk();
+    if (found) return fieldError(found);
+    if (command.op === "guard") return {ok:true,data:{}};
+    if (command.op === "pixel") return pixelProbe(command);
+    if (command.op === "form") {
+      if (command.end) { current.references.clear(); return {ok:true,data:{}}; }
+      if (Date.now() >= current.expiresAt) return fail("Read the shared tab again.");
+      // Only choices and ticks may move under a form. Signature positions 6, 7
+      // and 14 are the options or checked value, selected index and ARIA state.
+      const fixed = signature => JSON.stringify(JSON.parse(signature).map((part,i) => [6,7,14].includes(i) ? null : part));
+      const rows = command.refs.map(ref => {
+        const entry = current.references.get(ref);
+        const element = entry?.element;
+        const result = element?.isConnected ? assess(element) : null;
+        if (result?.blocked) return {blocked:result.blocked.reason,label:result.blocked.label};
+        const item = result?.item;
+        if (!item) return {gone:true};
+        if (command.rebase?.includes(ref) && fixed(item.signature) === fixed(entry.signature)) entry.signature = item.signature;
+        return {kind:item.kind,label:item.label,role:item.state.role,choices:item.choices,recipient:item.recipient,
+          checked:typeof item.selection === "boolean" ? item.selection : item.state.checked,
+          submit:Boolean(element.form) && ["submit","image","reset"].includes(element.type),
+          changed:entry.signature !== item.signature};
+      });
+      // Compare here and answer only with references. Values stay in the page.
+      const plain = text => String(text).replace(/[\s\u200b\ufeff]+/g," ").trim();
+      const digits = text => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu,"");
+      const kept = (element, field) => {
+        if ("checked" in field)
+          return (element instanceof HTMLInputElement ? element.checked : element.getAttribute("aria-checked") === "true") === field.checked;
+        if ("option" in field) return clean(element.selectedOptions?.[0]?.label,140) === field.option;
+        if (!element.matches("input,textarea")) return plain(element.innerText) === plain(field.text);
+        if (element.type === "color") return element.value === field.text.toLowerCase();
+        return element.value === field.text || (digits(field.text) !== "" && digits(element.value) === digits(field.text) &&
+          (element.type === "tel" || /^(?:numeric|tel|decimal)$/i.test(element.getAttribute("inputmode") ?? "")));
+      };
+      const missed = (command.expect ?? []).filter(field => {
+        const element = current.references.get(field.ref)?.element;
+        return !element?.isConnected || !kept(element,field);
+      }).map(field => field.ref);
+      return {ok:true,data:{rows,missed}};
+    }
+    return fail("Unsupported shared-tab request.");
+  }
+
+  // Automatic captures cover private fields and unchecked frames instead of
+  // refusing the page. Manual shares and recordings keep the stricter gate below.
+  if (command.op === "screenshot" && (frameCheck || background === true)) {
+    if (phase === "read") {
+      // Pin this document for coordinate actions. Controls from an earlier read
+      // of the same page stay usable.
+      if (!current || current.signIn || current.sessionKey !== sessionKey || current.href !== location.href ||
+          Date.now() >= current.expiresAt) rememberRead();
+      return {ok:true,data:{}};
+    }
+    if (!frameCheck) {
+      if (phase !== "prepare" || current?.signIn || current?.sessionKey !== sessionKey || current.href !== location.href)
+        return fail("Read the shared tab again.");
+      if (Math.abs((globalThis.visualViewport?.scale ?? 1) - 1) > 0.01)
+        return fail("Reset pinch zoom, then take the screenshot again.");
+    }
+    const tooLarge = () => fail("The page is too large to check before sharing a screenshot.");
+    // Closed roots are visible in pixels too. Extensions may look inside them.
+    const shadowOf = el => {
+      if (el.shadowRoot) return el.shadowRoot;
+      try { return globalThis.chrome?.dom?.openOrClosedShadowRoot(el) ?? null; } catch { return null; }
+    };
+    function elements(doc) {
+      const roots = [doc], found = [];
+      for (let i = 0; i < roots.length; i++) {
+        const walker = doc.createTreeWalker(roots[i], NodeFilter.SHOW_ELEMENT);
+        for (let el; (el = walker.nextNode());) {
+          if (found.push(el) > 40000) return null;
+          const shadow = shadowOf(el);
+          if (shadow) roots.push(shadow);
+        }
+      }
+      return found;
+    }
+    const isFrame = el => el.localName === "iframe" || el.localName === "frame";
+    // These can host a document too, without the frame element's checks.
+    const isHost = el => ["object","embed","fencedframe"].includes(el.localName);
+    const all = elements(document);
+    if (!all) return tooLarge();
+    // Everything the element paints, including text that overflows its box.
+    const extent = el => {
+      let {left,top,right,bottom,width,height} = el.getBoundingClientRect();
+      const range = el.ownerDocument.createRange();
+      range.selectNodeContents(el);
+      const text = range.getBoundingClientRect();
+      if (text.width && text.height) {
+        const empty = !width || !height;
+        left = empty ? text.left : Math.min(left,text.left); top = empty ? text.top : Math.min(top,text.top);
+        right = empty ? text.right : Math.max(right,text.right); bottom = empty ? text.bottom : Math.max(bottom,text.bottom);
+      }
+      return {left,top,right,bottom,width:right - left,height:bottom - top};
+    };
+    // Opacity is ignored here. A faded field can still reach the pixels.
+    const rendered = (el, area) => {
+      // An element without its own box still paints its contents.
+      const holder = getComputedStyle(el).display === "contents" ? parentOf(el) : el;
+      return Boolean(holder?.checkVisibility({checkVisibilityCSS:true})) && area.width > 0 && area.height > 0;
+    };
+    const boxOf = ({left,top,width,height}) => [left - 2, top - 2, width + 4, height + 4].map(Math.round);
+    // Whether a field's contents must be covered. Other fields stay visible so
+    // that typed text can be checked.
+    const isPrivate = el => {
+      if (el.matches(":autofill")) return true;
+      const label = nameOf(el).label;
+      if (privateWords(el,label)) return true;
+      const hint = el.getAttribute("autocomplete")?.trim().toLowerCase();
+      // Without a name, anything that looks like a code or a saved detail is private.
+      return !label && Boolean((hint && hint !== "off") ||
+        /^(?:numeric|tel)$/i.test(el.getAttribute("inputmode") ?? "") || (el.maxLength >= 0 && el.maxLength <= 8));
+    };
+    const boxes = [], frames = [];
+    let children = 0, others = 0, hidden = false;
+    for (const el of all) {
+      if (isFrame(el)) {
+        const index = children++, area = extent(el);
+        if (!frameCheck && rendered(el,area) && intersects(area)) frames.push({index, box:boxOf(area)});
+        continue;
+      }
+      const host = isHost(el);
+      if (host) others++;
+      if (!host && (!el.matches(entryFields) || el.matches("input:is([type=submit],[type=button],[type=reset],[type=image])")))
+        continue;
+      const area = extent(el);
+      if (!rendered(el,area)) continue;
+      const secret = el.matches("input,textarea") && (el.type === "password" ||
+        oneTime([el.name,el.id,el.autocomplete].join(" ")) ||
+        sensitive.test([el.id,el.name,el.autocomplete,el.getAttribute("aria-label")].join(" ")));
+      if (!host && !secret && !isPrivate(el)) continue;
+      hidden = true;
+      if (frameCheck || !intersects(area)) continue;
+      // A secret the user can see keeps the whole page closed.
+      if (secret && displayed(el)) return fieldError(el.type === "password" ? "password" : "");
+      boxes.push(boxOf(area));
+    }
+    // A child window that no element accounts for leaves the count in doubt.
+    if (window.length > children + others) others++;
+    if (boxes.length + frames.length > 400) return tooLarge();
+    if (frameCheck) {
+      // The position among the parent's frames maps a same-origin frame back to
+      // its element. Cross-origin parents leave it unmapped.
+      let path = [];
+      for (let view = window; path && view !== view.parent; view = view.parent) {
+        let element = null;
+        try { element = view.frameElement; } catch { /* Cross-origin parent. */ }
+        const siblings = element && elements(element.ownerDocument)?.filter(isFrame);
+        if (siblings && siblings.indexOf(element) >= 0) path.unshift([siblings.indexOf(element), siblings.length]);
+        else path = null;
+      }
+      return {ok:true,data:{safe:!hidden, origin:String(globalThis.origin), path, children, others}};
+    }
+    return {ok:true,data:{viewport:[innerWidth,innerHeight], scroll:[scrollX,scrollY], dpr:devicePixelRatio,
+      boxes, frames, children, others,
+      label:"Visible area of this tab",
+      context:"Private fields and unchecked frames are covered. Other page content can be private."}};
+  }
+
+  // Say what trusted input at a screen position, or at the focused element,
+  // would act on, and refuse what Codex must leave to the user. Nothing is
+  // focused or scrolled, and no field value leaves the page.
+  function pixelProbe(request) {
+    const {action} = request;
+    const refusals = {
+      protected:"That is a protected field. Ask the user to fill it in.",
+      purchase:"That is a purchase control. Ask the user to press it.",
+      upload:"That opens a file picker. Use tab_upload.",
+      download:"That is a download. Use tab_download.",
+      external_link:"That link leaves this site. Use tab_open if the user asked for it.",
+      new_window:"That would open a new tab or window. Use tab_open instead.",
+      external_form:"That form submits to another site. Ask the user to submit it.",
+      unclear_item:"The item for that basket button is unclear. Use tab_read, then tab_click.",
+      dropdown:"That opens a browser menu that Codex cannot see. Use tab_read, then tab_select_option.",
+    };
+    const refuse = reason => fail(refusals[reason]);
+    // Closed roots are reachable from an extension's isolated world only.
+    const rootOf = el => {
+      try { return el.shadowRoot || (el instanceof HTMLElement && globalThis.chrome?.dom?.openOrClosedShadowRoot?.(el)) || null; }
+      catch { return el.shadowRoot; }
+    };
+    const up = el => {
+      const host = el.parentElement;
+      const slot = el.assignedSlot || (host && Array.from(rootOf(host)?.querySelectorAll("slot") ?? [])
+        .find(candidate => candidate.assignedNodes().includes(el)));
+      return slot || parentOf(el);
+    };
+    const chain = el => { const found = []; for (; el && found.length < 200; el = up(el)) found.push(el); return found; };
+    const embedded = el => el.matches("iframe,frame,object,embed");
+    const buttonInput = el => el.matches("input[type=submit i],input[type=button i],input[type=reset i],input[type=image i]");
+    const valueWidget = "[role=combobox i],[role=spinbutton i],[role=slider i]";
+    const textEntry = el => !buttonInput(el) && !el.matches("input[type=checkbox i],input[type=radio i]") &&
+      el.matches(entryFields + "," + valueWidget);
+    const recognised = "a,area[href],button,input,select,textarea,summary,label," + customControl + "," + editors;
+    const linkOf = el => (el instanceof HTMLAnchorElement || el instanceof HTMLAreaElement || el instanceof SVGAElement) &&
+      (el.hasAttribute("href") || el.hasAttribute("xlink:href"));
+    const attribute = (el, key) => Element.prototype.getAttribute.call(el,key);
+    const baseTarget = () => document.querySelector("base[target]")?.getAttribute("target");
+    const sameWindow = target => ["","_self","_top","_parent"].includes(String(target ?? "").toLowerCase());
+    const submitter = el => (el instanceof HTMLButtonElement || el instanceof HTMLInputElement) && ["submit","image"].includes(el.type);
+    const privateEntry = el => (el instanceof HTMLInputElement && el.type === "password") ||
+      (textEntry(el) && (el.matches(":autofill") || Boolean(privateWords(el,nameOf(el).label))));
+    // Held keys count whether they came with the click or inside the chord.
+    let modified = Boolean(request.modifiers?.length) || /(?:cmd|ctrl|alt|shift)\+./.test(request.keys ?? "");
+    let external = false;
+
+    // Why pressing this one node is left to the user, or an empty string.
+    function blocked(el, asControl) {
+      if (el instanceof HTMLInputElement && el.type === "file") return "upload";
+      if (privateEntry(el)) return "protected";
+      if ((el instanceof HTMLSelectElement && !el.multiple && el.size <= 1) ||
+          el.matches("input[type=color i]")) return "dropdown";
+      if (linkOf(el)) {
+        if (el.hasAttribute("download")) return "download";
+        const url = urlOf(el instanceof SVGAElement ? el.href.baseVal : el.href);
+        // A script link is the page's own handler and stays in this document.
+        if (url?.protocol !== "javascript:") {
+          if (!url || url.protocol !== "https:" || url.origin !== origin || url.username || url.password) return "external_link";
+          // Held keys turn a link click into a new tab, window or download.
+          if (modified || !sameWindow(attribute(el,"target") || baseTarget())) return "new_window";
+        }
+      }
+      const form = el.form instanceof HTMLFormElement ? el.form : null;
+      if (form && submitter(el)) {
+        if (modified || !sameWindow(el.getAttribute("formtarget") || attribute(form,"target") || baseTarget())) return "new_window";
+        if (leavesSite(formAddress(el.getAttribute("formaction") ?? attribute(form,"action")))) return "external_form";
+      } else if (form && (leavesSite(formAddress(attribute(form,"action"))) || submitOverrides(form,el.getRootNode()).some(leavesSite))) {
+        external = true;
+      }
+      if (!asControl) return "";
+      const label = textEntry(el) ? nameOf(el).label : caption(el);
+      const names = words(label,attribute(el,"aria-label"),attribute(el,"title"),attribute(el,"alt"),
+        buttonInput(el) ? el.value : "",textEntry(el) ? "" : attribute(el,"name"),textEntry(el) ? "" : el.id);
+      if (!textEntry(el)) {
+        if (purchase.test(names)) return "purchase";
+        if (sensitive.test(label)) return "protected";
+      }
+      const found = assess(el);
+      if (found?.item?.recipient) external = true;
+      const reason = found?.blocked?.reason;
+      return ["protected","purchase","unclear_item","new_window","external_form"].includes(reason) ? reason : "";
+    }
+
+    function pressed(start) {
+      const path = chain(start);
+      for (const [index,el] of path.entries()) {
+        const control = el.matches(recognised);
+        let reason = control || el === start ? blocked(el,control) : "";
+        if (!reason && el instanceof HTMLLabelElement && el.control) reason = blocked(el.control,true);
+        if (reason) return reason;
+        // A clickable box with no role can still say what it does.
+        const box = el.getBoundingClientRect();
+        if (index < 6 && !(box.width > innerWidth * 0.8 && box.height > innerHeight * 0.5) &&
+            (el === start || el.hasAttribute("onclick") || getComputedStyle(el).cursor === "pointer")) {
+          const text = el.matches(editors) ? "" : visibleWords(el,81);
+          if (text.length <= 60 && purchase.test(words(text,attribute(el,"aria-label"),attribute(el,"title")))) return "purchase";
+        }
+      }
+      return "";
+    }
+
+    function hash(text) {
+      let value = 2166136261;
+      for (let i = 0; i < text.length; i++) value = Math.imul(value ^ text.charCodeAt(i),16777619);
+      return (value >>> 0).toString(36);
+    }
+    function describeTarget(start, extra = []) {
+      const target = chain(start).find(el => el.matches(recognised)) ?? start;
+      const control = target.matches(recognised);
+      const rect = target.getBoundingClientRect();
+      const entry = control && textEntry(target);
+      let label = clean(entry ? nameOf(target).label : control ? caption(target) : visibleWords(target,81),81);
+      if (!control && label.length > 60) label = "";
+      const kind = linkOf(target) ? "link" : target.matches("canvas") ? "canvas" : entry ? "field" :
+        control ? "control" : "point";
+      const link = linkOf(target) ? String(target instanceof SVGAElement ? target.href.baseVal : target.href) : "";
+      const form = target.form instanceof HTMLFormElement ? attribute(target.form,"action") : "";
+      return {kind,label:label.slice(0,60),external,
+        signature:hash(JSON.stringify([start.tagName,target.tagName,kind,label,target.id,attribute(target,"name"),
+          attribute(target,"type"),link,form,...extra])),
+        box:[rect.left,rect.top,rect.width,rect.height].map(Math.round)};
+    }
+
+    if (action !== "type" && action !== "key") {
+      // CSS pixels and dispatched input disagree while the page is pinch zoomed.
+      if (Math.abs((globalThis.visualViewport?.scale ?? 1) - 1) > 0.01)
+        return fail("The page is zoomed in. Ask the user to reset the zoom, then take a new screenshot.");
+      const points = [[request.x,request.y],...(action === "drag" ? [[request.toX,request.toY]] : [])];
+      const found = [];
+      for (const [x,y] of points) {
+        if (!(x >= 0 && y >= 0 && x < innerWidth && y < innerHeight))
+          return fail("That point is outside the visible page. Take a new screenshot.");
+        // The task's own display is not part of the page under the point.
+        const hud = globalThis.__codexCompanionHud;
+        let hit = document.elementFromPoint(x,y);
+        if (hit && hud?.owns(hit)) hit = document.elementsFromPoint(x,y).find(item => !hud.owns(item)) ?? null;
+        for (let root; hit && (root = rootOf(hit));) {
+          const inner = root.elementFromPoint(x,y);
+          if (!inner || inner === hit) break;
+          hit = inner;
+        }
+        if (!hit) return fail("Nothing is at that point. Take a new screenshot.");
+        if (embedded(hit)) return {ok:true,data:{frame:true}};
+        if (!["hover","scroll"].includes(action)) {
+          const reason = pressed(hit);
+          if (reason) return refuse(reason);
+        } else if (action === "scroll") {
+          // A wheel turn can change the value of a focused field.
+          const focused = hit.getRootNode().activeElement === hit;
+          if (focused && privateEntry(hit)) return refuse("protected");
+        }
+        found.push(hit);
+      }
+      const first = describeTarget(found[0]);
+      if (found[1]) {
+        const end = describeTarget(found[1]);
+        first.endSignature = end.signature;
+        first.end = end.label;
+        first.endBox = end.box;
+        first.external = external;
+      }
+      return {ok:true,data:first};
+    }
+
+    let focus = document.activeElement;
+    for (let inner; focus && (inner = rootOf(focus)?.activeElement);) focus = inner;
+    if (focus && embedded(focus)) return {ok:true,data:{frame:true}};
+    const idle = !focus || ((focus === document.body || focus === document.documentElement) && !focus.isContentEditable);
+    const base = action === "key" ? request.keys.split("+").pop() : "";
+    const editable = !idle && (focus.isContentEditable || focus.matches("textarea") ||
+      (focus.matches("input") && !buttonInput(focus) && !focus.matches("input[type=checkbox i],input[type=radio i],input[type=file i],input[type=range i]")));
+    // Tab and Escape only move away, so they stay available on a private field.
+    if (!idle && !["Tab","Escape"].includes(base) && chain(focus).some(el => el.matches(recognised) && privateEntry(el)))
+      return refuse("protected");
+    if (action === "type") {
+      if (idle) return fail("Nothing that takes text has focus. Click the field first, then type.");
+      if (focus instanceof HTMLInputElement && request.text.includes("\n"))
+        return fail("This field takes one line. Remove the line breaks, or press Enter with the key action.");
+    }
+    let submit = "";
+    if (!idle && (base === "Enter" || base === "Space")) {
+      const reason = pressed(focus);
+      if (reason) return refuse(reason);
+      // Enter in a form is a press of its first submit button.
+      const form = focus.form instanceof HTMLFormElement ? focus.form : focus.closest("form");
+      if (base === "Enter" && form && !buttonInput(focus) && !focus.matches("button,a,summary")) {
+        // Held keys leave Enter usable in a field. Where the form goes still counts.
+        modified = false;
+        const button = Array.from(form.getRootNode().querySelectorAll("button,input"))
+          .find(el => el.form === form && submitter(el));
+        const failed = button ? pressed(button) :
+          !sameWindow(attribute(form,"target") || baseTarget()) ? "new_window" :
+          leavesSite(formAddress(attribute(form,"action"))) ? "external_form" : "";
+        if (failed) return refuse(failed);
+        submit = button ? clean(caption(button),60) : "form";
+      }
+    } else if (!idle) {
+      for (const el of chain(focus)) if (el.matches(recognised)) blocked(el,false);
+    }
+    if (idle) return {ok:true,data:{kind:"page",label:"",external:false,editable:false,signature:"page"}};
+    const data = describeTarget(focus,[submit]);
+    const [left,top,width,height] = data.box;
+    const at = {x:Math.round(left + width / 2),y:Math.round(top + height / 2)};
+    return {ok:true,data:{...data,external,editable,...(submit ? {submit} : {}),
+      ...(at.x >= 0 && at.y >= 0 && at.x < innerWidth && at.y < innerHeight ? {at} : {})}};
+  }
+
   if (command.op === "screenshot") {
     if (phase !== "prepare" || current?.sessionKey !== sessionKey || current.href !== location.href ||
         Date.now() >= current.expiresAt) return fail("Read the shared tab again.");
@@ -1096,7 +1497,7 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
       const x = (l+r)/2, y = (t+b)/2;
       // Check each shadow boundary as well as the innermost hit target.
       for (let item = el; item; item = item.getRootNode().host) {
-        const target = item.getRootNode().elementFromPoint(x,y);
+        const target = atPoint(item.getRootNode(),x,y);
         if (!target || !item.contains(target) || (textOnly && item === el && target !== el)) return false;
       }
       return true;
@@ -1213,11 +1614,11 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
       // Keep action references visually distinct from tab and pane UUIDs.
       const ref = "ctrl_" + crypto.randomUUID();
       references.set(ref,{element:node,signature:item.signature});
-      const box = (shown(node) ?? node).getBoundingClientRect();
+      const box = command.op === "page" ? (shown(node) ?? node).getBoundingClientRect() : null;
       const matching = long ? item.choices.filter(name => (terms.length ? terms : query ? [query] : []).some(term => name.toLowerCase().includes(term))) : [];
       const options = long ? (matching.length ? matching : item.choices).slice(0,30) : item.choices;
       list.push({order:order++, row:{ref,kind:item.kind,label:item.label,...item.details,...item.state,
-        ...(command.op === "page" ? {box:[box.x,box.y,box.width,box.height].map(Math.round)} : {}),
+        ...(box ? {box:[box.x,box.y,box.width,box.height].map(Math.round)} : {}),
         ...(options ? {options} : {}),...(long ? {optionCount:item.choices.length} : {}),
         ...(typeof item.selection === "boolean" ? {checked:item.selection} : {}),
         ...(item.context ? {context:item.context} : {})}});
@@ -1267,9 +1668,29 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
       }
     }
     if (stack.length) reasons.add("node_limit");
-    if (reasons.has("node_limit")) {
-      // Text can stop here, but a form below a long page must not disappear.
-      if (!scoped && !discovery) for (const tree of roots()) for (const el of tree.querySelectorAll(entryFields)) inspectControl(el);
+    if (!scoped && !discovery && reasons.has("node_limit")) {
+      // Keep field recovery independent of the action budget, even in a later shadow root.
+      const trees = roots();
+      for (const tree of trees) for (const el of tree.querySelectorAll(entryFields)) inspectControl(el);
+      if (!viewport && query && (command.op === "read" || command.op === "locate")) {
+        // Search only unseen actions. Never interpolate a page query into a selector.
+        let remaining = 2000;
+        search: for (const tree of trees) {
+          for (const el of tree.querySelectorAll("a[href],button,summary," + customControl)) {
+            if (seen.has(el) || el instanceof HTMLLabelElement) continue;
+            if (remaining-- === 0) { reasons.add("control_limit"); break search; }
+            // A flat selector also finds descendants the normal walk prunes.
+            // Check both DOM ancestry and slots, which closest() cannot cross.
+            if (blocked(el)) continue;
+            let owner = el;
+            while (owner && owner !== root) {
+              if (owner.assignedSlot && within(owner.assignedSlot,skip + ',[aria-disabled="true" i]')) break;
+              owner = owner.assignedSlot || parentOf(owner);
+            }
+            if (owner === root) inspectControl(el);
+          }
+        }
+      }
     }
     flush();
     if (frames) reasons.add("embedded_document");
@@ -1419,17 +1840,37 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
       ...(url ? {destination:url.origin + url.pathname} : {})}};
   }
   if (phase !== "apply") return fail("Unknown action.");
-  current.references.clear();
+  // A form keeps the references it was checked with until it ends. Only the
+  // worker can set keep, and every other reference expires as usual.
+  if (command.keep) {
+    for (const ref of current.references.keys()) if (!command.keep.includes(ref)) current.references.delete(ref);
+  } else current.references.clear();
   if (downloading) {
     const address = new URL(item.destination);
     if (address.origin !== origin || !/\.(pdf|csv|xlsx?|docx?|pptx?|txt|jpe?g|png|webp|gif|zip)$/i.test(address.pathname))
       return fail("Use a supported same-site file link.");
     return {ok:true,data:{url:address.href}};
   }
+  let point = precise ? {x:command.x, y:command.y} : null;
   if (!precise && (item.kind !== "link" || pointer)) {
     (shown(element) ?? element).scrollIntoView({block:"center", inline:"nearest", behavior:"instant"});
-    if (!contact(element)) return fail("The control is covered. Reveal it and read the shared tab again.");
+    point = contact(element);
+    if (!point) return fail("The control is covered. Reveal it and read the shared tab again.");
+  } else if (draw && !point) {
+    point = contact(element);
   }
+  // Measure before the site's handlers can replace or move the element.
+  // The only feedback sent to the renderer is a gesture and geometry.
+  const box = draw && point ? (shown(element) ?? element).getBoundingClientRect() : null;
+  let destination = null;
+  const feedback = () => {
+    if (!draw || !point) return;
+    try {
+      if (available() && location.href === current.href && guard())
+        draw(pointer ? command.action : command.op, point, destination, box);
+      else effects.clear();
+    } catch { /* Rendering cannot change the result of a dispatched action. */ }
+  };
   if (uploading) {
     const name = attachment?.name ?? command.file?.name;
     if (typeof name !== "string" || !name || name.length>180 || name.startsWith(".") || /[\\/\p{C}]/u.test(name) ||
@@ -1457,14 +1898,12 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
     element.files=transfer.files;
     element.dispatchEvent(new Event("input",{bubbles:true}));
     element.dispatchEvent(new Event("change",{bubbles:true}));
+    feedback();
     return {ok:true,data:{status:"attached",bytes:attachment.size}};
   } else if (pointer) {
-    const point=el=>{
-      const place=contact(el);
-      return place && {clientX:Math.round(place.x),clientY:Math.round(place.y)};
-    };
-    const xy=precise ? {clientX:command.x,clientY:command.y} : point(element);
-    if (!xy) return fail("Reveal the target and read the page again.");
+    if (!point) return fail("Reveal the target and read the page again.");
+    point = {x:Math.round(point.x),y:Math.round(point.y)};
+    const xy={clientX:point.x,clientY:point.y};
     const shiftKey=command.shift===true;
     const mouse=(type,detail=1)=>element.dispatchEvent(new MouseEvent(type,{...xy,shiftKey,button:type==="contextmenu"?2:0,
       buttons:type==="mousedown"?1:0,view:window,bubbles:true,cancelable:true,composed:true,detail}));
@@ -1480,8 +1919,10 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
       }
       element.dispatchEvent(new KeyboardEvent("keyup",{key,shiftKey,code:command.key,bubbles:true,cancelable:true,composed:true}));
     } else if (command.action === "drag") {
-      const dest=point(end);
-      if (!dest) return fail("Reveal both controls and read again.");
+      const place=contact(end);
+      if (!place) return fail("Reveal both controls and read again.");
+      destination = {x:Math.round(place.x),y:Math.round(place.y)};
+      const dest={clientX:destination.x,clientY:destination.y};
       const dataTransfer=new DataTransfer();
       for (const type of ["dragstart","dragover","drop","dragend"]) {
         const source=type==="dragstart" || type==="dragend";
@@ -1568,7 +2009,10 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
     const digits = value => value.toLowerCase().replace(/[^\p{L}\p{N}]/gu,"");
     const reformatted = sameField() && element.value !== expected && digits(expected) !== "" && digits(element.value) === digits(expected) &&
       (type === "tel" || /^(?:numeric|tel|decimal)$/i.test(element.getAttribute("inputmode") ?? ""));
-    if (reformatted && guard()) return {ok:true,data:{status:"dispatched",action:"fill",reformatted:true}};
+    if (reformatted && guard()) {
+      feedback();
+      return {ok:true,data:{status:"dispatched",action:"fill",reformatted:true}};
+    }
     if (!sameField() || !guard() || element.value !== expected)
       return fail("The site changed or replaced the field after input. Check the result before retrying.");
   } else if (item.kind === "link") {
@@ -1578,5 +2022,6 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
   } else {
     element.click();
   }
+  feedback();
   return {ok:true,data:{status:"dispatched", action:command.op}};
 }
