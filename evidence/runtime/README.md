@@ -2,6 +2,17 @@
 
 For installation and activation, see the [current setup guide](../../README.md#upgrade-an-existing-installation). Each dated entry records its own tested version. Earlier tool counts, permissions and connection experiments describe those builds.
 
+## 31 December 2026 · v0.15.0 skill audit
+
+The skill and its guides were compared with the 0.15.0 code. Only the skill, one test and project records changed. The suites ran one part at a time.
+
+- All 126 contract, 20 fixture, 104 Python runtime and 475 Node tests passed. The strict reader audit passed 17 scenarios and all 33 panel states passed their layout checks, without axe-core.
+- `node tests/shared_tab_smoke.mjs --automatic --full` passed.
+- `node tests/parity_smoke.mjs` first passed 21 of 22 checks. The `gif` check found the task tab in front after the export, when it should have been hidden. Three more runs passed all 22. The extension only brings a tab forward from the panel's own task button, so the export did not do it in code. The cause is not confirmed.
+- A fresh agent planned 13 tasks from the installed skill alone, without a browser, and chose suitable calls for all of them. It reported 15 unclear points. The guides were edited afterwards, and the skill tests passed again. The agent test was not repeated.
+
+Not tested: a live page in regular Chrome, which was closed, and a live Codex conversation.
+
 ## 30 December 2026 · v0.15.0 merge to main
 
 `feat/companion-0.15.0` was the only branch besides `main`. `main` had no commits missing from it, so the merge was a fast-forward to include [`6f78a9b`](https://github.com/Raoof128/Codex-Chrome/commit/6f78a9b) and [`20b40b4`](https://github.com/Raoof128/Codex-Chrome/commit/20b40b4). GitHub had no open pull requests.

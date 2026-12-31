@@ -72,6 +72,7 @@ Reloading **Codex Shared Tab** ends an active share. Leave an active share runni
 | `clipped` or `non_text_content` | The extractor omitted clipped text or encountered an embedded or graphical surface. Report the limitation. |
 | `nextOffset` and `snapshot` | Request the next chunk with the same options. If the snapshot changed, discard the earlier partial result and begin again. |
 | `text_limit`, `fragment_limit`, `partial_row` or `byte_limit` | The view may have omitted text. Try a distinctive literal word in the relevant pane. Inspect adjacent visible rows as needed. |
+| `structure_limit` | `tab_page` left out some of the page outline. Raise `limit` up to 300 or `depth` up to 12. |
 | `control_limit` | Use a short literal filter with `tab_read` and match the fresh controls. |
 | `unavailable` rows or `unavailable_limit` | The page has fields that cannot be used. [Report each reason](shared-tab.md#when-a-field-is-missing). |
 | `filtered`, `embedded_document` or `canvas` | The reader excluded content. For an embedded page try `tab_frames`. For a canvas use a screenshot. Preserve field protections and describe the coverage limit. |

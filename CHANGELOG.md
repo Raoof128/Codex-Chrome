@@ -4,6 +4,18 @@ Notable changes to Codex Chrome Companion. Test records for each release are in 
 
 ## 0.15.0 · On main, unreleased
 
+### Raouf: 31 December 2026 (Australia/Sydney) · Skill audit
+
+**Scope:** The Companion skill and its guides, compared with the 0.15.0 code. No change to the extension or servers.
+
+**Summary:** Corrected two instructions that the tools refuse. Radio buttons in `tab_form` need `checked:true` instead of `option`, and `Enter` and `Space` cannot repeat. Moved the batching advice into its own section. Added the frame statuses and clickable `controls` from `tab_frames`, refused shortcuts, batch time limits, page script limits, described searches in `tab_locate` and the `structure_limit` reason.
+
+**Files:** `SKILL.md`, `shared-tab.md`, `recovery.md`, `skill_catalog.test.mjs`, `AGENTS.md`, `CHANGELOG.md`, test record.
+
+**Verification:** A new test compares the guides with the reasons, frame statuses and limits in the extension. Five of its six checks failed before the edits and all pass after them. A fresh agent then planned 13 tasks correctly from the skill alone, and its list of unclear points led to further edits. Both installed skill copies match the source. See the [test record](evidence/runtime/README.md#31-december-2026--v0150-skill-audit).
+
+**Follow-ups:** Try the guidance on a live page in regular Chrome, which was closed during this work. Watch for a repeat of the one GIF check that failed once. Start a new chat to load the skill.
+
 ### Raouf: 30 December 2026 (Australia/Sydney) · Merge to main
 
 **Scope:** Repository state only.

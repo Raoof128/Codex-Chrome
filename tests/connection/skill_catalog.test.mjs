@@ -86,3 +86,56 @@ for (const [guide, serverName, create] of servers) {
     }
   });
 }
+
+// The table check above cannot see prose, so compare what the guides explain
+// with the words and limits that the extension really uses.
+test('skill guidance covers the reasons, statuses and limits in the extension', async t => {
+  const guides = Object.fromEntries(['shared-tab', 'recovery'].map(name =>
+    [name, read('skills/codex-chrome-companion/references/' + name + '.md')]));
+  const section = title => {
+    const [, body] = guides['shared-tab'].split(new RegExp('^#{2,3} ' + title + '$', 'm'));
+    assert.ok(body, 'Missing section ' + title);
+    return body.split(/^#{2,3} /m)[0];
+  };
+  const page = read('extension/shared-tab/page.mjs');
+  const found = (source, pattern) => {
+    const names = new Set([...source.matchAll(pattern)].map(match => match[1]));
+    assert.ok(names.size > 1, 'Pattern no longer matches the source: ' + pattern);
+    return names;
+  };
+
+  await t.test('partial read reasons', () => {
+    for (const reason of found(page, /reasons\.add\("(\w+)"\)/g))
+      assert.ok(guides.recovery.includes('`' + reason + '`'), reason);
+  });
+  await t.test('unavailable field reasons', () => {
+    for (const reason of found(page, /\bblock\("(\w+)"\)/g))
+      assert.ok(section('When a field is missing').includes('`' + reason + '`'), reason);
+  });
+  await t.test('embedded page statuses and controls', () => {
+    const text = section('Embedded pages');
+    const statuses = read('extension/shared-tab/frames.mjs');
+    for (const status of [...found(statuses, /status = "([a-z -]+)"/g), 'readable', 'empty'])
+      assert.ok(text.includes('`' + status + '`'), status);
+    assert.match(text, /`controls`/);
+  });
+  await t.test('form choices', () => {
+    const text = section('Fill several fields');
+    assert.match(read('extension/shared-tab/form.mjs'), /Use checked:true for a radio button/);
+    assert.match(text, /`checked:true`[^.]*radio/);
+    assert.doesNotMatch(text, /`option`[^)]*radio/);
+    assert.match(text, /Nothing was changed/);
+  });
+  await t.test('keys and batches', () => {
+    const loop = section('Screenshot loop');
+    assert.match(loop, /`Enter` and `Space` cannot repeat/);
+    assert.match(loop, /`cmd\+v`/);
+    const batch = section('Several steps in one call');
+    for (const word of ['`failed`', '`stopped`', '`notRun`', 'positions you already know'])
+      assert.ok(batch.includes(word), word);
+  });
+  await t.test('script limit', () => {
+    const [, limit] = read('extension/shared-tab/commands.mjs').match(/m\.code\.length <= (\d+)/);
+    assert.ok(section('Page scripts').includes(Number(limit).toLocaleString('en-AU') + ' characters'));
+  });
+});

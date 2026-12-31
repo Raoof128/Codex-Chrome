@@ -83,17 +83,17 @@ For example, “read the report I have open at example.org” starts with `tab_l
 
 | The target is | Use |
 | --- | --- |
-| A button, link or field that `tab_read` or `tab_locate` lists | `tab_click` or `tab_fill` with its `ref`. Several fields at once: `tab_form` (up to 25, never submits). |
+| A button, link or field that `tab_read` or `tab_locate` lists | `tab_click` or `tab_fill` with its `ref`. Several fields at once: `tab_form` (up to 25, never submits). Use `option` for a dropdown and `checked:true` for a checkbox or radio button. |
 | Canvas, map, game, drawing area, custom widget or anything without a `ref` | `tab_screenshot`, then `tab_computer` at `x,y`, then `tab_screenshot` again. |
-| Text in an embedded page | `tab_frames` to list, then pass one `frame` to read it. To click there, use the screenshot row above. |
-| Several known steps | `tab_batch` with 1 to 12 steps. It stops at the first error. Set `finalScreenshot:true` to see the result in the same call. Keep a send, delete or other final step in its own call. [Batches](references/shared-tab.md#several-steps-in-one-call) |
+| Text or a control in an embedded page | After a read or screenshot, `tab_frames` to list, then pass one `frame` to read it. Its `controls` come with `x,y` ready for `tab_computer`. If the control is not listed, use the screenshot row above. |
+| Several known steps | `tab_batch` with 1 to 12 steps. It stops at the first error or when time runs out. Set `finalScreenshot:true` to see the result in the same call. Keep a send, delete or other final step in its own call. [Batches](references/shared-tab.md#several-steps-in-one-call) |
 | A JavaScript alert, confirm, prompt or leave-page box | `tab_dialog` with `status` (also before a click that may raise one, or Chrome may cancel it in a hidden tab), then `accept` or `dismiss` as the user asked. Ask if they have not said. Leave private, payment and over-long confirmations for the user to accept. Other tools stall while it is open. |
 | A tab that the page opened | It is listed in `openedTabs`. The task stays where it was. Use `tab_select` with that reference only if the request needs it. |
 | Something only page code can do | `tab_script`. It is off by default. Do not ask the user to turn it on unless the task cannot be done otherwise. |
 
 **Coordinates are CSS pixels, not image pixels.** Convert every point with the values returned by that screenshot: `css x = region x + image x / scale`, the same for y. `scale` is image pixels per CSS pixel. The region is only returned for a crop; without it the region x and y are 0. To read small text or aim precisely, capture a smaller rectangle and convert with its own values. Take a new screenshot after anything that moves or redraws the page. [Screenshot loop](references/shared-tab.md#screenshot-loop)
 
-`type` enters text where the caret is, so click the field first. `key` takes one key or shortcut, such as `Enter`, `Backspace`, `cmd+a` or `shift+Tab`. One `tab_computer` call is one action. Add `screenshot:true` to see its effect in the same call. Check the result before the next write.
+`type` enters text where the caret is, so click the field first. `key` takes one key or shortcut, such as `Enter`, `Backspace`, `cmd+a` or `shift+Tab`. `repeat` works for keys except `Enter` and `Space`. Paste and browser shortcuts are refused. One `tab_computer` call is one action. Add `screenshot:true` to see its effect in the same call. Check the result before the next write.
 
 Ordinary filled fields are visible in automatic screenshots; recognised private fields are covered. Private text shown on the page is not. Never try to reveal, read or type into a password, code, payment or identity field, or press a purchase control, by any route including coordinates, frames or scripts.
 
