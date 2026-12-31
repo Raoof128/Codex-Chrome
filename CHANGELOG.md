@@ -4,6 +4,18 @@ Notable changes to Codex Chrome Companion. Test records for each release are in 
 
 ## 0.15.0 · On main, unreleased
 
+### Raouf: 31 December 2026 (Australia/Sydney) · Skill audit merge and installation
+
+**Scope:** Repository state, and the installation on Raouf's Mac for Claude Code and Codex.
+
+**Summary:** Fast-forwarded `main` to `docs/skill-audit-0.15.0` and ran the installer again. The native host, extension and registrations were already current, so only the skill copies differ from the 30 December installation.
+
+**Files:** `AGENTS.md`, `CHANGELOG.md`, test record.
+
+**Verification:** The installed extension and both skill copies match the source, and both clients have the two servers. See the [merge and installation record](evidence/runtime/README.md#31-december-2026--v0150-skill-audit-merge-and-installation).
+
+**Follow-ups:** Start a new chat in each client. Try a live page and a signed-in site before tagging a release.
+
 ### Raouf: 31 December 2026 (Australia/Sydney) · Skill audit
 
 **Scope:** The Companion skill and its guides, compared with the 0.15.0 code. No change to the extension or servers.

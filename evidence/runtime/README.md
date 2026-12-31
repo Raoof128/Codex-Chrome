@@ -2,6 +2,16 @@
 
 For installation and activation, see the [current setup guide](../../README.md#upgrade-an-existing-installation). Each dated entry records its own tested version. Earlier tool counts, permissions and connection experiments describe those builds.
 
+## 31 December 2026 · v0.15.0 skill audit merge and installation
+
+`docs/skill-audit-0.15.0` held the only commit missing from `main`, [`9c60886`](https://github.com/Raoof128/Codex-Chrome/commit/9c60886), so the merge was a fast-forward. `feat/companion-0.15.0` was already merged. GitHub had no open pull requests.
+
+- `./companion register` and `./companion shared-tab-setup` ran while Chrome was closed. The native host, the 32 extension files and the project Codex configuration were the same before and after, because 0.15.0 was already installed. The extension files match the source.
+- Codex lists 9 public browsing tools and 51 shared tools, both in the project and user-wide. Claude Code connects to both servers from its user configuration.
+- The skill copies for Claude Code and Codex match the source.
+
+No extension or server code changed, so no **Reload** is needed for this update. The browser suites were not repeated. There is no tag or published release.
+
 ## 31 December 2026 · v0.15.0 skill audit
 
 The skill and its guides were compared with the 0.15.0 code. Only the skill, one test and project records changed. The suites ran one part at a time.
