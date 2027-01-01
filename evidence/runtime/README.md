@@ -6,6 +6,7 @@ For installation and activation, see the [current setup guide](../../README.md#u
 
 **2 January 2027 · v0.15.4 · [PR #1](https://github.com/Raoof128/Codex-Chrome/pull/1)**
 
+- Merged [858b942](https://github.com/Raoof128/Codex-Chrome/commit/858b942c12ac62dcc565e9cf42f01b62ea480b94) into `main`. The merged tree matched the verified pull request head `a050ab4`. The source ZIP contained 500 tracked files, matching the checkout byte for byte. No GitHub workflow runs were registered for the pull request head.
 - All 561 Node tests in the serial headless run passed. The three suites that take over foreground Chrome were excluded. Python passed 126 contract, 20 fixture and 115 runtime tests, including two account skill package tests. The strict reader audit passed 17 of 17 scenarios.
 - The checked Codex and Claude Code skill folders matched the source. Fresh stdio clients used each of the three client configurations to start both servers. Each configuration returned the expected 0.15.4 schemas with nine browser tools and 51 shared tools. This checks the configured commands independently of the desktop interfaces.
 - The native installer audit matched all 34 expected files. The isolated settings smoke test retained foreground selection. It refused disabled and duplicate labels before sending input. The regular Chrome worker version and the Claude account upload require separate verification.

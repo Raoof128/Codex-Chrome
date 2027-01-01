@@ -2,9 +2,9 @@
 
 Notable changes to Codex Chrome Companion. Test records for each release are in the [release history](evidence/runtime/README.md).
 
-## 0.15.4 · Unreleased
+## 0.15.4 · On main, unreleased
 
-[Pull request #1](https://github.com/Raoof128/Codex-Chrome/pull/1) brings the four builds since 0.15.0 together. Source verification covered 561 Node tests, 261 Python tests, all 17 strict reader scenarios and a background settings smoke test. See the [installation and verification record](evidence/runtime/README.md#client-installation-and-skill-packaging).
+[Pull request #1](https://github.com/Raoof128/Codex-Chrome/pull/1) merged the four builds since 0.15.0 into `main` at [858b942](https://github.com/Raoof128/Codex-Chrome/commit/858b942c12ac62dcc565e9cf42f01b62ea480b94) on 2 January 2027. Source verification covered 561 Node tests, 261 Python tests, all 17 strict reader scenarios and a background settings smoke test. See the [installation and verification record](evidence/runtime/README.md#client-installation-and-skill-packaging).
 
 ### 2 January 2027 · Client installation
 
@@ -19,7 +19,7 @@ Notable changes to Codex Chrome Companion. Test records for each release are in 
 - Added short-lived, document-bound waits for delayed literal text. Older and manual connections retain the existing polling route.
 - Added the [access review and repeatable timing test](evidence/runtime/settings-latency-0.15.4.md).
 
-## 0.15.3 · Unreleased
+## 0.15.3 · On main, unreleased
 
 ### 2 January 2027 · Observe the next control
 
@@ -28,7 +28,7 @@ Notable changes to Codex Chrome Companion. Test records for each release are in 
 - Removed unnecessary waits before a final image. Screenshot masking and recording still use the full paint checks. Input can hide the on-page controls without waiting for a throttled animation frame.
 - Added `make control-latency` to measure both the separate and combined paths in an isolated profile. See [research and measurements](evidence/runtime/control-latency-0.15.3.md).
 
-## 0.15.2 · Unreleased
+## 0.15.2 · On main, unreleased
 
 ### 2 January 2027 · Fewer browser calls
 
@@ -39,7 +39,7 @@ Notable changes to Codex Chrome Companion. Test records for each release are in 
 - Honoured explicit review requests, checked foreground access on manual shares, revalidated pending panel sends and scheduled tasks, and handled cancellation in disposable browsing.
 - Added `make options-smoke` and integrated the three-setting call budget into the release test. See the [audit and remaining limits](evidence/runtime/companion-audit-0.15.2.md).
 
-## 0.15.1 · Unreleased
+## 0.15.1 · On main, unreleased
 
 ### 2 January 2027 · Grouped settings and control discovery
 
