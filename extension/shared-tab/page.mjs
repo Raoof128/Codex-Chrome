@@ -435,6 +435,59 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
     return true;
   }
 
+  // innerText inserts extra breaks between paragraphs and collapses spaces.
+  // Compare the logical lines directly, keeping the draft inside this page.
+  function editorMatches(element, expected) {
+    if (typeof expected !== "string" || !element.isContentEditable || !displayed(element)) return false;
+    let offset = 0, remaining = 64000;
+    function consume(part) {
+      // Chrome can encode each leading or trailing space as a nonbreaking space.
+      if (part.length > expected.length - offset || !expected.startsWith(part.replace(/\u00a0/g," "),offset)) return false;
+      offset += part.length;
+      return true;
+    }
+    function contents(parent, depth) {
+      if (depth > 64) return false;
+      let seen = false, previousBlock = false;
+      for (let node = parent.firstChild; node; node = node.nextSibling) {
+        if (--remaining < 0) return false;
+        if (node.nodeType === Node.COMMENT_NODE || (node.nodeType === Node.TEXT_NODE && !node.length)) continue;
+        const block = node.nodeType === Node.ELEMENT_NODE &&
+          (node.matches("div,p") || getComputedStyle(node).display === "block");
+        if (seen && (block || previousBlock) && !consume("\n")) return false;
+        if (node.nodeType === Node.TEXT_NODE) {
+          if (!consume(node.data)) return false;
+        } else if (node.nodeType !== Node.ELEMENT_NODE || !displayed(node)) {
+          return false;
+        } else if (node.localName === "br") {
+          // An otherwise empty block has one caret placeholder, not a second break.
+          const placeholder = parent !== element && parent.matches("div,p") && parent.childNodes.length === 1;
+          if (!placeholder && !consume("\n")) return false;
+        } else if (node.matches("img,picture,video,audio,canvas,svg,iframe,object,embed,table,hr,input,textarea,select,button") ||
+            !contents(node,depth+1)) return false;
+        seen = true;
+        previousBlock = block;
+      }
+      return true;
+    }
+    return contents(element,0) && offset === expected.length;
+  }
+
+  // Accept only cosmetic digit grouping. Keep every sign and decimal mark,
+  // including punctuation whose meaning depends on the site's locale.
+  function sameFormattedValue(element, expected) {
+    if (!(element instanceof HTMLInputElement) || typeof expected !== "string" || element.value.length > 64000) return false;
+    const mode = element.inputMode;
+    const phone = mode === "tel" || (element.type === "tel" && !["numeric","decimal"].includes(mode));
+    if (!phone && !["numeric","decimal"].includes(mode)) return false;
+    const compact = value => phone ?
+      value.replace(/[ \u00a0\u202f]/g,"").replace(/\((\p{Nd}+)\)/gu,"$1").replace(/(?<=\p{Nd})-(?=\p{Nd})/gu,"") :
+      value.replace(/(?<=\p{Nd})[ \u00a0\u202f](?=\p{Nd})/gu,"");
+    const value = compact(expected);
+    const shape = phone ? /^\+?\p{Nd}+$/u : /^[+\-−]?\p{Nd}+(?:[.,٫]\p{Nd}+)?$/u;
+    return shape.test(value) && compact(element.value) === value;
+  }
+
   // Explain a control that is visible but cannot be used. Without a reason, a
   // caller cannot tell a locked or read-only field from a missing one.
   // An unusable address is null and counts as leaving the site. A script action
@@ -456,6 +509,7 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
       .filter(button => ["submit","image"].includes(button.type)));
     return overrideButtons.get(root).filter(button => button.form === form).map(button => formAddress(button.getAttribute("formaction")));
   }
+  const mixedToggle = element => element.indeterminate === true || element.matches('[aria-checked="mixed" i]');
   function assess(element) {
     if (!(element instanceof HTMLElement) || element instanceof HTMLLabelElement || !shown(element)) return null;
     const native = element.matches("input,textarea,select");
@@ -496,6 +550,12 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
     if (purchase.test(label)) return block("purchase",plain ? label : purchase.exec(label)[0]);
     if (!label) return native || editor ? block("unlabelled") : null;
     if (element.matches(":disabled") || within(element,'[aria-disabled="true" i]')) return block("disabled");
+
+    // A partially selected group cannot be represented by a boolean.
+    // Re-evaluate these flags during preparation and again before dispatch.
+    const toggle = ["checkbox","radio"].includes(kind) || element.matches('[role="checkbox" i],[role="radio" i],[role="switch" i]');
+    if (readonly && (toggle || kind === "select")) return block("readonly");
+    if (toggle && mixedToggle(element)) return block("unsupported");
 
     let destination = "", choices, selection;
     if (kind === "link" || kind === "download") {
@@ -564,7 +624,17 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
     }
     const signature = JSON.stringify([kind,label,context,shopping,destination,action,selection,element.selectedIndex,element.id,element.name,element.type,submitValue,element.getAttribute("formmethod"),method,state,element.getAttribute("aria-controls")]);
     // Report only that a field has a value, never the value itself.
-    const details = {...(kind === "field" && !["","search","text"].includes(type) ? {type} : {}),
+    // A site's chooser button is a search hint only. Never infer an upload
+    // grant from its text or bind it to a neighbouring hidden input.
+    const pickerButton = kind === "button" && (
+      /^(select|choose|browse)( (a |an )?(files?|photos?|videos?|images?))? from (your )?(computer|device)$/i.test(label) ||
+      /^(select|choose|browse|attach|upload) (a |an )?(files?|photos?|videos?|images?)(…|[.]{3})?$/i.test(label) ||
+      /^(upload|attach|انتخاب فایل)$/i.test(label));
+    const details = {
+      ...(kind === "link" ? {activation:"navigate",
+        ...(destination.split("#",1)[0] === location.href.split("#",1)[0] ? {sameDocument:true} : {})} : {}),
+      ...(pickerButton ? {uploadHint:"picker_button"} : {}),
+      ...(kind === "field" && !["","search","text"].includes(type) ? {type} : {}),
       ...(inferred ? {inferredLabel:true} : {}),
       ...(entry && (element.required === true || element.matches('[aria-required="true" i]')) ? {required:true} : {}),
       ...(kind === "field" && !["range","color"].includes(type) && element.value ? {filled:true} : {}),
@@ -572,6 +642,12 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
     return {item:{kind,label,context,destination,signature,choices,selection,state,details,recipient}};
   }
   const describe = element => assess(element)?.item ?? null;
+  // Only compare segment values inside the document. Never return them to the client.
+  const spinValue = element => {
+    if (!(element instanceof HTMLInputElement) || !["text","number","tel"].includes(element.type)) return NaN;
+    const value = element.value;
+    return /^[0-9]{1,2}$/.test(value) && Number(value) <= 59 ? Number(value) : NaN;
+  };
 
   // A pane grant only lives in the isolated world of this document. The caller
   // supplies a random reference, never a selector or executable expression.
@@ -802,17 +878,17 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
   if (phase === "probe") {
     if (current?.sessionKey !== sessionKey || current.href !== location.href)
       return fail("The page changed. Use tab_screenshot or tab_read again.");
-    const found = pageRisk();
-    if (found) return fieldError(found);
+    // The common pageRisk check above runs in this same synchronous turn.
     if (command.op === "guard") return {ok:true,data:{}};
     if (command.op === "pixel") return pixelProbe(command);
     if (command.op === "form") {
       if (command.end) { current.references.clear(); return {ok:true,data:{}}; }
+      if (current.signIn) return fieldError();
       if (Date.now() >= current.expiresAt) return fail("Read the shared tab again.");
       // Only choices and ticks may move under a form. Signature positions 6, 7
       // and 14 are the options or checked value, selected index and ARIA state.
       const fixed = signature => JSON.stringify(JSON.parse(signature).map((part,i) => [6,7,14].includes(i) ? null : part));
-      const rows = command.refs.map(ref => {
+      const rows = command.refs.map((ref,i) => {
         const entry = current.references.get(ref);
         const element = entry?.element;
         const result = element?.isConnected ? assess(element) : null;
@@ -820,22 +896,36 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
         const item = result?.item;
         if (!item) return {gone:true};
         if (command.rebase?.includes(ref) && fixed(item.signature) === fixed(entry.signature)) entry.signature = item.signature;
-        return {kind:item.kind,label:item.label,role:item.state.role,choices:item.choices,recipient:item.recipient,
+        const row = {kind:item.kind,label:item.label,role:item.state.role,choices:item.choices,recipient:item.recipient,
           checked:typeof item.selection === "boolean" ? item.selection : item.state.checked,
           submit:Boolean(element.form) && ["submit","image","reset"].includes(element.type),
           changed:entry.signature !== item.signature};
+        if (command.preflight && !row.changed) {
+          const action = command.preflight[i];
+          if (action?.ref !== ref || !["fill","click","select_option"].includes(action.op)) return row;
+          // Defer only a missing choice that an earlier field could load. A
+          // present but ambiguous choice must still block the entire form.
+          if (i > 0 && action.op === "select_option" && item.kind === "select" && !item.choices.includes(action.option)) {
+            row.deferred = true;
+            row.prepared = true;
+          } else {
+            const checked = validateAction(action,element,item);
+            row.prepared = checked.ok;
+            if (!checked.ok) row.error = checked.error;
+          }
+        }
+        return row;
       });
       // Compare here and answer only with references. Values stay in the page.
-      const plain = text => String(text).replace(/[\s\u200b\ufeff]+/g," ").trim();
-      const digits = text => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu,"");
       const kept = (element, field) => {
         if ("checked" in field)
-          return (element instanceof HTMLInputElement ? element.checked : element.getAttribute("aria-checked") === "true") === field.checked;
+          return !mixedToggle(element) && (element instanceof HTMLInputElement ?
+            element.checked === field.checked : element.getAttribute("aria-checked") === String(field.checked));
+        if ("spin" in field) return describe(element)?.state.role === "spinbutton" && spinValue(element) === field.spin;
         if ("option" in field) return clean(element.selectedOptions?.[0]?.label,140) === field.option;
-        if (!element.matches("input,textarea")) return plain(element.innerText) === plain(field.text);
+        if (!element.matches("input,textarea")) return editorMatches(element,field.text);
         if (element.type === "color") return element.value === field.text.toLowerCase();
-        return element.value === field.text || (digits(field.text) !== "" && digits(element.value) === digits(field.text) &&
-          (element.type === "tel" || /^(?:numeric|tel|decimal)$/i.test(element.getAttribute("inputmode") ?? "")));
+        return element.value === field.text || sameFormattedValue(element,field.text);
       };
       const missed = (command.expect ?? []).filter(field => {
         const element = current.references.get(field.ref)?.element;
@@ -1447,6 +1537,7 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
     const query = clean(command.query, 80).normalize("NFC").toLowerCase();
     let visited = 0, length = 0, pending = false, shadows = 0, frames = 0;
     let draftAreas = 0, canvases = 0;
+    let fileInputs = 0, fileInputsWithoutTarget = 0;
     const root = scoped ? saved.element : document.body;
     const skip = '[hidden],[inert],[aria-hidden="true"],script,style,noscript,template,svg,canvas,iframe,object,embed,textarea,select,input,' + editors;
     const blocked = el => {
@@ -1608,7 +1699,8 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
       if (result.blocked) return explain(result.blocked.kind,result.blocked.label,result.blocked.reason);
       const item = result.item;
       const long = item.choices?.length > 100;
-      if (!wanted([item.label,item.context,item.kind,item.state.role,...(long ? item.choices : [])].join(" ").toLowerCase())) return;
+      const aliases = item.details.uploadHint ? ["upload","attach"] : [];
+      if (!wanted([item.label,item.context,item.kind,item.state.role,...aliases,...(long ? item.choices : [])].join(" ").toLowerCase())) return;
       const list = item.kind === "link" ? links : ["field","select","editor","upload"].includes(item.kind) ? inputs : actions;
       if (list.length >= (list === links ? 140 : 100)) { reasons.add("control_limit"); return; }
       // Keep action references visually distinct from tab and pane UUIDs.
@@ -1618,6 +1710,7 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
       const matching = long ? item.choices.filter(name => (terms.length ? terms : query ? [query] : []).some(term => name.toLowerCase().includes(term))) : [];
       const options = long ? (matching.length ? matching : item.choices).slice(0,30) : item.choices;
       list.push({order:order++, row:{ref,kind:item.kind,label:item.label,...item.details,...item.state,
+        ...(item.kind === "link" && query ? {pointerTarget:!!contact(node,true)} : {}),
         ...(box ? {box:[box.x,box.y,box.width,box.height].map(Math.round)} : {}),
         ...(options ? {options} : {}),...(long ? {optionCount:item.choices.length} : {}),
         ...(typeof item.selection === "boolean" ? {checked:item.selection} : {}),
@@ -1639,6 +1732,12 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
         continue;
       }
       if (node.nodeType === Node.ELEMENT_NODE) {
+        // Diagnostic counts only. Do not expose hidden labels, file names,
+        // selectors or references, or descend into excluded containers.
+        if (command.op === "diagnose" && node instanceof HTMLInputElement && node.type === "file") {
+          fileInputs++;
+          if (!shown(node)) fileInputsWithoutTarget++;
+        }
         if (node.matches('[hidden],[inert],[aria-hidden="true"]')) continue;
         if (node.matches("iframe")) frames++;
         if (node.matches("canvas")) canvases++;
@@ -1701,6 +1800,8 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
     if (command.op === "diagnose") {
       data.regionCount = panes.length;
       data.draftAreas = draftAreas;
+      data.fileInputs = fileInputs;
+      data.fileInputsWithoutTarget = fileInputsWithoutTarget;
       data.canvases = canvases;
       data.pending = pending;
       data.scrollableRegions = panes.filter(pane => pane.scrollable).length;
@@ -1723,11 +1824,16 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
       }
     }
     let bytes = encoder.encode(JSON.stringify(data)).length + 512;
-    const size = item => 1 + encoder.encode(JSON.stringify(item)).length;
+    // Charge only emitted rows. A long dropdown must not hide smaller controls.
+    function reserve(row) {
+      const next = bytes + 1 + encoder.encode(JSON.stringify(row)).length;
+      if (next > 40*1024) { reasons.add("byte_limit"); return false; }
+      bytes = next;
+      return true;
+    }
     for (const row of data.messages ? rows : []) {
-      bytes += size(row);
-      if (bytes > 40*1024) reasons.add("byte_limit");
-      else data.messages.push(row);
+      if (!reserve(row)) break;
+      data.messages.push(row);
     }
     // Keep fields first when space runs out, then restore the page order.
     if (inputs.length + actions.length > 100) {
@@ -1736,14 +1842,15 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
     }
     function fit(list) {
       return list.filter(({row}) => {
-        bytes += size(row);
-        if (bytes <= 40*1024) return true;
-        reasons.add("byte_limit");
+        if (reserve(row)) return true;
         if (row.ref) references.delete(row.ref);
         return false;
       }).sort((a,b) => a.order-b.order);
     }
     const kept = fit([...inputs,...actions]);
+    if (kept.some(({row}) => row.uploadHint) && !kept.some(({row}) => row.kind === "upload")) {
+      unavailable.push({order:order++,row:{kind:"upload",reason:"picker_button"}});
+    }
     const fieldRow = ({row}) => !["button","link","download"].includes(row.kind);
     const notes = [...unavailable.filter(fieldRow),...unavailable.filter(entry => !fieldRow(entry))];
     if (notes.length > 40) reasons.add("unavailable_limit");
@@ -1759,67 +1866,86 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
   if (!current || current.sessionKey !== sessionKey || current.href !== location.href || Date.now() >= current.expiresAt) return fail("Read the shared tab again.");
   if (current.signIn) return fieldError();
   const entry = current.references.get(command.ref);
-  if (!entry) return fail("Unknown or expired control. Use tab_read or tab_locate and copy the exact ref from the matching control.");
+  if (!entry) return fail("Unknown or expired control. A page-wide read replaces previous refs. Use tab_read or tab_locate and copy the exact ref from the latest matching control.");
   const element = entry?.element;
   if (!element?.isConnected) return fail("Read the shared tab again.");
   const item = describe(element);
   if (!item && assess(element)?.blocked?.reason === "has_content")
     return fail("The editor now has content. Nothing was changed. Ask the user before replacing a draft.");
   if (!item || entry.signature !== item.signature) return fail("The target changed. Read the shared tab again.");
-  let choice;
-  if (command.op === "select_option" && item.kind === "select") {
-    const matches = item.selection.flatMap(([label,,disabled], index) =>
-      !disabled && label === command.option && item.choices.includes(label) ? [index] : []);
-    if (matches.length !== 1) return fail("Choose one unambiguous enabled option from tab_read.");
-    choice = matches[0];
-  }
-  const pointer=command.op === "computer" && !["upload","download"].includes(item.kind);
-  if (background && pointer && command.shift && item.kind === "link")
-    return fail("Use tab_open for a new background tab.");
-  // Check the hit target at review and again at dispatch. A moving page must
-  // never turn an approved position into an action on a different control.
-  const precise=pointer && command.x !== undefined;
-  if (precise && !owns(element,command.x,command.y))
-    return fail("The chosen point is outside the control. Check tab_page again.");
-  const downloading=command.op === "download" && ["link","download"].includes(item.kind);
-  const uploading=command.op === "upload" && item.kind === "upload";
-  // Share the allowlist with the toolbar. The picker filter is only a hint,
-  // so check the suffix again here before the site can see the selection.
-  const uploadFormats = [".png",".jpg",".jpeg",".webp",".gif"];
-  if (!command.imagesOnly) uploadFormats.push(".pdf",".txt",".csv",".xlsx",".docx",".pptx",".mp4",".mov",".webm");
-  let end;
-  if (pointer && command.action === "drag") {
-    const target=current.references.get(command.to);
-    if (!target || target.signature !== describe(target.element)?.signature) return fail("Read the drag target again.");
-    end=target.element;
-  }
-  if (!(pointer || uploading || downloading || choice !== undefined || (command.op === "click" && !["field","select","upload","download","editor"].includes(item.kind)) || (command.op === "fill" && ["field","editor"].includes(item.kind) &&
-      typeof command.text === "string" && command.text.length >= 1 && command.text.length <= 32000 &&
-      command.text.isWellFormed() && !/[\p{C}\p{Z}]/u.test(command.text.replace(/[ \n\u200c\u200d]/g, "")))))
-    return fail("This control does not support that action.");
-  if (pointer && command.action === "key" && command.key === "Enter" && item.recipient)
-    return fail("This form submits to another site. Ask the user to submit it.");
-  let expected = command.text;
-  if (command.op === "fill") {
-    if (element instanceof HTMLInputElement && command.text.includes("\n"))
-      return fail("This field accepts a single line. Choose a multiline text area.");
-    if (element.maxLength >= 0 && command.text.length > element.maxLength)
-      return fail("This site limits the field to " + element.maxLength + " UTF-16 units. No text was entered.");
-    if (Object.hasOwn(typedFormats,element.type)) {
-      // Chrome empties or clamps a value in the wrong format. Test it on a
-      // detached input first, so a mistake cannot erase what is there.
-      const probe = document.createElement("input");
-      probe.type = element.type;
-      for (const key of ["min","max","multiple"]) if (element.hasAttribute(key)) probe.setAttribute(key,element.getAttribute(key));
-      if (probe.type === "range") probe.step = element.getAttribute("step") ?? "";
-      probe.value = command.text;
-      expected = probe.value;
-      if (expected.toLowerCase() !== command.text.toLowerCase())
-        return fail("This " + probe.type + " field needs " + typedFormats[probe.type] + ". No text was entered.");
-      if (probe.validity.rangeUnderflow || probe.validity.rangeOverflow)
-        return fail(clean("This field accepts values from " + (probe.min || "any") + " to " + (probe.max || "any") + ". No text was entered.",200));
+  // Both a single action and an entire form use this read-only validator.
+  // Never return its internal plan (which can contain values) from the page.
+  function validateAction(command, element, item) {
+    let choice;
+    if (command.op === "select_option" && item.kind === "select") {
+      const matches = item.selection.flatMap(([label,,disabled], index) =>
+        !disabled && label === command.option && item.choices.includes(label) ? [index] : []);
+      if (matches.length !== 1) return fail("Choose one unambiguous enabled option from tab_read.");
+      choice = matches[0];
     }
+    const pointer=command.op === "computer" && !["upload","download"].includes(item.kind);
+    if (background && pointer && command.shift && item.kind === "link")
+      return fail("Use tab_open for a new background tab.");
+    // Check the hit target at review and again at dispatch. A moving page must
+    // never turn an approved position into an action on a different control.
+    const precise=pointer && command.x !== undefined;
+    if (precise && !owns(element,command.x,command.y))
+      return fail("The chosen point is outside the control. Check tab_page again.");
+    const downloading=command.op === "download" && ["link","download"].includes(item.kind);
+    if (command.op === "upload" && item.details.uploadHint)
+      return fail('Picker button only. Use tab_locate for upload and pass a fresh kind:"upload" ref. If absent, check tab_diagnose and ask the user to select the file on the site.');
+    const uploading=command.op === "upload" && item.kind === "upload";
+    // Share the allowlist with the toolbar. The picker filter is only a hint,
+    // so check the suffix again here before the site can see the selection.
+    const uploadFormats = [".png",".jpg",".jpeg",".webp",".gif"];
+    if (!command.imagesOnly) uploadFormats.push(".pdf",".txt",".csv",".xlsx",".docx",".pptx",".mp4",".mov",".webm");
+    let end;
+    if (pointer && command.action === "drag") {
+      const target=current.references.get(command.to);
+      if (!target || target.signature !== describe(target.element)?.signature) return fail("Read the drag target again.");
+      end=target.element;
+    }
+    if (!(pointer || uploading || downloading || choice !== undefined || (command.op === "click" && !["field","select","upload","download","editor"].includes(item.kind)) || (command.op === "fill" && ["field","editor"].includes(item.kind) &&
+        typeof command.text === "string" && command.text.length >= 1 && command.text.length <= 32000 &&
+        command.text.isWellFormed() && !/[\p{C}\p{Z}]/u.test(command.text.replace(/[ \n\u200c\u200d]/g, "")))))
+      return fail("This control does not support that action.");
+    if (pointer && command.action === "key" && command.key === "Enter" && item.recipient)
+      return fail("This form submits to another site. Ask the user to submit it.");
+    const spin = command.spin;
+    if (spin !== undefined) {
+      if (command.op !== "fill" || item.kind !== "field" || item.state.role !== "spinbutton" ||
+          !Number.isInteger(spin) || spin < 0 || spin > 59 || !Number.isFinite(spinValue(element)))
+        return fail("Use spin on a numeric spinbutton from 0 through 59.");
+      const min = element.getAttribute("aria-valuemin") ?? (element.min || "0");
+      const max = element.getAttribute("aria-valuemax") ?? (element.max || "59");
+      if (!(Number(min) <= spin && spin <= Number(max))) return fail("Outside the spinbutton bounds.");
+    }
+    let expected = command.text;
+    if (command.op === "fill") {
+      if (element instanceof HTMLInputElement && command.text.includes("\n"))
+        return fail("This field accepts a single line. Choose a multiline text area.");
+      if (element.maxLength >= 0 && command.text.length > element.maxLength)
+        return fail("This site limits the field to " + element.maxLength + " UTF-16 units. No text was entered.");
+      if (Object.hasOwn(typedFormats,element.type)) {
+        // Chrome empties or clamps a value in the wrong format. Test it on a
+        // detached input first, so a mistake cannot erase what is there.
+        const probe = document.createElement("input");
+        probe.type = element.type;
+        for (const key of ["min","max","multiple"]) if (element.hasAttribute(key)) probe.setAttribute(key,element.getAttribute(key));
+        if (probe.type === "range") probe.step = element.getAttribute("step") ?? "";
+        probe.value = command.text;
+        expected = probe.value;
+        if (expected.toLowerCase() !== command.text.toLowerCase())
+          return fail("This " + probe.type + " field needs " + typedFormats[probe.type] + ". No text was entered.");
+        if (probe.validity.rangeUnderflow || probe.validity.rangeOverflow)
+          return fail(clean("This field accepts values from " + (probe.min || "any") + " to " + (probe.max || "any") + ". No text was entered.",200));
+      }
+    }
+    return {ok:true,choice,pointer,precise,downloading,uploading,uploadFormats,end,spin,expected};
   }
+  const plan = validateAction(command,element,item);
+  if (!plan.ok) return plan;
+  const {choice,pointer,precise,downloading,uploading,uploadFormats,end,spin,expected} = plan;
   if (phase === "prepare") {
     const url = item.destination ? new URL(item.destination) : null;
     // Only simple navigation is eligible for the optional link grant. A
@@ -1844,6 +1970,11 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
   // worker can set keep, and every other reference expires as usual.
   if (command.keep) {
     for (const ref of current.references.keys()) if (!command.keep.includes(ref)) current.references.delete(ref);
+    // Only a reviewed form requests this. Check the exact validated option
+    // index or numeric segment before scrolling, focusing or firing events.
+    if (command.skipIfSet && ((choice !== undefined && element.selectedIndex === choice) ||
+        (spin !== undefined && spinValue(element) === spin)))
+      return {ok:true,data:{status:"unchanged"}};
   } else current.references.clear();
   if (downloading) {
     const address = new URL(item.destination);
@@ -1871,6 +2002,32 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
       else effects.clear();
     } catch { /* Rendering cannot change the result of a dispatched action. */ }
   };
+  if (spin !== undefined) {
+    // A controlled time widget may ignore ordinary fills. Use its keyboard
+    // handler only on explicit request. Every step must move by exactly one.
+    const error = "Spinbutton changed or did not advance. Check the displayed value before any further input.";
+    const ready = () => available() && current.href === location.href && guard() &&
+      describe(element)?.signature === item.signature && element.getRootNode().activeElement === element &&
+      owns(element,point.x,point.y);
+    element.focus({preventScroll:true});
+    if (!ready()) return fail(error);
+    const start = spinValue(element);
+    if (!Number.isFinite(start)) return fail(error);
+    const delta = Math.sign(spin - start);
+    const key = delta > 0 ? "ArrowUp" : "ArrowDown";
+    // Focus or the preceding keyup check has just validated this step.
+    // Recheck after each dispatch and after the site's queued updates.
+    for (let value = start; value !== spin; value += delta) {
+      const options = {key,code:key,bubbles:true,cancelable:true,composed:true};
+      element.dispatchEvent(new KeyboardEvent("keydown",options));
+      if (!ready()) return fail(error);
+      element.dispatchEvent(new KeyboardEvent("keyup",options));
+      await Promise.resolve();
+      if (!ready() || spinValue(element) !== value + delta) return fail(error);
+    }
+    feedback();
+    return {ok:true,data:{status:"dispatched",action:"fill",dispatch:"key"}};
+  }
   if (uploading) {
     const name = attachment?.name ?? command.file?.name;
     if (typeof name !== "string" || !name || name.length>180 || name.startsWith(".") || /[\\/\p{C}]/u.test(name) ||
@@ -1935,7 +2092,11 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
       const unchanged = () => available() && current.href === location.href && guard() &&
         owns(element,xy.clientX,xy.clientY) &&
         describe(element)?.signature === item.signature;
-      mouse("mousedown");
+      const allowFocus = mouse("mousedown");
+      // Synthetic mouse events omit the native focus step. Keep controls
+      // that cancelled mouse-down or changed underneath the pointer alone.
+      if (allowFocus && item.kind === "field" && item.state.role === "spinbutton" && unchanged())
+        element.focus({preventScroll:true});
       if (unchanged()) {
         mouse("mouseup");
         if (unchanged()) mouse("click");
@@ -1987,11 +2148,10 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
     }
     await new Promise(resolve => setTimeout(resolve,60));
     // Compare here and report only the outcome. Draft text never leaves the page.
-    const plain = text => text.replace(/[\s\u200b\ufeff]+/g," ").trim();
     if (!element.isConnected || current.href !== location.href || !available())
       return fail("The site replaced the editor after input. Check the result before retrying.");
     if (emptyEditor(element)) return fail("The editor did not accept the text. Check the page, then ask the user to enter it.");
-    if (plain(element.innerText) !== plain(command.text))
+    if (!editorMatches(element,command.text))
       return fail("The editor changed the text after input. Check the result before retrying.");
   } else if (command.op === "fill") {
     const prototype = element instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
@@ -2006,15 +2166,16 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
     await Promise.resolve();
     // Phone and number inputs commonly add spaces or brackets. That is the
     // same value, so report it instead of prompting a second edit.
-    const digits = value => value.toLowerCase().replace(/[^\p{L}\p{N}]/gu,"");
-    const reformatted = sameField() && element.value !== expected && digits(expected) !== "" && digits(element.value) === digits(expected) &&
-      (type === "tel" || /^(?:numeric|tel|decimal)$/i.test(element.getAttribute("inputmode") ?? ""));
+    const reformatted = sameField() && element.value !== expected && sameFormattedValue(element,expected);
     if (reformatted && guard()) {
       feedback();
       return {ok:true,data:{status:"dispatched",action:"fill",reformatted:true}};
     }
-    if (!sameField() || !guard() || element.value !== expected)
+    if (!sameField() || !guard() || element.value !== expected) {
+      if (item.state.role === "spinbutton")
+        return fail("The spinbutton changed after input. Check the displayed value first. If needed, focus its fresh ref with tab_computer left_click and use ArrowUp or ArrowDown. Verify again.");
       return fail("The site changed or replaced the field after input. Check the result before retrying.");
+    }
   } else if (item.kind === "link") {
     // An approved hyperlink follows its actual HTTPS address in the bound tab.
     // Page-provided click handlers do not run on this automatic path.
@@ -2023,5 +2184,7 @@ export async function operatePage(origin, sessionKey, phase, command = {}, allow
     element.click();
   }
   feedback();
-  return {ok:true,data:{status:"dispatched", action:command.op}};
+  const dispatch = pointer ? (command.action === "key" ? "key" : command.action === "scroll_to" ? "scroll" : "pointer") :
+    item.kind === "link" ? "navigate" : command.op === "click" ? "click" : undefined;
+  return {ok:true,data:{status:"dispatched",action:command.op,...(dispatch ? {dispatch} : {})}};
 }

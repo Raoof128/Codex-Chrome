@@ -1,5 +1,38 @@
 import { originOf } from "./automatic.mjs";
 
+// Merge bursts of passive UI events. A post-action refresh must be able to
+// supersede even a stalled read, without waiting to re-enable the controls.
+export function createPanelRefresh(read, render) {
+  let current;
+  async function refresh() {
+    const batch = {};
+    current = batch;
+    try {
+      // A single tab change can trigger several listeners in the same turn.
+      await Promise.resolve();
+      if (current !== batch) return;
+      do {
+        batch.again = false;
+        let result;
+        try {
+          result = await read();
+        } catch (error) {
+          if (current === batch && !batch.again) throw error;
+          continue;
+        }
+        if (current === batch && !batch.again) render(result);
+      } while (current === batch && batch.again);
+    } finally {
+      if (current === batch) current = undefined;
+    }
+  }
+  function update() {
+    if (!current) return refresh();
+    current.again = true;
+  }
+  return { refresh, update };
+}
+
 export function allowed(origin, policy, managed) {
   if (managed.Enabled === false || !origin || origin !== originOf(origin)) return false;
   return (
@@ -13,7 +46,9 @@ export function nextRun(schedule, after = Date.now()) {
   if (!Number.isFinite(date.getTime()) || !["daily", "weekly", "monthly", "yearly"].includes(schedule.repeat))
     throw Error("Invalid schedule.");
   const day = date.getDate(),
-    month = date.getMonth();
+    month = date.getMonth(),
+    hour = date.getHours(),
+    minute = date.getMinutes();
   for (let i = 0; i < 36600 && date.getTime() <= after; i++) {
     if (schedule.repeat === "daily" || schedule.repeat === "weekly") {
       date.setDate(date.getDate() + (schedule.repeat === "daily" ? 1 : 7));
@@ -24,6 +59,8 @@ export function nextRun(schedule, after = Date.now()) {
       const last = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
       date.setDate(Math.min(last, day));
     }
+    // A skipped clock hour moves one occurrence forward, not every later one.
+    date.setHours(hour, minute);
   }
   if (date.getTime() <= after) throw Error("Schedule expired.");
   return date.getTime();
@@ -76,6 +113,7 @@ export function createWorkflows({ hostName, notify, stopAll, browserId }) {
     running = null,
     recording = null;
   const alarmPrefix = "codex-task-";
+  const pendingAlarms = new Map();
   const storage = chrome.storage?.local;
   const local = async (key) => (await storage.get(key))[key];
   const check = (site) => !paused && allowed(site, policy, managed);
@@ -149,7 +187,7 @@ export function createWorkflows({ hostName, notify, stopAll, browserId }) {
     if (recording) void record(false).catch(() => {});
   }
 
-  async function launch({ prompt, id, image, model, scheduled = false }, direct = false, canLaunch) {
+  async function launch({ prompt, id, image, model, target, scheduled = false }, direct = false, canLaunch) {
     await ready;
     if (model !== undefined && !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/.test(model))
       throw Error("Use a Codex model ID or leave the model blank.");
@@ -163,7 +201,17 @@ export function createWorkflows({ hostName, notify, stopAll, browserId }) {
     )
       throw Error("Resume access and enter a prompt.");
     const chat = id && ((await local("history")) ?? []).find((item) => item.id === id);
-    if (running || paused || (id && !chat)) throw Error("Wait for the current task or start a new chat.");
+    if (direct && target !== undefined) {
+      // Revalidate after the last storage read. This is a local preflight only.
+      // No tab identifier enters the native message or saved conversation.
+      const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+      if (
+        !Number.isInteger(target?.tabId) || target.tabId <= 0 || tab?.id !== target.tabId ||
+        tab.incognito || tab.pendingUrl || originOf(tab.url) !== target.origin
+      ) throw Error("The selected tab changed. Check the intended tab and send again.");
+    }
+    if (running || paused || managed.Enabled === false || (id && !chat))
+      throw Error("Wait for the current task or start a new chat.");
     // The originating tab may have changed during storage or policy reads.
     // Keep this check synchronous and adjacent to the native handoff.
     if (canLaunch && canLaunch() !== true) throw Error("The shared tab changed or sharing ended.");
@@ -223,11 +271,26 @@ export function createWorkflows({ hostName, notify, stopAll, browserId }) {
 
   async function schedule(item) {
     const name = alarmPrefix + item.id;
-    await chrome.alarms.clear(name);
+    // Creating the same named alarm replaces it in one operation. A separate
+    // clear could let a stale callback re-arm after a more recent edit.
     if (item.schedule) await chrome.alarms.create(name, { when: nextRun(item.schedule) });
+    else await chrome.alarms.clear(name);
   }
   async function shortcuts() {
     return (await local("shortcuts")) ?? [];
+  }
+  async function saveShortcuts(item, items) {
+    // Retire an in-flight alarm and keep a delayed one from running while
+    // storage and Chrome still disagree about this shortcut's schedule.
+    const name = alarmPrefix + item.id;
+    const token = Symbol();
+    pendingAlarms.set(name, token);
+    try {
+      await storage.set({ shortcuts: items });
+      if (pendingAlarms.get(name) === token) await schedule(item);
+    } finally {
+      if (pendingAlarms.get(name) === token) pendingAlarms.delete(name);
+    }
   }
   async function runShortcut(id, scheduled = false, expected, canLaunch) {
     const item = (await shortcuts()).find((x) => x.id === id);
@@ -243,15 +306,29 @@ export function createWorkflows({ hostName, notify, stopAll, browserId }) {
         void loadPolicy().then(notify);
       }
     });
-    chrome.alarms.onAlarm.addListener(async ({ name }) => {
-      if (!name.startsWith(alarmPrefix)) return;
+    chrome.alarms.onAlarm.addListener(async ({ name, scheduledTime }) => {
+      if (!name.startsWith(alarmPrefix) || pendingAlarms.has(name)) return;
+      const token = Symbol();
+      pendingAlarms.set(name, token);
+      const current = () => pendingAlarms.get(name) === token;
       try {
         const item = (await shortcuts()).find((item) => alarmPrefix + item.id === name);
-        if (!item?.schedule) return;
+        // A delayed event from before an edit still carries the same alarm name.
+        if (!current() || !item?.schedule) return;
+        if (item.scheduledSince != null && !(scheduledTime > item.scheduledSince)) return;
         await schedule(item);
-        await runShortcut(item.id, true);
+        if (!current()) return;
+        const latest = (await shortcuts()).find((row) => row.id === item.id);
+        if (
+          !current() || !latest?.schedule || latest.prompt !== item.prompt ||
+          latest.schedule.start !== item.schedule.start || latest.schedule.repeat !== item.schedule.repeat ||
+          latest.scheduledSince !== item.scheduledSince
+        ) return;
+        await launch({ prompt: item.prompt, scheduled: true }, false, current);
       } catch {
-        alert("A scheduled task could not start. Check the side panel.");
+        if (current()) alert("A scheduled task could not start. Check the side panel.");
+      } finally {
+        if (current()) pendingAlarms.delete(name);
       }
     });
     chrome.runtime.onStartup.addListener(() => {
@@ -296,9 +373,13 @@ export function createWorkflows({ hostName, notify, stopAll, browserId }) {
     await ready;
     switch (message.action) {
       case "status": {
-        const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+        const [[tab], saved] = await Promise.all([
+          chrome.tabs.query({ active: true, lastFocusedWindow: true }),
+          storage.get(["history", "shortcuts"]),
+        ]);
         const origin = originOf(tab?.url);
         return {
+          tabId: tab?.id,
           origin,
           blocked: !!origin && !allowed(origin, policy, managed),
           disabled: managed.Enabled === false,
@@ -306,8 +387,8 @@ export function createWorkflows({ hostName, notify, stopAll, browserId }) {
           paused,
           recording: !!recording,
           running: running && { id: running.id, prompt: running.prompt },
-          history: (await local("history")) ?? [],
-          shortcuts: await shortcuts(),
+          history: saved.history ?? [],
+          shortcuts: saved.shortcuts ?? [],
           managed: managed.Enabled === false || !!(managed.Allow?.length || managed.Block?.length),
         };
       }
@@ -333,8 +414,7 @@ export function createWorkflows({ hostName, notify, stopAll, browserId }) {
         const item = items.find((item) => item.id === message.id);
         if (message.action === "delete") {
           if (!item) throw Error();
-          await storage.set({ shortcuts: items.filter((row) => row.id !== item.id) });
-          await schedule({ id: item.id });
+          await saveShortcuts({ id: item.id }, items.filter((row) => row.id !== item.id));
           break;
         }
         const { name, prompt, schedule: when } = message;
@@ -348,8 +428,8 @@ export function createWorkflows({ hostName, notify, stopAll, browserId }) {
           throw Error("Enter a shortcut name and prompt. Up to 50 shortcuts.");
         if (when) nextRun(when);
         const updated = { id: item?.id ?? crypto.randomUUID(), name, prompt, schedule: when };
-        await storage.set({ shortcuts: [updated, ...items.filter((row) => row.id !== updated.id)] });
-        await schedule(updated);
+        if (when) updated.scheduledSince = Date.now();
+        await saveShortcuts(updated, [updated, ...items.filter((row) => row.id !== updated.id)]);
         break;
       }
       case "pause": {

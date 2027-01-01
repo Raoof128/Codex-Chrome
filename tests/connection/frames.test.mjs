@@ -119,6 +119,81 @@ test("a query returns short literal snippets and long text is truncated", async 
   assert.doesNotMatch(JSON.stringify([whole,found]), /Hidden words|DRAFT|TYPED|EDITOR/);
 });
 
+test("frame control limits report partial results only when a usable control is omitted", async t => {
+  const {page,list,read} = await fixture(t, {
+    [top + "/"]: iframe(other + "/a"),
+    [other + "/a"]: '<style>button{width:32px;height:22px}</style>' +
+      Array.from({length:40}, (_,i) => `<button>${i}</button>`).join("") + '<p>End</p>',
+  });
+  const [{frame}] = await list();
+  const exact = (await read(frame)).data;
+  assert.equal(exact.controls.length, 40);
+  assert.equal(exact.truncated, false);
+  const child = page.frames()[1];
+  await child.evaluate(() => document.body.insertAdjacentHTML("beforeend","<button>41</button>"));
+  const more = (await read(frame, "End")).data;
+  assert.equal(more.controls.length, 40);
+  assert.equal(more.truncated, true);
+  assert.deepEqual(more.reasons, ["control_limit"]);
+  await page.evaluate(() => document.body.insertAdjacentHTML("beforeend",'<div style="position:fixed;inset:0"></div>'));
+  const covered = (await read(frame)).data;
+  assert.deepEqual(covered.controls, []);
+  assert.equal(covered.truncated, true);
+  assert.deepEqual(covered.reasons, ["control_limit"]);
+});
+
+test("frame control timeout is separate from a complete text scan", async t => {
+  const {page,list,read} = await fixture(t, {
+    [top + "/"]: iframe(other + "/a"),
+    [other + "/a"]: '<button aria-label="Next"></button>',
+  });
+  const [{frame}] = await list();
+  await page.frames()[1].evaluate(() => {
+    let calls = 0;
+    performance.now = () => ++calls === 1 ? 0 : 1900;
+  });
+  const data = (await read(frame)).data;
+  assert.equal(data.truncated, true);
+  assert.deepEqual(data.reasons, ["control_timeout"]);
+  assert.deepEqual(data.controls, []);
+});
+
+test("a late protection change or scan overflow in an ancestor cancels reads and pointer probes", async t => {
+  for (const change of ['<input type="password">','<input>'.repeat(501)]) {
+    const {page,ctx,hooks,list,read} = await fixture(t, {
+      [top + "/"]: iframe(other + "/a"),
+      [other + "/a"]: '<button style="width:100%;height:150px">Local words</button>',
+    });
+    const [{frame}] = await list();
+    hooks.before = async request => {
+      if (request.mode === "covered")
+        await page.evaluate(html => document.body.insertAdjacentHTML("beforeend",'<div hidden>' + html + '</div>'), change);
+    };
+    for (const act of [() => read(frame), () => probeFrame(ctx,{x:100,y:80},{action:"left_click"})]) {
+      const result = await act();
+      assert.equal(result.ok, false);
+      assert.match(result.error, /changed/);
+      assert.doesNotMatch(JSON.stringify(result), /Local words/);
+      await page.locator("div[hidden]").evaluate(el => el.remove());
+    }
+  }
+});
+
+test("an expired frame budget dispatches no further inspections", async t => {
+  const calls = [];
+  t.mock.method(Date, "now", () => calls.length ? 7000 : 0);
+  const ctx = {
+    documentId:"doc", origin:top, valid:() => true, async verify() {}, page:async () => ({ok:true}),
+    async call(func, [request]) {
+      calls.push(request.mode);
+      return [{frameId:0, documentId:"doc", result:{frames:[]}}];
+    },
+  };
+  const result = await probeFrame(ctx, {x:1,y:1}, {action:"left_click"});
+  assert.deepEqual(calls, ["survey"]);
+  assert.match(result.error, /loading or busy/);
+});
+
 test("frames with protected fields, private addresses, providers or blocked sites stay closed", async t => {
   const stripe = "https://js.stripe.com/v3/elements";
   const {list,read} = await fixture(t, {

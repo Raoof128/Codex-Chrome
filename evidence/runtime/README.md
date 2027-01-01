@@ -2,9 +2,55 @@
 
 For installation and activation, see the [current setup guide](../../README.md#upgrade-an-existing-installation). Each dated entry records its own tested version. Earlier tool counts, permissions and connection experiments describe those builds.
 
+## Client installation and skill packaging
+
+**2 January 2027 · v0.15.4 · [PR #1](https://github.com/Raoof128/Codex-Chrome/pull/1)**
+
+- All 561 Node tests in the serial headless run passed. The three suites that take over foreground Chrome were excluded. Python passed 126 contract, 20 fixture and 115 runtime tests, including two account skill package tests. The strict reader audit passed 17 of 17 scenarios.
+- The checked Codex and Claude Code skill folders matched the source. Fresh stdio clients used each of the three client configurations to start both servers. Each configuration returned the expected 0.15.4 schemas with nine browser tools and 51 shared tools. This checks the configured commands independently of the desktop interfaces.
+- The native installer audit matched all 34 expected files. The isolated settings smoke test retained foreground selection. It refused disabled and duplicate labels before sending input. The regular Chrome worker version and the Claude account upload require separate verification.
+- Run `make skill-zip` for the [Claude account archive](../../README.md#set-up-claude-desktop-on-macos), `make package` for the source archive, and `make settings-latency` for the comparison fixture. Use the [connection checks](../../skills/codex-chrome-companion/references/recovery.md) after installation.
+
+## Settings and delayed text
+
+**2 January 2027 · v0.15.4 · local verification**
+
+[Review available Skydive interfaces and the local comparison](settings-latency-0.15.4.md) or inspect the [timing and event samples](settings-latency-0.15.4.json). Run `make settings-latency`. A single needed change among four settings took 296 ms versus 618 ms. An all-change form took 585 ms versus 615 ms, with a slightly higher 90th percentile. Both grouped paths removed a model round trip when exact labels were known and refs were absent. Delayed text took 166 ms versus 398 ms. The 820 local tests exclude foreground suites and signed-in profile acceptance.
+
+## Waiting for a usable control
+
+**2 January 2027 · v0.15.3 · local verification**
+
+[Read the Skydive research, limitations and comparison](control-latency-0.15.3.md) or inspect the [raw timing samples](control-latency-0.15.3.json). Run `make control-latency` to reproduce both interaction paths on a local HTTPS fixture. Across 18 observations per build, the median time from opening a panel to receiving its next usable button fell from 415.85 to 183.25 ms. The new path took one MCP request. Over ten trials per build the form, readback and image median fell from 839.65 to 503.25 ms. These timings exclude model and live network latency.
+
+The serial headless run passed 541 Node tests, 126 contract tests, 20 fixture tests and 112 runtime tests. Regular Chrome activation and foreground suites were outside the isolated run.
+
+## Fewer browser calls
+
+**2 January 2027 · v0.15.2 · local verification**
+
+[Read the audit, open issues and file inventory](companion-audit-0.15.2.md). In a fresh test profile, one request found the only eligible tab at an exact origin and returned controls. A second request set three values and returned fresh controls and a screenshot. Two matching tabs stayed unselected. The active sibling retained focus. This count excludes cleanup and submission.
+
+Fresh process to MCP catalog took a median 199.16 ms versus 242.08 ms in 0.15.1 over 12 alternating launches per version. The catalog still lists 51 shared tools. Check the version and argument schemas when changing clients.
+
+Passed 520 Node tests, 126 contract tests, 20 fixture tests and 109 Python runtime tests. The reader audit found zero gaps across 17 checks. The frame and grouped settings smokes passed. The signed-in profile and three foreground suites were outside this run.
+
+## Grouped settings and control discovery
+
+**2 January 2027 · v0.15.1 · local verification**
+
+A signed-in desktop workflow on 0.15.0 exposed several gaps. A URL action left a menu closed, while an explicit pointer gesture opened it. The page exposed a chooser button without an upload reference. After manual attachment the web form was accessible, including a scheduling option below the fold. A normal text fill reverted on a keyboard-driven time field. The original workflow was completed and checked after reload on 0.15.0. No production write was repeated for these tests.
+
+- The first five discovery and focus tests showed four failures before implementation. The existing labelled file input test already passed. Four new grouped-option tests also failed before implementation.
+- Pack integrity, contracts, protocol generation and capability checks passed. The Python run passed 126 contract, 20 fixture and 104 runtime tests. After the spin command change the 26 bridge and installer tests passed again. Bounded integer validation rejected booleans, fractions and out-of-range targets.
+- The broad Node run passed 464 of 466 tests during development. Two cursor assertions expected the older receipt shape. Both were updated to assert pointer dispatch. All 117 final focused tests passed across batch, cursor, form, page, MCP and skill catalog suites. The strict reader audit found no gaps in 17 scenarios. Syntax and whitespace checks passed. The three test files that can open foreground browser windows were excluded. No claim of a full final `make check` run.
+- `node tests/shared_tab_smoke.mjs --options` passed in headless Chromium 159.0.8154.6 with the actual MCP server, native bridge and extension. After one read, a single form call changed a synthetic clock from 00:12 to 14:00, cleared a checkbox and returned fresh control references and one screenshot while a sibling tab stayed in front. No submission was part of the test.
+- `node tests/shared_tab_smoke.mjs --uploads` passed during development in a disposable profile with a simulated file selection. The custom chooser produced a hint and no upload grant. The restored standard field accepted 10 GiB, rejected one byte over and sent 10,737,418,240 bytes to the local HTTPS fixture. This does not establish compatibility with every site’s custom chooser.
+- The installer verified ownership before updating the host. The installed extension and both skill copies matched the checkout. A fresh stdio launch reported 0.15.1, 51 shared tools and both `spin` and `after`. An existing chat still reported 0.15.0. Use a new chat after reloading the extension with no active shares. A profile-only status check still returned extensionVersion 0.15.0 after installation. No personal tab was selected. No release or push.
+
 ## 31 December 2026 · v0.15.0 skill audit merge and installation
 
-`docs/skill-audit-0.15.0` held the only commit missing from `main`, [`9c60886`](https://github.com/Raoof128/Codex-Chrome/commit/9c60886), so the merge was a fast-forward. `feat/companion-0.15.0` was already merged. GitHub had no open pull requests.
+`docs/skill-audit-0.15.0` held the only commit missing from `main`, [`9c60886`](https://github.com/Raoof128/Codex-Chrome/commit/9c60886), so the merge was a fast-forward. `feat/companion-0.15.0` was already merged. GitHub had no open pull requests. Both branches were then deleted locally and on GitHub, after a check that neither had a commit missing from `main`. `main` is the only branch.
 
 - `./companion register` and `./companion shared-tab-setup` ran while Chrome was closed. The native host, the 32 extension files and the project Codex configuration were the same before and after, because 0.15.0 was already installed. The extension files match the source.
 - Codex lists 9 public browsing tools and 51 shared tools, both in the project and user-wide. Claude Code connects to both servers from its user configuration.

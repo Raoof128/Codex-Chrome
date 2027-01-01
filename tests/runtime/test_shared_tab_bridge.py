@@ -138,6 +138,10 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
             ("scroll", {"direction": "bottom", "target": "page"}),
             ("scroll_region", {"region": pane, "direction": "up", "pixels": 100}),
             ("read", {"query": "Pencils [2] + 🛒"}),
+            ("read", {"query": "Schedule", "timeoutMs": 250}),
+            ("read", {"query": "زمان", "timeoutMs": 5000}),
+            ("read", {"query": "Schedule", "timeoutMs": 250, "literalWait": True}),
+            ("read", {"query": "زمان", "timeoutMs": 5000, "literalWait": True}),
             ("fill", {"ref": "r1", "text": "pencils"}),
             ("fill", {"ref": "r1", "text": "界" * 32000}),
             ("fill", {"ref": "r1", "text": "می\u200cروم\n" + "👋" * 500}),
@@ -278,6 +282,54 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
                 await session.action(
                     {"id": "c", "op": op, "ref": "r", "query": "item", **additional}
                 )
+
+    async def test_read_timeout_requires_a_query_and_an_integer_deadline(self):
+        session = bridge.Session()
+        read = {"id": "c", "op": "read", "query": "Schedule"}
+        for timeout in (None, True, False, 249, 5001, 250.0, "500", [], {}):
+            with (
+                self.subTest(timeout=timeout),
+                self.assertRaisesRegex(wire.WireError, "deadline"),
+            ):
+                await session.action({**read, "timeoutMs": timeout})
+        for query in (None, "", "   ", "a" * 81, "a\nb"):
+            with (
+                self.subTest(query=query),
+                self.assertRaisesRegex(wire.WireError, "tab search"),
+            ):
+                await session.action({**read, "query": query, "timeoutMs": 500})
+        for request in (
+            {"op": "read"},
+            {"op": "read", "query": "Schedule", "waitFor": "Schedule"},
+            {"op": "click", "ref": "r"},
+            {
+                "op": "find",
+                "query": "Schedule",
+                "region": "cfd7c7a6-1361-44af-a8ce-731315a32860",
+            },
+        ):
+            with (
+                self.subTest(request=request),
+                self.assertRaisesRegex(wire.WireError, "Unexpected"),
+            ):
+                await session.action({"id": "c", **request, "timeoutMs": 500})
+
+    async def test_literal_wait_is_an_opt_in_only_for_a_bounded_query_read(self):
+        session = bridge.Session()
+        pane = "cfd7c7a6-1361-44af-a8ce-731315a32860"
+        valid = {"op": "read", "query": "Preview", "timeoutMs": 500}
+        for extra in (
+            {"op": "read", "query": "Preview"},
+            {"op": "read", "timeoutMs": 500},
+            {"op": "wait", "region": pane, "timeoutMs": 500},
+            {"op": "find", "region": pane, "query": "Preview"},
+            {"op": "click", "ref": "button"},
+            *({**valid, "literalWait": v} for v in (None, False, 1, 1.0, "true", [], {})),
+        ):
+            with self.subTest(extra=extra), self.assertRaisesRegex(
+                wire.WireError, "Unexpected"
+            ):
+                await session.action({"id": "c", "literalWait": True, **extra})
 
     async def test_pane_and_long_fill_validation(self):
         session = bridge.Session()

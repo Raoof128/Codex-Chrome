@@ -5,6 +5,7 @@ import {access, createAutomatic, extensionVersion, originOf} from "./automatic.m
 import {moveViewport} from "./scroll.mjs";
 import {operatePage} from "./page.mjs";
 import {rank} from "./rank.mjs";
+import {waitForChange} from "./readiness.mjs";
 import {LinkError, dialogMessage, dialogOpened, openLink, setupLinks, unlink, watchLinks} from "./cdp.mjs";
 import {isExtra, parseExtra} from "./commands.mjs";
 import * as pixel from "./pixel.mjs";
@@ -430,9 +431,10 @@ async function verify(s, reading = false, background = false, dialog = false) {
   if (tab.incognito || tab.windowId !== s.windowId || tab.discarded || tab.frozen)
     throw new PageUnavailable("The shared tab moved, was discarded or is frozen. Ask the user to restore it.");
   // The last Chrome window may still report an active tab while the user
-  // works in another app. Foreground-only requests cannot use that window.
+  // works in another app. This applies to every manual share as well as
+  // foreground-only operations on an automatic task.
   if (!background && (!tab.active || tab.windowId !== win.id || win.state === "minimized" ||
-      (s.channel && win.focused === false && !await focusedPopup(s))))
+      (win.focused === false && !await focusedPopup(s))))
     throw new PageUnavailable("This operation needs the shared tab in front. Ask the user to select it.");
   // A modern site can keep loading resources after its visible DOM is ready.
   // Reads use the document's actual readiness; writes wait for navigation to finish.
@@ -492,7 +494,7 @@ function canShowCursor(s, phase, command) {
       ["click","fill","select_option","computer","upload"].includes(command.op)));
 }
 
-async function inject(s, phase, command, background = inBackground(s, command)) {
+async function inject(s, phase, command, background = inBackground(s, command), pin) {
   // Like a text read, a background capture only needs a ready document.
   await verify(s, phase === "read" || phase === "viewport" || (background && command.op === "screenshot"), background);
   const doc = s.documentId;
@@ -502,7 +504,9 @@ async function inject(s, phase, command, background = inBackground(s, command)) 
   const allowSignIn = workflows.yolo(s);
   if (command.signIn && (!allowSignIn || command.origin !== s.origin || s.signInDocument !== doc ||
       s.inspector || s.recording)) throw new PageUnavailable("Read the intended sign-in form in YOLO first.");
-  const target = phase === "read" ? {tabId:s.tabId, frameIds:[0]} : {tabId:s.tabId, documentIds:[doc]};
+  pin?.check();
+  const pinnedDoc = pin?.doc;
+  const target = phase === "read" && !pinnedDoc ? {tabId:s.tabId, frameIds:[0]} : {tabId:s.tabId, documentIds:[doc]};
   if (canShowCursor(s,phase,command) && s.effectsDoc !== doc) {
     // Loading the packaged renderer never touches the DOM. Do this once per
     // document, then repeat session checks before dispatching the real action.
@@ -531,7 +535,7 @@ async function inject(s, phase, command, background = inBackground(s, command)) 
   }
   const [answer] = answers;
   if (!live(s) || s.work !== command.id || !answer || answer.frameId !== 0 ||
-      !answer.documentId || (doc && phase !== "read" && answer.documentId !== doc)) throw Error("Read the shared tab again.");
+      !answer.documentId || (doc && (pinnedDoc || phase !== "read") && answer.documentId !== doc)) throw Error("Read the shared tab again.");
   if (!answer.result?.ok) {
     clearCursor(s);
     // A refused page may hold protected fields. Draw nothing on it.
@@ -540,6 +544,9 @@ async function inject(s, phase, command, background = inBackground(s, command)) 
   }
   if (phase === "read" || phase === "viewport") {
     await verify(s, true, background);
+    // Navigation can invalidate a document while Chrome resolves either
+    // injection or the trailing verification. Never restore that stale ID.
+    pin?.check();
     if (!live(s) || s.work !== command.id || (phase === "viewport" && s.documentId !== doc))
       throw Error("The shared document changed.");
     s.documentId = answer.documentId;
@@ -630,6 +637,86 @@ async function bounded(work, ms = 6000) {
     reject(new PageUnavailable("The page did not respond. A dialog may be open. Check tab_dialog, then try again.")), ms); });
   try { return await Promise.race([work, late]); }
   finally { clearTimeout(timer); }
+}
+
+// A mutation only prompts another protected read. A literal search can
+// match page text, while action follow-ups require an exact usable control.
+async function controlRead(s, command) {
+  const {id,query,timeoutMs,literalWait} = command;
+  const until = performance.now()+timeoutMs;
+  const normalize = text => text.normalize("NFC").trim().replace(/\s+/gu," ").toLowerCase();
+  const label = literalWait ? null : normalize(query);
+  const read = {id,op:"read",query:literalWait ? query : query.trim().replace(/\s+/gu," ")};
+  const background = inBackground(s,read);
+  const tabId = s.tabId, revision = s.navigationRevision;
+  const pin = {
+    doc:null,
+    check() {
+      if (!live(s) || s.work !== id || s.tabId !== tabId || s.navigationRevision !== revision ||
+          (this.doc && s.documentId !== this.doc))
+        throw new PageUnavailable("The document changed during the wait. Read the tab again.");
+    },
+  };
+  let result = await inject(s,"read",read,background,pin);
+  for (let i=0; i<5 && result.error === loadingMessage; i++) {
+    pin.check();
+    const remaining = until-performance.now();
+    if (remaining < 30) break;
+    await pause(Math.min(remaining, 50 * 2**i, 250));
+    pin.check();
+    result = await inject(s,"read",read,background,pin);
+  }
+  if (!result.ok) return result;
+  const doc = s.documentId;
+  if (!doc) throw new PageUnavailable("The tab changed. Read it again.");
+  pin.doc = doc;
+  // Browser timers can be throttled. Bound each observer on the worker too.
+  // Limit the total scans even on pages animating on every frame.
+  const maxProbes = 32, maxWindow = 400;
+  for (let probe=0; ; probe++) {
+    pin.check();
+    const view = result.data;
+    const finishRead = controlState => ({ok:true,data:literalWait
+      ? {...view,timedOut:controlState==="timeout" || controlState==="busy"}
+      : {...view,controlState}});
+    if (view.signIn) return finishRead("sign_in");
+    if (view.origin !== s.origin || !Array.isArray(view.controls))
+      throw new PageUnavailable("The requested control could not be verified.");
+    if (literalWait) {
+      // The page reader has already filtered this view by the literal query.
+      if (view.text || view.controls.length || view.unavailable?.length || view.rowCount)
+        return finishRead("matched");
+    } else {
+      const hits = view.controls.filter(row=>row.ref && typeof row.label === "string" &&
+        normalize(row.label) === label && !row.disabled);
+      if (hits.length > 1) return finishRead("ambiguous");
+      if (hits.length === 1) return finishRead(view.truncated ? "partial" : "ready");
+    }
+    const remaining = Math.floor(until-performance.now());
+    if (remaining < 20) return finishRead("timeout");
+    if (probe >= maxProbes) return finishRead("busy");
+    const windowMs = Math.min(remaining,maxWindow,60 * 2**Math.min(probe,3));
+    const start = performance.now();
+    // A noisy document must not spend all literal probes early and report
+    // a timeout before the requested deadline. Reserve one final read.
+    const reserve = literalWait ? remaining - (maxProbes-probe-1)*maxWindow : 0;
+    const floor = Math.min(windowMs,Math.max(probe < 4 ? 24 : 90,reserve));
+    await verify(s,true,background);
+    pin.check();
+    let timer;
+    try {
+      await Promise.race([
+        chrome.scripting.executeScript({target:{tabId,documentIds:[doc]},world:"ISOLATED",
+          injectImmediately:true,func:waitForChange,args:[s.origin,windowMs]}),
+        new Promise(resolve=>{timer=setTimeout(resolve,windowMs);}),
+      ]);
+    } finally { clearTimeout(timer); }
+    const rest = floor-(performance.now()-start);
+    if (rest > 0) await pause(rest);
+    pin.check();
+    result = await inject(s,"read",read,background,pin);
+    if (!result.ok) return result;
+  }
 }
 
 // The guarded read phase that text reads use. It refuses protected pages.
@@ -1121,7 +1208,11 @@ async function decide(s, command, prepared) {
     return;
   }
   const token = crypto.randomUUID();
-  const duration = ["fill","form","script","pixel"].includes(op) && (command.text ?? command.code ?? "").length > 256 ? 75000 : 45000;
+  // A review covers the entire form, including values split across fields.
+  const length = op === "form"
+    ? command.fields.reduce((sum, field) => sum + (field.text ?? field.option ?? "").length, 0)
+    : (command.text ?? command.code ?? "").length;
+  const duration = ["fill","form","script","pixel"].includes(op) && length > 256 ? 75000 : 45000;
   s.pending = {command, preview:prepared.data, token, expiresAt:Date.now()+duration, timer:setTimeout(() => {
     finish(s, id, {ok:false,error:expiredMessage});
   }, duration)};
@@ -1237,7 +1328,9 @@ async function receive(s, message) {
   for (const key of extra ?? []) allowed.add(key);
   if (scoped) allowed.add("region");
   if (scrolling) { allowed.add("direction"); allowed.add("pixels"); }
-  if (op === "wait") allowed.add("timeoutMs");
+  if (op === "wait" || (op === "read" && query !== undefined)) allowed.add("timeoutMs");
+  if (op === "read" && query !== undefined && timeoutMs !== undefined && message.literalWait === true)
+    allowed.add("literalWait");
   if (op === "find" || op === "read") allowed.add("query");
   if (targeted) allowed.add("ref");
   if (op === "select_option") allowed.add("option");
@@ -1327,6 +1420,7 @@ async function receive(s, message) {
     }
     if (scoped) command.region = region;
     if (timeoutMs !== undefined) command.timeoutMs = timeoutMs;
+    if (message.literalWait === true) command.literalWait = true;
     if ((scoped && !scrolling) || (op === "text" && region)) {
       const view = await inject(s, "viewport", command);
       finish(s, id, view, actionKind(command));
@@ -1354,6 +1448,10 @@ async function receive(s, message) {
     }
     if (["read","regions","diagnose","tables","performance","text","page","locate"].includes(op)) {
       s.documentId = null;
+      if (op === "read" && timeoutMs !== undefined) {
+        finish(s,id,await controlRead(s,command),actionKind(command));
+        return;
+      }
       let result = await inject(s, "read", command);
       for (let tries = 0; tries < 5 && result.error === loadingMessage; tries++) {
         await new Promise(resolve => setTimeout(resolve, 250));

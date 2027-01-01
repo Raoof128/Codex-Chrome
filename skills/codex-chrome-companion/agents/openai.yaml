@@ -1,7 +1,7 @@
 interface:
   display_name: "Codex Chrome Companion"
-  short_description: "Read Chrome tabs in the background and upload files"
-  default_prompt: "Use $codex-chrome-companion to summarize my current Chrome tab in the background while I keep working."
+  short_description: "Read Chrome tabs, reveal menus and group form edits"
+  default_prompt: "Use $codex-chrome-companion to inspect the controls on my current Chrome tab in the background. Show the available settings without changing them."
 
 policy:
   allow_implicit_invocation: true

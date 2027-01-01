@@ -100,6 +100,7 @@ class PanelTests(unittest.IsolatedAsyncioTestCase):
         for prompt in (
             "Codex, use my main Chrome and check the form",
             "Please use my regular Chrome.",
+            "Use my main Chrome to review the report",
             "Use Chrome in YOLO mode to check the form",
             "Chrome YOLO: find the address",
         ):
@@ -124,6 +125,28 @@ class PanelTests(unittest.IsolatedAsyncioTestCase):
                     }
                 )
             )
+
+    def test_explicit_review_requests_override_direct_mode(self):
+        for instruction in (
+            "ask before making changes",
+            "ask for permission",
+            "require confirmation for every action",
+            "wait for my approval",
+            "let me review each action",
+            "check with me first",
+            "don’t skip reviews",
+            "do not use YOLO",
+            "turn off YOLO",
+            "no automatic approval",
+            "ask  ME\nfirst",
+        ):
+            with self.subTest(instruction=instruction):
+                task = {
+                    "prompt": f"Use my main Chrome, but {instruction}",
+                    "direct": True,
+                    "browser": "a" * 16,
+                }
+                self.assertFalse(panel.direct_chrome_request(task))
 
     def test_rejects_extra_flags_command_paths_and_ambiguous_continuations(self):
         for extra in (
@@ -228,6 +251,13 @@ echo '{"type":"item.completed","item":{"type":"agent_message","text":"done"}}'
                 self.assertIn("tab_open", prompt)
                 self.assertIn("tab_stop", prompt)
                 self.assertIn("Stay in the background", prompt)
+                if params.get("scheduled"):
+                    self.assertNotIn("tab_form", prompt)
+                    self.assertNotIn("tab_click", prompt)
+                else:
+                    for hint in ("tab_form", "spin", 'after:"read"', 'after:"both"'):
+                        self.assertIn(hint, prompt)
+                    self.assertNotIn("Pass only ref to tab_click", prompt)
                 if "thread" in params:
                     self.assertIn("resume\n" + thread, args)
                     self.assertIn("--model\nexample-model", args)

@@ -31,6 +31,7 @@ EXTENSION_FILES = (
     "hud.js",
     "pixel.mjs",
     "rank.mjs",
+    "readiness.mjs",
     "script.mjs",
     "page.mjs",
     "scroll.mjs",
@@ -158,7 +159,10 @@ def _audit(target: Path, root: Path) -> dict[str, str]:
     _owned(target, directory=True)
     _owned(target / "extension", directory=True)
     installed = {p.name for p in (target / "extension").iterdir()}
-    v0140 = set(EXTENSION_FILES) - {
+    # All 0.15.0–0.15.2 releases shared an inventory. Derive older sets
+    # from that one so none can contain a stray 0.15.3 module.
+    v0152 = set(EXTENSION_FILES) - {"readiness.mjs"}
+    v0140 = v0152 - {
         "cdp.mjs",
         "commands.mjs",
         "dialogs.mjs",
@@ -189,6 +193,7 @@ def _audit(target: Path, root: Path) -> dict[str, str]:
         "extension",
     } or installed not in (
         set(EXTENSION_FILES),
+        v0152,
         v0140,
         v0131,
         v070,

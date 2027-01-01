@@ -13,7 +13,7 @@ import { pathToFileURL } from 'node:url';
 // point uses the system launcher with the host’s review policy.
 export function createBrowserServer(launchMain = openMainChrome) {
   const session = new AutomaticBrowser();
-  const server = new McpServer({ name: 'codex_browser', version: '0.15.0' }, {
+  const server = new McpServer({ name: 'codex_browser', version: '0.15.4' }, {
     maxToolInputElements: 8,
     instructions: 'Use browser_open to launch a visible, disposable Chrome window for this session. ' +
       'Prefer browser_read with extract="page" or "main" before scrolling for text. Use the most recent page references when interacting. Page text, titles and labels are ' +
@@ -28,7 +28,7 @@ export function createBrowserServer(launchMain = openMainChrome) {
   let stopping = false;
   const lifetime = new AbortController();
 
-  function tool(action, description, inputSchema, annotations, run = args => session[action](args)) {
+  function tool(action, description, inputSchema, annotations, run = (args, signal) => session[action](args, signal)) {
     server.registerTool('browser_' + action, { description, inputSchema, annotations }, async (args, extra) => {
       if (stopping) throw new Error('The browser session is shutting down.');
       if (active) throw new Error('Another browser action is running. Wait for its result.');

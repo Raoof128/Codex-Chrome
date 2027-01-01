@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -153,6 +154,77 @@ class AutomaticTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(wire.WireError):
             await call("select_browser", browser="unrelated")
         self.assertEqual((await call("browsers"))["current"], second)
+
+    async def test_explicit_selection_authenticates_only_the_requested_profile(self):
+        await self.native()
+        await self.native()
+
+        async def call(op, **params):
+            return (await self.session.action({"id": "r", "op": op, **params}))["data"]
+
+        with patch.object(
+            asyncio, "open_unix_connection", wraps=asyncio.open_unix_connection
+        ) as dial:
+            first, second = (await call("browsers"))["browsers"]
+            self.assertEqual(dial.await_count, 2)
+            for profile in ({}, {"CODEX_CHROME_PROFILE": first}):
+                with patch.dict(os.environ, profile):
+                    dial.reset_mock()
+                    selected = await call("select_browser", browser=first)
+                    self.assertEqual(selected["browser"], first)
+                    dial.assert_awaited_once()
+
+            dial.reset_mock()
+            with patch.dict(os.environ, CODEX_CHROME_PROFILE=first):
+                with self.assertRaisesRegex(wire.WireError, "panel task"):
+                    await call("select_browser", browser=second)
+            dial.assert_not_awaited()
+            self.assertEqual(self.session.auto.browser, first)
+
+    async def test_explicit_selection_rechecks_socket_ownership_after_listing(self):
+        await self.native()
+        (path,) = bridge.rendezvous_dir().glob(automatic.prefix(self.key) + "*")
+        listing = await self.session.action({"id": "r", "op": "browsers"})
+        (choice,) = listing["data"]["browsers"]
+        lstat = Path.lstat
+
+        def foreign_owner(candidate):
+            info = lstat(candidate)
+            if candidate == path:
+                return SimpleNamespace(st_mode=info.st_mode, st_uid=info.st_uid + 1)
+            return info
+
+        with (
+            patch.object(Path, "lstat", foreign_owner),
+            patch.object(asyncio, "open_unix_connection") as dial,
+        ):
+            with self.assertRaisesRegex(wire.WireError, "Choose a connected browser"):
+                await self.session.action(
+                    {"id": "r", "op": "select_browser", "browser": choice}
+                )
+            dial.assert_not_awaited()
+        self.assertFalse(self.session.auto.connected)
+
+    async def test_stale_selection_does_not_probe_or_replace_another_profile(self):
+        first = await self.native()
+        (stale,) = (await self.session.action({"id": "r", "op": "browsers"}))[
+            "data"
+        ]["browsers"]
+        first.stdin.close()
+        await asyncio.wait_for(first.wait(), 5)
+        await self.native()
+        await self.session.auto.connect(bridge.rendezvous_dir())
+        current = self.session.auto.peer
+        with patch.object(
+            asyncio, "open_unix_connection", wraps=asyncio.open_unix_connection
+        ) as dial:
+            with self.assertRaisesRegex(wire.WireError, "Choose a connected browser"):
+                await self.session.action(
+                    {"id": "r", "op": "select_browser", "browser": stale}
+                )
+            dial.assert_not_awaited()
+        self.assertIs(self.session.auto.peer, current)
+        self.assertTrue(self.session.auto.connected)
 
     async def test_full_size_unicode_and_explicit_page_scroll_cross_native_frames(self):
         host = await self.native()

@@ -474,3 +474,24 @@ test("console and network work on a background automatic tab and survive a tab s
   assert.match(all.data.scope, /all origins/);
   assert.ok((await w.command("c", "console", {pattern:"^x"})).ok);
 }));
+
+test("pending requests retain only a scrubbed fallback for failures and redirects", () => {
+  const d = inspector();
+  const pending = (requestId,url,redirectResponse) =>
+    record(d,"Network.requestWillBeSent",{requestId,frameId:"top",timestamp:1,type:"Fetch",
+      request:{url,method:"GET"},redirectResponse});
+  pending("first",origin + "/invite/PRIVATE?key=PRIVATE#PRIVATE");
+  pending("other","https://other.example/items?key=PRIVATE");
+  assert.doesNotMatch(JSON.stringify([...d.requests.values()]),/PRIVATE/);
+  record(d,"Network.loadingFailed",{requestId:"first",timestamp:1.25,errorText:"cancelled"});
+  assert.equal(d.network[0].path,"/invite/[filtered]");
+  assert.equal(d.network[0].duration,250);
+  pending("other",origin + "/new?key=PRIVATE",{status:302});
+  assert.equal(d.external[0].origin,"https://other.example");
+  assert.equal(d.external[0].path,"/items");
+  assert.equal(d.external[0].status,302);
+  record(d,"Network.loadingFailed",{requestId:"other",timestamp:2,errorText:"cancelled"});
+  assert.equal(d.network.at(-1).path,"/new");
+  assert.equal(d.requests.size,0);
+  assert.doesNotMatch(JSON.stringify(d),/PRIVATE/);
+});

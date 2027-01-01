@@ -3,17 +3,14 @@
 from __future__ import annotations
 
 import argparse
-import asyncio
-import contextlib
 import os
 from pathlib import Path
 import shlex
 import subprocess
 import sys
+from typing import TYPE_CHECKING
 
-from . import broker
-from .ipc import ControlClient
-from .operator_commands import HELP, control_args, render
+from .engine_common import FAMILIES
 from .registration import (
     ROOT,
     TERMINAL_HOSTS,
@@ -24,8 +21,16 @@ from .registration import (
 )
 from .security import CLIENTS, DEFAULT_STATE, setup
 
+if TYPE_CHECKING:
+    from .ipc import ControlClient
+
 
 async def console(client: ControlClient) -> None:
+    import asyncio
+    import contextlib
+
+    from .operator_commands import HELP, control_args, render
+
     if not sys.stdin.isatty():
         raise ValueError("The interactive console requires a terminal")
     print(
@@ -124,7 +129,7 @@ def main(argv=None) -> int:
     )
     host.add_argument("host_args", nargs=argparse.REMAINDER)
     serve = commands.add_parser("broker", help="run the local broker in the foreground")
-    serve.add_argument("--fixture", choices=broker.FAMILIES)
+    serve.add_argument("--fixture", choices=FAMILIES)
     serve.add_argument("--variant", type=int, choices=range(1, 5), default=1)
     commands.add_parser(
         "browser-mcp",
@@ -222,6 +227,9 @@ def main(argv=None) -> int:
                         check=True,
                     )
         elif args.command == "broker":
+            # Browser launchers exec Node directly and never use the fixture protocol.
+            from . import broker
+
             return broker.main(
                 [
                     "--state-dir",
@@ -244,6 +252,11 @@ def main(argv=None) -> int:
                 ]
             )
         else:
+            import asyncio
+
+            from .ipc import ControlClient
+            from .operator_commands import control_args, render
+
             client = ControlClient(state)
             if not args.words:
                 asyncio.run(console(client))

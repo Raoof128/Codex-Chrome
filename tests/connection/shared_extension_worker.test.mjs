@@ -784,6 +784,30 @@ test("failed selection clears the old target without losing the automatic channe
   assert.equal(scripts.at(-1).target.tabId,other.id);
 });
 
+for (const reason of ["same URL reload", "expiry"]) {
+  test(`selection rejects a reference invalidated by ${reason} during the tab lookup`, async t => {
+    const {chrome,port,ui,command,tab,onUpdated,scripts} = await controls(t,{automatic:true});
+    chrome.permissions.enabled = true;
+    await ui({ui:"access"});
+    port.onMessage.emit({type:"ready"});
+    const channel = "d".repeat(32);
+    t.mock.timers.enable({apis:["Date"], now:Date.now()});
+    await command("list","list",{channel});
+    const ref = port.sent.at(-1).data.tabs[0].tab;
+    const lookup = Promise.withResolvers();
+    chrome.tabs.get = () => lookup.promise;
+    await command("select","select",{channel,tab:ref});
+    if (reason === "expiry") t.mock.timers.tick(120000);
+    else onUpdated.emit(tab.id,{status:"loading"},tab);
+    lookup.resolve(tab);
+    await turn();
+    assert.match(port.sent.at(-1).error,/tab_list/);
+    await command("read","read",{channel});
+    assert.match(port.sent.at(-1).error,/tab_select/);
+    assert.equal(scripts.length,0);
+  });
+}
+
 test("opening a slow site waits for a committed HTTPS destination but permits a read while resources load",async t=>{
   const {chrome,tab,port,ui,command,scripts}=await controls(t,{automatic:true});
   chrome.permissions.enabled=true;
@@ -1096,6 +1120,51 @@ test("the first background open follows the selected window even if the user swi
   assert.equal(scripts.at(-1).target.tabId,opened.id);
 });
 
+test("manual reads require focus both before injection and before returning page data", async t => {
+  const {chrome,tab,port,pair,command,scripts} = await controls(t);
+  await pair();
+  let focused = false;
+  chrome.windows.getLastFocused = async () => ({id:tab.windowId,state:"normal",focused});
+  chrome.windows.onFocusChanged.emit(chrome.windows.WINDOW_ID_NONE);
+  await command("away","read");
+  assert.match(port.sent.at(-1).error,/in front/);
+  assert.equal(scripts.length,0);
+
+  focused = true;
+  const execute = chrome.scripting.executeScript;
+  chrome.scripting.executeScript = async request => {
+    const result = await execute(request);
+    if (request.args?.[2] === "read") focused = false;
+    return result;
+  };
+  await command("interrupted","read");
+  assert.equal(scripts.length,1);
+  assert.match(port.sent.at(-1).error,/in front/);
+  assert.equal(port.sent.at(-1).data,undefined);
+  chrome.scripting.executeScript = execute;
+  focused = true;
+  await command("back","read");
+  assert.equal(port.sent.at(-1).ok,true);
+});
+
+test("manual review dispatches only while the matching toolbar popup actually holds focus", async t => {
+  const {chrome,tab,port,pair,command,ui,scripts} = await controls(t);
+  await pair();
+  const popup = {focused:true,tabId:tab.id,windowId:tab.windowId};
+  for (const reply of [null, {...popup,focused:false}, {...popup,tabId:77}, {...popup,windowId:6}, popup]) {
+    chrome.windows.getLastFocused = async () => ({id:tab.windowId,state:"normal",focused:true});
+    await command("read","read");
+    await command("click","click",{ref:"button"});
+    const {token} = (await ui({ui:"status"})).pending;
+    chrome.windows.getLastFocused = async () => ({id:tab.windowId,state:"normal",focused:false});
+    chrome.windows.onFocusChanged.emit(chrome.windows.WINDOW_ID_NONE);
+    chrome.runtime.sendMessage = async msg => msg.event === "shared-tab-focus" ? reply : undefined;
+    await ui({ui:"decision",token,allow:true});
+    assert.equal(port.sent.at(-1).ok,reply === popup);
+  }
+  assert.equal(scripts.filter(s => s.phase === "apply").length,1);
+});
+
 test("minimized and unfocused automatic windows keep reads available but defer foreground operations",async t=>{
   const {chrome,tab,port,ui,command,scripts}=await controls(t,{automatic:true});
   chrome.permissions.enabled=true;
@@ -1252,8 +1321,12 @@ test("trusted mode fills plain form fields at once but reviews any tick",async t
   chrome.scripting.executeScript=async request=>{
     const [answer]=await run(request);
     if (request.args?.[2]!=="probe") return [answer];
-    const rows=(request.args[3].refs ?? []).map(ref=>ref==="name" ?
+    const rows=(request.args[3].refs ?? []).map(ref=>ref==="name" || ref==="extra" ?
       {kind:"field",label:"Name",changed:false} : {kind,label:"News",role:"checkbox",checked,changed:false});
+    const {refs,preflight}=request.args[3];
+    if (preflight) rows.forEach((row,i)=>{
+      row.prepared=preflight[i]?.ref===refs[i] && preflight[i].op===(row.kind==="field"?"fill":"click");
+    });
     return [{...answer,result:{ok:true,data:{rows,missed:[]}}}];
   };
   const settled=async id=>{ for (let i=0;i<200 && port.sent.at(-1).id!==id;i++) await new Promise(r=>setTimeout(r,10)); return port.sent.at(-1); };
@@ -1271,6 +1344,17 @@ test("trusted mode fills plain form fields at once but reviews any tick",async t
   assert.deepEqual(pending.fields,[{label:"Name",value:"Ada"},{label:"News",value:"Checked"}]);
   assert.equal(scripts.filter(s=>s.phase==="apply").length,applied);
   await ui({ui:"decision",token:pending.token,allow:false});
+  for (const [size,expected] of [[256,45000],[257,75000]]) {
+    await command("r"+size,"read",{channel});
+    const before=Date.now();
+    await command("t"+size,"form",{channel,fields:[
+      {ref:"name",text:"a".repeat(128)},{ref:"extra",text:"b".repeat(size-128)},{ref:"news",checked:true}
+    ]});
+    for (let i=0;i<100 && !(await ui({ui:"status"})).pending;i++) await new Promise(r=>setTimeout(r,10));
+    const {pending:review}=await ui({ui:"status"});
+    assert.ok(review.expiresAt>=before+expected && review.expiresAt<=Date.now()+expected);
+    await ui({ui:"decision",token:review.token,allow:false});
+  }
   // A tick that already looks set can change before it runs. Review it too.
   checked=true;
   await command("read3","read",{channel});
@@ -1426,3 +1510,159 @@ test("a result names a tab that the page opened without moving the task",async t
   assert.equal((await ask("select",{tab:first.tab})).data.origin,"https://other.example");
   assert.equal((await ask("close")).ok,false,"The chat did not open it.");
 });
+
+async function controlFixture(t, answer) {
+  const w=await chatTask(t);
+  assert.ok((await w.ask("start")).ok);
+  const run=w.chrome.scripting.executeScript;
+  const reads=[], wakes=[];
+  const control={label:"Next step",kind:"button",ref:"next"};
+  w.chrome.scripting.executeScript=async request=>{
+    const {args,target,func}=request;
+    if (func?.name==="waitForChange") {
+      wakes.push(target);
+      return [{documentId:"doc1",frameId:0,result:true}];
+    }
+    if (args?.[2]!=="read") return run(request);
+    reads.push(target);
+    const {error,doc="doc1",...data}=await answer(reads.length,w,control);
+    return [{documentId:doc,frameId:0,result:error ? {ok:false,error} :
+      {ok:true,data:{origin:"https://shop.example",controls:[],...data}}}];
+  };
+  return {...w,reads,wakes,watch:(extra={})=>w.ask("read",{query:"Next step",timeoutMs:600,...extra})};
+}
+
+test("the control wait ignores text, disabled rows and partial labels, and rechecks a pinned document",async t=>{
+  const w=await controlFixture(t,(n,w,c)=>{
+    if(n===1) return {text:"Next step",unavailable:[{label:c.label,reason:"disabled"}]};
+    if(n===2) return {controls:[{...c,ref:"other",label:"Next step later"}]};
+    return {controls:[{...c,label:"NEXT step"}]};
+  });
+  const {data}=await w.watch();
+  assert.equal(data.controlState,"ready");
+  assert.equal(data.controls[0].ref,"next");
+  assert.equal(w.wakes.length,2);
+  assert.deepEqual(w.reads[0].frameIds,[0]);
+  for (const target of [...w.wakes,...w.reads.slice(1)]) assert.deepEqual(target.documentIds,["doc1"]);
+});
+test("literal waits stop on the first matching view without requiring a unique enabled control",async t=>{
+  const views=[
+    {text:"Next step"},
+    {controls:[{label:"Next step later",ref:"next"}]},
+    {unavailable:[{label:"Next step",reason:"disabled"}]},
+    {rowCount:1},
+    {signIn:{step:"password"}},
+  ];
+  const w=await controlFixture(t,n=>views[n-1]);
+  for (const view of views) {
+    const reply=await w.watch({literalWait:true});
+    assert.ok(reply.ok,reply.error);
+    assert.deepEqual(reply.data,{origin:new URL(w.tab.url).origin,controls:[],...view,timedOut:false});
+  }
+  assert.equal(w.wakes.length,0);
+  assert.equal(w.reads.length,views.length);
+});
+test("a literal wait rechecks only its pinned document after the change signal",async t=>{
+  const w=await controlFixture(t,n=>n===1?{}:{text:"Next step is ready"});
+  const reply=await w.watch({literalWait:true});
+  assert.equal(reply.data?.timedOut,false,reply.error);
+  assert.equal(reply.data.text,"Next step is ready");
+  assert.equal(w.wakes.length,1);
+  assert.equal(w.reads.length,2);
+  for (const target of [w.wakes[0],w.reads[1]]) assert.deepEqual(target.documentIds,["doc1"]);
+});
+test("a literal wait withholds a matching view when navigation invalidates its document",async t=>{
+  const w=await controlFixture(t,(n,w)=>{
+    if (n===1) return {};
+    w.onUpdated.emit(w.tab.id,{status:"loading"},w.tab);
+    return {text:"Next step"};
+  });
+  const reply=await w.watch({literalWait:true});
+  assert.equal(reply.ok,false);
+  assert.equal(reply.data,undefined);
+  assert.equal(w.reads.length,2);
+});
+test("literal wait needs true, a query and a bounded deadline and reports an absent result",async t=>{
+  const w=await controlFixture(t,()=>({}));
+  const valid={literalWait:true,query:"Next step",timeoutMs:250};
+  for (const args of [{query:valid.query,literalWait:true},{timeoutMs:250,literalWait:true},
+    {...valid,query:" "},{...valid,timeoutMs:249},{...valid,timeoutMs:5001},
+    ...[false,1,null,"true",{}].map(literalWait=>({...valid,literalWait}))])
+    assert.equal((await w.ask("read",args)).ok,false);
+  assert.equal((await w.ask("wait",{literalWait:true,region:crypto.randomUUID(),timeoutMs:250})).ok,false);
+  assert.equal(w.reads.length,0);
+  const reply=await w.watch(valid);
+  assert.equal(reply.data?.timedOut,true,reply.error);
+  assert.equal(reply.data.controlState,undefined);
+  assert.ok(w.reads.length<=12);
+});
+for(const race of ["initial","subsequent","replacement document"]) {
+  test("navigation during the "+race+" control read withholds old references",async t=>{
+    const w=await controlFixture(t,(n,w,c)=>{
+      if(n===1 && race!=="initial")return {};
+      if(race==="replacement document")return {doc:"doc2",controls:[c]};
+      w.onUpdated.emit(w.tab.id,{status:"loading"},w.tab);
+      return {controls:[c]};
+    });
+    const reply=await w.watch();
+    assert.equal(reply.ok,false);
+    assert.equal(reply.data,undefined);
+  });
+}
+test("ambiguous, restricted and partial results cannot signal readiness",async t=>{
+  const w=await controlFixture(t,(n,w,c)=>[
+    {controls:[c,{...c,ref:"another"}]},
+    {controls:[c],truncated:true},
+    {signIn:{step:"password"}},
+  ][n-1]);
+  for (const state of ["ambiguous","partial","sign_in"]) assert.equal((await w.watch()).data.controlState,state);
+  assert.equal(w.wakes.length,0);
+});
+test("initial document loading is bounded and only a read is retried",async t=>{
+  const w=await controlFixture(t,(n,w,c)=>n===1?{error:"The shared tab is still loading. Read again in a moment."}:{controls:[c]});
+  const reply=await w.watch();
+  assert.equal(reply.data?.controlState,"ready");
+  assert.equal(w.reads.length,2);
+});
+test("a control wait requires a valid query and bounded integer deadline",async t=>{
+  const w=await controlFixture(t,()=>({}));
+  for(const args of [{timeoutMs:250},{query:" ",timeoutMs:500},{query:"Test",timeoutMs:249},
+    {query:"Test",timeoutMs:5001},{query:"Test",timeoutMs:1000.1}])
+    assert.equal((await w.ask("read",args)).ok,false);
+  assert.equal(w.reads.length,0);
+  assert.equal((await w.watch({timeoutMs:250})).data.controlState,"timeout");
+  assert.ok(w.reads.length<=12);
+});
+test("worker deadline rechecks a literal query even when the browser timer is throttled",async t=>{
+  const w=await controlFixture(t,n=>n===1?{}:{text:"Next step"});
+  const run=w.chrome.scripting.executeScript;
+  const release=Promise.withResolvers();
+  w.chrome.scripting.executeScript=async req=>req.func?.name==="waitForChange"?release.promise:run(req);
+  const reply=await w.watch({literalWait:true});
+  release.resolve([{documentId:"doc1",frameId:0,result:false}]);
+  assert.equal(reply.data?.timedOut,false,reply.error);
+  assert.equal(reply.data.text,"Next step");
+  assert.equal(w.reads.length,2);
+});
+for (const mode of ["control","literal"]) {
+  test("stop while a change signal is pending prevents every further "+mode+" read",async t=>{
+    await stopDuringWait(t,mode==="literal" ? {literalWait:true} : {});
+  });
+}
+async function stopDuringWait(t,extra) {
+  const w=await controlFixture(t,()=>({}));
+  const run=w.chrome.scripting.executeScript;
+  const observing=Promise.withResolvers(), release=Promise.withResolvers();
+  w.chrome.scripting.executeScript=async req=>{
+    if(req.func?.name!=="waitForChange") return run(req);
+    observing.resolve();
+    return release.promise;
+  };
+  await w.command("pending","read",{channel:w.channel,query:"Next step",timeoutMs:2500,...extra});
+  await observing.promise;
+  await w.ui({ui:"stop"});
+  release.resolve([{documentId:"doc1",frameId:0,result:true}]);
+  await new Promise(resolve=>setTimeout(resolve,75));
+  assert.equal(w.reads.length,1);
+  assert.ok(!w.port.sent.some(r=>r.id==="pending" && r.ok));
+}

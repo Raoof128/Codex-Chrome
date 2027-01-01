@@ -206,6 +206,18 @@ async function pin(ctx, link) {
   } finally { listening.delete(link); }
 }
 
+// Both exceptions and successful results can carry page data. Recheck after
+// evaluation or serialization, as either can change the current document.
+async function report(ctx, result) {
+  try {
+    await ctx.verify();
+    if (await guard(ctx)) throw Error();
+  } catch {
+    return fail("The script ran, but the page then changed or became protected. Check it before repeating the script.");
+  }
+  return result();
+}
+
 export async function run(ctx, command) {
   const refused = refusal(command.code);
   if (refused) return fail(refused);
@@ -234,7 +246,7 @@ export async function run(ctx, command) {
     } catch (error) {
       return fail(/cannot find (?:default )?(?:execution )?context|uniqueContextId not found/i.test(error.message) ? moved : unknown);
     }
-    if (answer.exceptionDetails) return thrown(answer.exceptionDetails);
+    if (answer.exceptionDetails) return await report(ctx, () => thrown(answer.exceptionDetails));
     const {result} = answer;
     let raw = result.unserializableValue ?? result.value, cut = false, none = result.type === "undefined";
     if (result.objectId) {
@@ -243,7 +255,7 @@ export async function run(ctx, command) {
         reply = await link.send("Runtime.callFunctionOn", {objectId:result.objectId,
           functionDeclaration:serialise.toString(), awaitPromise:true, returnByValue:true, userGesture:false}, left());
       } catch { return fail(unknown); }
-      if (reply.exceptionDetails) return thrown(reply.exceptionDetails);
+      if (reply.exceptionDetails) return await report(ctx, () => thrown(reply.exceptionDetails));
       let parsed;
       try { parsed = JSON.parse(reply.result.value); }
       catch { return fail("The script ran but its result could not be read. Check the page before running it again."); }
@@ -254,14 +266,7 @@ export async function run(ctx, command) {
       cut = raw.length > 60000;
       raw = raw.slice(0, 60000);
     }
-    // The script itself can navigate. Do not report a result across that.
-    try {
-      await ctx.verify();
-      if ((await guard(ctx))) throw Error();
-    } catch {
-      return fail("The script ran, but the page then changed or became protected. Check it before repeating the script.");
-    }
-    return none ? {ok:true, data:{undefined:true}} : bounded(raw, cut);
+    return await report(ctx, () => none ? {ok:true, data:{undefined:true}} : bounded(raw, cut));
   } finally {
     // Best effort. A link that timed out is already detached.
     if (!link.closed) {

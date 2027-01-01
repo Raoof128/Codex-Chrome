@@ -47,7 +47,8 @@ function near(a, b) {
   return rest(1,1) || rest(1,0) || rest(0,1) || (a[i] === b[i+1] && a[i+1] === b[i] && rest(2,2));
 }
 
-// 3 exact or prefix, 2 synonym, 1 typo, 0 nothing.
+// A prefix gets the same word score as a full token. Only a whole
+// matching label can be called exact after the words are combined.
 function grade(word, list) {
   if (list.includes(word) || (word.length >= 3 && list.some(other => other.startsWith(word)))) return 3;
   if (list.some(other => synonyms.get(word)?.has(other))) return 2;
@@ -55,21 +56,29 @@ function grade(word, list) {
 }
 
 export function rank(controls, query, limit = 20) {
-  const items = (Array.isArray(controls) ? controls : []).map((control, order) => ({control, order,
-    label:split(normalise(control.label)),
-    around:split(normalise([control.context, ...(control.options ?? []).slice(0,30)].filter(Boolean).join(" ").slice(0,512)))}));
   // "next" is filler only in "next to". On its own it names a button.
   const all = split(normalise(query).replace(/\bnext to\b/g,"near"));
-  // "Second" picks a match, unless the page itself uses the word, as in "First name".
-  const ordinal = all.find(word => ordinals.has(word) && !items.some(item => item.label.includes(word)));
   const hints = new Set(all.flatMap(word => roles.get(word) ?? []));
-  const words = all.filter(word => word !== ordinal && !stop.has(word) && !roles.has(word));
+  const terms = all.filter(word => !stop.has(word) && !roles.has(word));
+  const items = (Array.isArray(controls) ? controls : []).map((control, order) => {
+    const label = split(normalise(control.label));
+    return {control,order,label,name:label.filter(word => !stop.has(word)).join(" "),
+      fits:hints.has(control.kind) || hints.has(control.role),
+      around:split(normalise([control.context, ...(control.options ?? []).slice(0,30)].filter(Boolean).join(" ").slice(0,512)))};
+  });
+  // Keep "First name" literal without letting that field capture "first delete".
+  const literal = terms.join(" ");
+  const position = terms.find(word => ordinals.has(word));
+  const named = position && items.some(item => (!hints.size || item.fits) && (item.name === literal ||
+    (terms.length > 1 && (" " + item.name + " ").includes(" " + literal + " "))));
+  const ordinal = named ? undefined : position;
+  const words = terms.filter(word => word !== ordinal);
   if (!words.length && !hints.size) return [];
   const phrase = words.join(" ");
 
   const found = [];
   for (const item of items) {
-    const fits = hints.has(item.control.kind) || hints.has(item.control.role);
+    const {fits} = item;
     if (!words.length) {
       if (fits) found.push({...item,tier:2,score:0});
       continue;
@@ -88,9 +97,9 @@ export function rank(controls, query, limit = 20) {
     }
     // Context alone never picks a control, and most of the words must land.
     if (!inLabel || matched * 2 < words.length) continue;
-    const label = item.label.filter(word => !stop.has(word)).join(" ");
-    const tier = matched < words.length || weakest === 1 ? 1 : weakest === 2 ? 2 : 3;
-    score += (label === phrase ? 20 : 0) + (hints.size ? fits ? 6 : -6 : 0) - Math.min(item.label.length,20) * 0.1;
+    const exact = item.name === phrase && (!hints.size || fits);
+    const tier = matched < words.length || weakest === 1 ? 1 : exact ? 3 : 2;
+    score += (item.name === phrase ? 20 : 0) + (hints.size ? fits ? 6 : -6 : 0) - Math.min(item.label.length,20) * 0.1;
     found.push({...item,tier,score});
   }
   found.sort((a,b) => b.tier - a.tier || b.score - a.score || a.order - b.order);

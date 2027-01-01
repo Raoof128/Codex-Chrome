@@ -157,6 +157,34 @@ describe("hud.js in an isolated world", () => {
     assert.deepEqual((await run("window.sent")).at(-1), {hud:"stop", token:"next"});
   });
 
+  test("input clears hit testing without a frame while capture still waits for paint", async t => {
+    const {run,show} = await fixture(t, "<div id=under style='position:fixed;inset:0'></div>");
+    await show();
+    const observed = await run(`(async () => {
+      Object.defineProperty(document, "visibilityState", {configurable:true, value:"hidden"});
+      document.dispatchEvent(new Event("visibilitychange"));
+      const hud = __codexCompanionHud;
+      const {x,y} = ui(".pill").getBoundingClientRect();
+      const target = () => document.elementFromPoint(x + 20, y + 20);
+      const original = target() === host();
+      // Simulate a suspended frame clock, then let the nested capture paint.
+      let frames = 0;
+      window.requestAnimationFrame = () => ++frames;
+      await hud.conceal(true);
+      const input = {frames, target:target().id};
+      frames = 0;
+      window.requestAnimationFrame = callback => { frames++; queueMicrotask(callback); };
+      await hud.conceal();
+      const capture = {frames, visibility:getComputedStyle(ui(".line")).visibility};
+      hud.reveal();
+      const held = target().id;
+      hud.reveal();
+      return {original, input, capture, held, restored:target() === host()};
+    })()`);
+    assert.deepEqual(observed, {original:true, input:{frames:0,target:"under"},
+      capture:{frames:2,visibility:"hidden"}, held:"under", restored:true});
+  });
+
   test("a concealed display takes no pointer or key and reveals again, nested", async t => {
     const {page,run,show,box,host} = await fixture(t);
     await show();

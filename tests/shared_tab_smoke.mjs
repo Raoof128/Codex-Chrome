@@ -1,6 +1,7 @@
 // Real toolbar/native-MCP smoke test. Its only Chrome process is a separately
 // installed Chrome for Testing with a new temporary user-data directory.
 import { exerciseExtractor, exerciseExtractorModel } from './extractor_e2e.mjs';
+import { measureControls } from './control_latency.mjs';
 import { checkCursor } from './cursor_smoke.mjs';
 import { extendedChecks, checkYoloFiles, checkUploadLimit, prepareDownloads, checkExports, advancedPage } from './shared_tab_extended.mjs';
 import assert from 'node:assert/strict';
@@ -22,7 +23,10 @@ const workflowModel = process.argv.includes('--workflow-model');
 const modelTest = workflowModel || process.argv.includes('--extractor-model');
 const uploadsOnly = process.argv.includes('--uploads');
 const cursorOnly = process.argv.includes('--cursor');
-const auto = uploadsOnly || cursorOnly || process.argv.includes('--automatic');
+const optionsOnly = process.argv.includes('--options');
+const settingsLatency = process.argv.includes('--settings-latency');
+if (settingsLatency && !optionsOnly) throw Error('Use --options --settings-latency together.');
+const auto = optionsOnly || uploadsOnly || cursorOnly || process.argv.includes('--automatic');
 const full = process.argv.includes('--full');
 const minimized = process.argv.includes('--minimized');
 const windowsOnly = !full && (minimized || process.argv.includes('--two-windows'));
@@ -48,7 +52,9 @@ async function until(get, description, timeout = 10000) {
   throw new Error('Timed out waiting for ' + description);
 }
 
+let toolCalls = 0;
 async function call(name, args = {}) {
+  toolCalls++;
   const response = await client.callTool({ name, arguments: args });
   if (!response.isError) exercised.add(name);
   return response;
@@ -261,7 +267,7 @@ try {
     // A fixed Playwright viewport resets window bounds when a tab opens.
     // Leave Chrome's native bounds alone during the minimized-window test.
     ...(minimized ? {viewport:null} : {}),
-    channel: 'chromium', headless: uploadsOnly || cursorOnly, chromiumSandbox: true, ignoreDefaultArgs: ['--disable-extensions'],
+    channel: 'chromium', headless: optionsOnly || uploadsOnly || cursorOnly, chromiumSandbox: true, ignoreDefaultArgs: ['--disable-extensions'],
     // CDP's loadUnpacked is session-scoped. Configure the fixture extension on
     // each browser launch so the restart test exercises its startup hooks.
     // Playwright tells pages that the pixel ratio is 1. Render at that ratio on
@@ -304,9 +310,11 @@ try {
     env:{HOME:scratch,PATH:process.env.PATH,...env}});
   await client.connect(transport());
   if (auto) {
-    await exerciseAutomatic({origin, selected, sibling, cdp, transport, profile, launchBrowser});
+    await exerciseAutomatic({origin, selected, sibling, cdp, transport, profile, launchBrowser, version});
     if (cursorOnly) {
       console.log(JSON.stringify({browser:version, automatic:true, cursor:true, hide:true, stop:true, siblingIsolated:true}));
+    } else if (optionsOnly) {
+      console.log(JSON.stringify({browser:version, automatic:true, groupedOptions:true,separateLookupCalls:3,lookupAndFormCalls:2,ambiguousSkipped:true,delayedRead:true}));
     } else if (uploadsOnly) {
       console.log(JSON.stringify({browser:version, automatic:true, uploadLimit:true}));
     } else if (modelTest) {
@@ -629,7 +637,7 @@ async function exerciseTwoWindows(origin, worker) {
   }
 }
 
-async function exerciseAutomatic({origin, selected, sibling, cdp, transport, profile, launchBrowser}) {
+async function exerciseAutomatic({origin, selected, sibling, cdp, transport, profile, launchBrowser, version}) {
   const other = new Client({name:'isolated-chat',version:'1'});
   await other.connect(transport());
   try {
@@ -646,6 +654,103 @@ async function exerciseAutomatic({origin, selected, sibling, cdp, transport, pro
     if (cursorOnly) {
       await success('tab_stop');
       await checkCursor({origin,selected,sibling,success,until});
+      return;
+    }
+    if (optionsOnly) {
+      await success('tab_stop');
+      await selected.goto(origin + '/controls');
+      await selected.evaluate(() => {
+        document.body.innerHTML = `<input role="spinbutton" aria-label="Hours" value="00" aria-valuemax="23">
+          <input role="spinbutton" aria-label="Minutes" value="12" aria-valuemax="59">
+          <label><input type=checkbox checked>Also share</label>`;
+        for (const el of document.querySelectorAll('[role=spinbutton]')) {
+          el.onkeydown = e => {
+            const step = e.key === 'ArrowUp' ? 1 : -1;
+            el.value = String(Number(el.value) + step).padStart(2,'0');
+          };
+        }
+      });
+      await sibling.bringToFront();
+      const multiple = await success('tab_list',{origin,ifSingle:'read',userIntent:'chrome_yolo'});
+      assert.equal(multiple.tabs.length,2);
+      assert.ok(!multiple.view);
+      await sibling.goto('about:blank');
+      const separateStart = toolCalls;
+      const separate = await success('tab_list',{origin});
+      assert.equal(separate.tabs.length,1);
+      assert.equal((await success('tab_select',{tab:separate.tabs[0].tab})).origin,origin);
+      const previous = await success('tab_read');
+      assert.equal(toolCalls - separateStart,3);
+      await success('tab_stop');
+      const start = toolCalls;
+      const quick = await success('tab_list',{origin,ifSingle:'read',userIntent:'chrome_yolo'});
+      assert.equal(quick.origin,origin);
+      assert.ok(quick.view,quick.viewError);
+      const controls = quick.view.controls;
+      assert.deepEqual(controls.map(c=>c.label),previous.controls.map(c=>c.label));
+      assert.equal(toolCalls - start,1);
+      const ref = label => controls.find(row => row.label === label).ref;
+      const reply = await call('tab_form', {fields:[
+        {ref:ref('Hours'),spin:14},{ref:ref('Minutes'),spin:0},{ref:ref('Also share'),checked:false}
+      ],after:'both'});
+      assert.ok(!reply.isError,reply.content[0].text);
+      const steps = reply.content.filter(item=>item.type==='text').map(item=>JSON.parse(item.text));
+      assert.equal(steps[0].result.status,'filled',JSON.stringify(steps[0]));
+      assert.equal(steps[0].result.done,3);
+      assert.equal(toolCalls - start,2);
+      const refreshed = steps[1].result.controls;
+      for (const label of ['Hours','Minutes','Also share'])
+        assert.ok(refreshed.some(c=>c.label===label),'Missing field after form: ' + label);
+      assert.ok(refreshed.every(c=>!controls.some(old=>old.ref===c.ref)));
+      assert.equal(refreshed.find(c=>c.label==='Also share').checked,false);
+      assert.equal(reply.content.filter(item=>item.type==='image').length,1);
+      assert.deepEqual(await selected.locator('input').evaluateAll(inputs=>inputs.map(el=>
+        el.type==='checkbox'?el.checked:el.value)),['14','00',false]);
+      await selected.evaluate(()=>{setTimeout(()=>document.body.append('Delayed preview'),350);});
+      const arrived = await success('tab_read',{query:'Delayed preview',timeoutMs:4000});
+      assert.equal(arrived.timedOut,false);
+      assert.match(arrived.text,/Delayed preview/);
+      const absent = await success('tab_read',{query:'Never rendered',timeoutMs:250});
+      assert.equal(absent.timedOut,true);
+      // A status line and a disabled button are decoys. An observer may
+      // wake on either, but neither authorizes input or makes a label ready.
+      for (const [count,expected] of [[0,'timeout'],[1,'ready'],[2,'ambiguous']]) {
+        await selected.evaluate(count=>{
+          document.body.innerHTML='<button type="button">Reveal</button>';
+          const trigger=document.querySelector('button');
+          trigger.dataset.clicks='0';
+          trigger.onclick=()=>{
+            trigger.dataset.clicks=String(Number(trigger.dataset.clicks)+1);
+            document.body.insertAdjacentHTML('beforeend',
+              '<p>Review settings</p><button disabled>Review settings</button>' +
+              '<button type="button">Review settings</button>'.repeat(count));
+          };
+        },count);
+        const trigger=(await success('tab_read')).controls.find(c=>c.label==='Reveal');
+        const before=toolCalls;
+        const reply=await success('tab_click',{ref:trigger.ref,waitFor:'Review settings',timeoutMs:300});
+        assert.equal(toolCalls-before,1);
+        assert.equal(reply.results[0].status,'dispatched');
+        assert.equal(reply.results[1].controlState,expected);
+        assert.equal(await selected.locator('button').first().getAttribute('data-clicks'),'1');
+        assert.ok(await sibling.evaluate(()=>!document.hidden));
+      }
+      if (process.argv.includes('--latency'))
+        await measureControls({selected,sibling,call,success,version});
+      if (settingsLatency) {
+        const {measureSettings} = await import('./settings_latency.mjs');
+        const watcher = browserContext.serviceWorkers().find(w => w.url().includes(originId));
+        await watchSelection(watcher);
+        let result;
+        try {
+          result = await measureSettings({selected,sibling,call,success,version});
+        } finally {
+          await assertSelectionKept(watcher);
+        }
+        console.log(JSON.stringify({settingsLatency:{...result,foregroundPreserved:true}}));
+      }
+      assert.ok(await sibling.evaluate(()=>!document.hidden));
+      await success('tab_stop');
       return;
     }
     if (uploadsOnly) {

@@ -34,9 +34,10 @@ const checks = {
   },
   form: m => only(m, ["fields"]) && Array.isArray(m.fields) && m.fields.length >= 1 && m.fields.length <= 25 &&
     new Set(m.fields.map(field => field?.ref)).size === m.fields.length &&
-    m.fields.every(field => only(field, ["ref","text","option","checked"]) && Object.keys(field).length === 2 &&
+    m.fields.every(field => only(field, ["ref","text","option","checked","spin"]) && Object.keys(field).length === 2 &&
       typeof field.ref === "string" && id.test(field.ref) &&
-      ("text" in field ? plainText(field.text,8000) : "option" in field ? line(field.option,140) : typeof field.checked === "boolean")),
+      ("text" in field ? plainText(field.text,8000) : "option" in field ? line(field.option,140) :
+        "spin" in field ? Number.isInteger(field.spin) && field.spin >= 0 && field.spin <= 59 : typeof field.checked === "boolean")),
   frames: m => only(m, ["frame","query"]) && (m.frame === undefined || (typeof m.frame === "string" && id.test(m.frame))) &&
     (m.query === undefined || (m.frame !== undefined && line(m.query,80) && !!m.query.trim())),
   dialog: m => only(m, ["action","text"]) && ["status","accept","dismiss"].includes(m.action) &&

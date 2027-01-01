@@ -765,3 +765,223 @@ test("background drafts notify controlled inputs and report microtask resets wit
   });
   assert.equal((await fill("third")).ok,false);
 });
+
+test("a menu link advertises URL navigation and allows one explicit pointer gesture", async t => {
+  const {page,run,read} = await fixture(t,`<a href="#create" onclick="event.preventDefault();document.title='opened'">Post</a>`);
+  const [link] = (await read()).controls;
+  assert.equal(link.activation,"navigate");
+  assert.equal(link.sameDocument,true);
+  const receipt = await run("apply",{op:"click",ref:link.ref});
+  assert.equal(receipt.data.dispatch,"navigate");
+  assert.notEqual(await page.title(),"opened");
+  const [fresh] = (await read()).controls;
+  const result = await run("apply",{op:"computer",action:"left_click",ref:fresh.ref});
+  assert.equal(result.data.dispatch,"pointer");
+  assert.equal(await page.title(),"opened");
+});
+
+test("locating upload finds a chooser button without granting hidden file access", async t => {
+  const {run} = await fixture(t,`<input type=file style="display:none" aria-label="DO_NOT_REPORT">
+    <button>Select From Computer</button><button>Choose colour</button>`);
+  const data = (await run("read",{op:"locate",query:"upload"})).data;
+  assert.equal(data.controls.length,1);
+  const [button] = data.controls;
+  assert.equal(button.kind,"button");
+  assert.equal(button.uploadHint,"picker_button");
+  assert.equal(data.unavailable[0].reason,"picker_button");
+  assert.ok(!JSON.stringify(data).includes("DO_NOT_REPORT"));
+  const refused = await run("prepare",{op:"upload",ref:button.ref});
+  assert.equal(refused.ok,false);
+  assert.match(refused.error,/kind.*upload/);
+  const diagnostic = (await run("read",{op:"diagnose"})).data;
+  assert.equal(diagnostic.fileInputs,1);
+  assert.equal(diagnostic.fileInputsWithoutTarget,1);
+  assert.ok(!JSON.stringify(diagnostic).includes("DO_NOT_REPORT"));
+});
+
+test("a visible label still exposes the actual file control and no picker warning", async t => {
+  const {run} = await fixture(t,`<label for=media>Select From Computer</label>
+    <input hidden type=file id=media><button>Choose files</button>`);
+  const data = (await run("read",{op:"locate",query:"upload"})).data;
+  const file = data.controls.find(c => c.kind === "upload");
+  assert.ok(file);
+  assert.ok(!data.unavailable?.some(row => row.reason === "picker_button"));
+  assert.equal((await run("prepare",{op:"upload",ref:file.ref})).ok,true);
+});
+
+test("spinbutton reference clicks focus the segment, unless mouse-down cancels focus", async t => {
+  const {page,run,read} = await fixture(t,`<input role="spinbutton" aria-label="Hours">
+    <input role="spinbutton" aria-label="Minutes" onmousedown="event.preventDefault()">`);
+  for (const index of [0,1]) {
+    const field = (await read()).controls[index];
+    assert.equal(field.role,"spinbutton");
+    const result = await run("apply",{op:"computer",action:"left_click",ref:field.ref});
+    assert.equal(result.ok,true);
+    assert.equal(await page.evaluate(()=>document.activeElement.getAttribute("aria-label")),"Hours");
+  }
+});
+
+test("spin steps scan once per event boundary and probes scan once", async t => {
+  const {page,run,read} = await fixture(t,'<input value="00" role="spinbutton" aria-label="Minutes">');
+  const [field] = (await read()).controls;
+  await page.evaluate(() => {
+    window.scans = 0;
+    const query = document.querySelectorAll.bind(document);
+    document.querySelectorAll = selector => {
+      if (selector === "*") window.scans++;
+      return query(selector);
+    };
+    document.querySelector("input").onkeydown = function () { this.value = String(+this.value + 1); };
+  });
+  assert.equal((await run("probe",{op:"guard"})).ok,true);
+  assert.equal(await page.evaluate(() => window.scans),1);
+  await page.evaluate(() => { window.scans = 0; });
+  const result = await run("apply",{op:"fill",ref:field.ref,text:"59",spin:59});
+  assert.equal(result.ok,true);
+  // One entry guard, one after focus, then keydown and keyup per step.
+  assert.equal(await page.evaluate(() => window.scans),2 + 2 * 59);
+  assert.equal(await page.locator("input").inputValue(),"59");
+});
+
+test("spin stops immediately when a protected field appears during dispatch", async t => {
+  for (const boundary of ["focus","keydown","keyup"]) {
+    const {page,run,read} = await fixture(t,'<input value="00" role="spinbutton" aria-label="Minutes"><div></div>');
+    const [field] = (await read()).controls;
+    await page.evaluate(boundary => {
+      const input = document.querySelector("input");
+      const root = document.querySelector("div").attachShadow({mode:"open"});
+      const showField = () => { root.innerHTML = '<input type="password">'; };
+      window.keys = [];
+      for (const type of ["focus","keydown","keyup"]) input.addEventListener(type, () => {
+        window.keys.push(type);
+        if (type === "keydown") input.value = String(+input.value + 1);
+        if (type === boundary) {
+          if (type === "keyup") queueMicrotask(showField);
+          else showField();
+        }
+      });
+    },boundary);
+    const result = await run("apply",{op:"fill",ref:field.ref,text:"02",spin:2});
+    assert.equal(result.ok,false);
+    assert.match(result.error,/Spinbutton changed/);
+    const events = ["focus","keydown","keyup"];
+    assert.deepEqual(await page.evaluate(() => window.keys),events.slice(0,events.indexOf(boundary)+1));
+  }
+});
+
+test("an oversized option list leaves room for a later action and drops the omitted ref", async t => {
+  const options = Array.from({length:100},(_,i) => `<option>${i} ${"م".repeat(120)}</option>`).join("");
+  const {page,read,run} = await fixture(t,
+    `<meta charset="utf-8"><select aria-label="City">${options}</select><select aria-label="Region">${options}</select><button>Next</button>`);
+  const view = await read();
+  assert.ok(view.reasons.includes("byte_limit"));
+  assert.ok(Buffer.byteLength(JSON.stringify(view)) <= 40 * 1024);
+  assert.deepEqual(view.controls.map(c => c.label),["City","Next"]);
+  const refs = await page.evaluate(() => [...globalThis.__codexSharedTab.references.keys()]);
+  assert.deepEqual(refs,view.controls.map(c => c.ref));
+  assert.equal((await run("prepare",{op:"click",ref:view.controls[1].ref})).ok,true);
+});
+
+test("a draft keeps its exact paragraphs, Persian spacing and punctuation during fill and form checks", async t => {
+  const {page,run,read} = await fixture(t,
+    '<div contenteditable aria-label="Caption" style="min-height:40px"></div>');
+  const text = "One  frame.\n\nمی‌روم 👋";
+  const editor = page.locator("[contenteditable]");
+  const [field] = (await read()).controls;
+  const {ref} = field;
+  const result = await run("apply",{op:"fill",ref,text,keep:[ref]});
+  assert.equal(result.ok,true);
+  const check = () => run("probe",{op:"form",refs:[],expect:[{ref,text}]});
+  assert.deepEqual((await check()).data.missed,[]);
+  await editor.evaluate(el => { el.innerHTML = "<p>One  frame.</p><p><br></p><p>می‌روم 👋</p>"; });
+  assert.deepEqual((await check()).data.missed,[]);
+  await editor.evaluate(el => el.append(document.createElement("img")));
+  assert.deepEqual((await check()).data.missed,[ref]);
+  await editor.evaluate(el => el.lastChild.remove());
+  // Two adjacent paragraphs look like a blank line when read via innerText.
+  await editor.evaluate(el => el.children[1].remove());
+  assert.deepEqual((await check()).data.missed,[ref]);
+  for (const changed of [text.replace("\n\n","\n"),text.replace("  "," "),text.replace(".",","),
+    text.replace("\u200c",""),text + "\n"]) {
+    await editor.evaluate((el,value) => { el.innerText = value; },changed);
+    const reply = await check();
+    assert.deepEqual(reply.data.missed,[ref]);
+    assert.doesNotMatch(JSON.stringify(reply),/frame|روم/);
+  }
+});
+
+test("an editor that collapses a blank line reports failure without a second write", async t => {
+  const {page,run,read} = await fixture(t,'<div contenteditable aria-label="Caption" style="min-height:40px"></div>');
+  await page.locator("div").evaluate(el => {
+    window.writes = 0;
+    el.onbeforeinput = event => {
+      event.preventDefault();
+      window.writes++;
+      el.innerText = event.data.replace("\n\n","\n");
+    };
+  });
+  const result = await run("apply",{op:"fill",ref:(await read()).controls[0].ref,text:"PRIVATE\n\nSecond"});
+  assert.equal(result.ok,false);
+  assert.match(result.error,/changed the text/);
+  assert.doesNotMatch(JSON.stringify(result),/PRIVATE|Second/);
+  assert.equal(await page.evaluate(() => window.writes),1);
+});
+
+test("fill and form checks allow cosmetic grouping while retaining signs, decimals and phone prefixes", async t => {
+  const {page,run,read} = await fixture(t,'<input aria-label="Value">');
+  const input = page.locator("input");
+  for (const [mode,text,output,accepted] of [
+    ["decimal","-1.25","1.25",false], ["decimal","1.25","125",false], ["decimal","1.25","12.5",false],
+    ["decimal","1.25","1,25",false], ["numeric","+123","123",false], ["numeric","123","-123",false],
+    ["numeric","1234","1 234",true], ["decimal","-1234.56","-1\u202f234.56",true],
+    ["tel","+61255501234","+61 (2) 5550-1234",true], ["tel","+61255501234","61255501234",false],
+    ["tel","0255501234","(02) 5550 1234",true], ["tel","0255501234","0255501235",false],
+  ]) {
+    await input.evaluate((el,{mode,output}) => {
+      el.type = mode === "tel" ? "tel" : "text";
+      el.inputMode = mode;
+      el.oninput = () => { el.value = output; };
+    },{mode,output});
+    const {ref} = (await read()).controls[0];
+    const result = await run("apply",{op:"fill",ref,text,keep:[ref]});
+    assert.equal(result.ok,accepted,output);
+    if (accepted) assert.equal(result.data.reformatted,true);
+    const check = await run("probe",{op:"form",refs:[],expect:[{ref,text}]});
+    assert.deepEqual(check.data.missed,accepted ? [] : [ref],output);
+  }
+});
+
+test("an expired reference explains how a later read replaces controls", async t => {
+  const {run,read} = await fixture(t,"<button>Search</button>");
+  const [old] = (await read()).controls;
+  await read();
+  const stale = await run("prepare",{op:"click",ref:old.ref});
+  assert.equal(stale.ok,false);
+  assert.match(stale.error,/replaces/);
+});
+
+test("targeted link reads distinguish a covered menu item from a reachable one", async t => {
+  const {page,run} = await fixture(t,`<a href="/other">Post</a>
+    <div id="overlay" style="position:fixed;inset:0;background:white"></div>`);
+  const inspect = async () => (await run("read",{op:"read",query:"Post"})).data.controls[0];
+  const covered = await inspect();
+  assert.equal(covered.pointerTarget,false);
+  assert.equal(covered.sameDocument,undefined);
+  await page.locator("#overlay").evaluate(el => el.remove());
+  assert.equal((await inspect()).pointerTarget,true);
+});
+
+test("a reverted time segment suggests keys without repeating a write or moving to minutes", async t => {
+  const {page,run,read} = await fixture(t,`<input value="00" role="spinbutton" aria-label="Hours"
+    oninput="window.edits=(window.edits||0)+1; this.value='00'"
+    onkeydown="if(event.key==='ArrowUp') this.value=String(Number(this.value)+1)">
+    <input value="12" role="spinbutton" aria-label="Minutes">`);
+  const fill = {op:"fill",ref:(await read()).controls[0].ref,text:"14"};
+  const reply = await run("apply",fill);
+  assert.equal(reply.ok,false);
+  assert.match(reply.error,/spinbutton.*ArrowUp/);
+  assert.equal(await page.evaluate(()=>window.edits),1);
+  const arrow = {op:"computer",action:"key",key:"ArrowUp",repeat:14,ref:(await read()).controls[0].ref};
+  assert.ok((await run("apply",arrow)).ok);
+  assert.deepEqual(await page.locator("input").evaluateAll(nodes=>nodes.map(n=>n.value)),["14","12"]);
+});

@@ -15,11 +15,11 @@ import sys
 
 from packages.protocol import decode_json
 
+from .engine_common import FAMILIES
 from .ipc import REQUEST_LIMIT, RESPONSE_LIMIT, read_frame, socket_path, write_frame
 from .scratch import prepare, recover, scratch_root
 from .security import CLIENTS, DEFAULT_STATE, checked, identity, lock_fd, server_context
 
-FAMILIES = ("dashboard_lookup", "structured_record_update", "semantic_ui_regression")
 CONTROL = {
     "bind",
     "enable",

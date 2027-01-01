@@ -154,33 +154,41 @@ async function attach(s, valid) {
 // still owns this tab and document. It is checked after every asynchronous step.
 export async function openLink(s, use, valid) {
   if (!chrome.debugger) throw new LinkError("Browser control is unavailable in this Chrome.");
-  // One attach per task. A second caller waits for the first.
+  // Share setup as well as attachment so concurrent uses enable Page once.
   while (s.opening) await s.opening.catch(() => {});
+  if (!valid()) throw new LinkError(changed);
   if (s.link && s.link.tabId !== s.tabId) unlink(s);
-  let link = s.link;
-  if (!link) {
-    const opening = s.opening = attach(s, valid);
-    try { link = await opening; }
-    finally { if (s.opening === opening) s.opening = null; }
+  const opening = s.opening = acquire(s, use, valid);
+  try { return await opening; }
+  finally { if (s.opening === opening) s.opening = null; }
+}
+
+async function acquire(s, use, valid) {
+  const link = s.link ?? await attach(s, valid);
+  const held = link.uses.has(use);
+  function check() {
+    if (link.closed || s.link !== link || s.tabId !== link.tabId || !valid()) throw new LinkError(changed);
   }
   link.uses.add(use);
   try {
+    check();
     if (use === "input" && !link.focused) {
       // A hidden or minimised tab otherwise queues input and can deliver it long
       // after the caller has given up. Enable this before the first event.
       await link.send("Emulation.setFocusEmulationEnabled", {enabled:true});
       link.focused = true;
+      check();
     }
     if (!link.paged) {
       // Every use watches for dialogs. Only an enabled Page domain sees them.
       await link.send("Page.enable");
       link.paged = true;
+      check();
     }
   } catch (error) {
-    releaseLink(s, use);
+    if (!held && s.link === link) releaseLink(s, use);
     throw error instanceof LinkError ? error : new LinkError(refused);
   }
-  if (!valid() || link.closed) throw new LinkError(changed);
   return link;
 }
 

@@ -1,4 +1,5 @@
 import { access } from "./automatic.mjs";
+import { createPanelRefresh } from "./workflows.mjs";
 import { activityLabels, el, glyph, label, signal, taskList } from "./ui.mjs";
 
 const node = (tag, text, className) => {
@@ -15,7 +16,6 @@ const notice = (text, kind = "info") => {
 let state,
   conversation,
   edit,
-  revision = 0,
   dirty = false,
   sending = false;
 let readingThread,
@@ -345,14 +345,15 @@ function renderAccess() {
   el("unsaved").hidden = !dirty;
   label(el("alerts"), state.alerts ? "Turn off notifications" : "Enable notifications", "bell");
 }
-async function refresh() {
-  const check = ++revision;
+async function readStatus() {
   const [next, alerts] = await Promise.all([
     request("status"),
     chrome.permissions.contains({ permissions: ["notifications"] }).catch(() => false),
   ]);
-  if (check !== revision) return;
-  state = { ...next, alerts };
+  return { ...next, alerts };
+}
+function renderStatus(next) {
+  state = next;
   const yolo = state.online && (state.policy.mode === "yolo" || state.yoloActive);
   const [status, tone] = state.disabled
     ? ["Disabled", "error"]
@@ -385,7 +386,8 @@ async function refresh() {
   renderLibrary();
   renderAccess();
 }
-const update = handle(refresh);
+const { refresh, update: updateStatus } = createPanelRefresh(readStatus, renderStatus);
+const update = handle(updateStatus);
 el("history").onchange = () => {
   conversation = el("history").value;
   renderThread();
@@ -529,11 +531,13 @@ el("send").onclick = handle(async () => {
   const file = el("image").files[0];
   const model = el("model").value.trim() || undefined;
   const id = conversation || undefined;
+  // Capture what was shown at Send. Image conversion can outlive a tab switch.
+  const target = state.tabId === undefined ? undefined : { tabId: state.tabId, origin: state.origin };
   sending = true;
   canSend();
   try {
     const image = await picture(file);
-    const job = await request("send", { prompt, id, image, model });
+    const job = await request("send", { prompt, id, image, model, target });
     conversation = job.id;
     if (el("prompt").value === prompt) el("prompt").value = "";
     if (el("image").files[0] === file) clearImage();

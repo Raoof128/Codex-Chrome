@@ -165,6 +165,39 @@ test("a delayed activity update cannot revert the saved cursor setting", async (
   assert.ok(!(await cursor.isChecked()));
 });
 
+test("image preparation preserves the initial tab and a rejected send keeps the draft", async (t) => {
+  const page = await fixture(t, { state: { tabId: 17, origin: "https://example.org" } });
+  await page.evaluate(() => {
+    const send = chrome.runtime.sendMessage;
+    chrome.runtime.sendMessage = async (request) => {
+      if (request.action !== "send") return send(request);
+      window.attemptedTarget = request.target;
+      return { ok: false, error: "The selected tab changed." };
+    };
+    window.createImageBitmap = async () => {
+      await new Promise((resolve) => { window.resumeImage = resolve; });
+      const bitmap = document.createElement("canvas");
+      bitmap.close = () => {};
+      return bitmap;
+    };
+  });
+  await page.locator("#image").setInputFiles({ name: "test.png", mimeType: "image/png", buffer: Buffer.from("mock") });
+  await page.locator("#prompt").fill("Review this page");
+  await page.locator("#send").click();
+  await page.waitForFunction(() => !!window.resumeImage);
+  await page.evaluate(() => {
+    window.preview.tabId = 18;
+    window.preview.paused = true;
+    window.refreshFixture();
+  });
+  await page.locator("#status").filter({ hasText: "Paused" }).waitFor();
+  await page.evaluate(() => window.resumeImage());
+  await page.locator("#notice").filter({ hasText: "selected tab changed" }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.attemptedTarget), { tabId: 17, origin: "https://example.org" });
+  assert.equal(await page.locator("#prompt").inputValue(), "Review this page");
+  assert.ok(await page.locator("#file").isVisible());
+});
+
 test("keyboard suggestions and slash shortcuts fill a draft without running it", async (t) => {
   const page = await fixture(t, {
     state: { shortcuts: [{ id: "a", name: "Brief", prompt: "Review the weekly report." }] },

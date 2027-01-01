@@ -76,16 +76,26 @@ function exception(details, origin) {
   };
 }
 
+// A request can remain pending indefinitely. Keep only the same scrubbed
+// origin and path fields we would report if it failed without a response.
+function networkTarget(value, origin) {
+  const url = address(value);
+  if (!url) return null;
+  return {
+    ...(url.origin === origin ? {} : {origin: url.origin.slice(0, 200)}),
+    path: safePath(url.pathname),
+  };
+}
+
 // One entry per finished or failed request from the top frame. Same-origin and
 // other origins are buffered apart so third-party noise cannot evict the site.
 function answered(inspector, request, response, type) {
-  const url = address(response?.url ?? request?.url);
-  if (!url) return null;
-  const own = url.origin === inspector.origin;
+  const target = response?.url == null ? request?.target : networkTarget(response.url, inspector.origin);
+  if (!target) return null;
+  const own = !target.origin;
   const entry = {
     seq: (inspector.seq = (inspector.seq ?? 0) + 1),
-    ...(own ? {} : { origin: url.origin.slice(0, 200) }),
-    path: safePath(url.pathname),
+    ...target,
     status: response?.status ?? 0,
     type,
     cached: !!response?.fromDiskCache,
@@ -122,8 +132,12 @@ export function record(inspector, method, params) {
   if (method === "Network.requestWillBeSent" && params.frameId === frame) {
     const earlier = requests.get(params.requestId);
     if (params.redirectResponse) answered(inspector, earlier, params.redirectResponse, params.type);
-    requests.set(params.requestId, { method: params.request?.method, url: params.request?.url,
-      start: params.timestamp, type: params.type });
+    const verb = params.request?.method;
+    requests.set(params.requestId, {
+      method: /^[A-Z]{1,10}$/.test(verb) ? verb : undefined,
+      target: networkTarget(params.request?.url, origin),
+      start: params.timestamp, type: params.type,
+    });
     if (requests.size > 300) requests.delete(requests.keys().next().value);
   }
   const request = requests.get(params?.requestId);

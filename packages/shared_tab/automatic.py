@@ -176,7 +176,12 @@ class AutomaticClient:
         self.peer = self.source = None
 
     async def connect(
-        self, directory: Path, *, discover: bool = False, choice: str | None = None
+        self,
+        directory: Path,
+        *,
+        discover: bool = False,
+        choice: str | None = None,
+        explicit_selection: bool = False,
     ) -> bool | list[str]:
         if self.connected and not discover and choice is None:
             return True
@@ -231,6 +236,10 @@ class AutomaticClient:
             if discover:
                 return [browser for _, _, browser in authenticated]
             if choice is not None and not authenticated:
+                # A stale selection leaves the previous channel intact. A lost
+                # task binding instead requires the reconnect guidance below.
+                if explicit_selection:
+                    return False
                 if os.getenv("CODEX_CHROME_PROFILE"):
                     raise WireError(
                         "Panel browser disconnected. Start a new task in that profile."

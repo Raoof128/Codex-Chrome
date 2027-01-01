@@ -471,6 +471,9 @@ try {
   await step('undisturbed', async () => {
     assert.deepEqual(await mine.read('[draft.value, stray.filter(row => row[0] !== "blur")]'), ['', []]);
   });
+  const missing = only?.filter(name => !results.some(row => row.name === name)) ?? [];
+  if (!results.length || missing.length)
+    throw Error("No matching parity checks for " + (missing.join(", ") || "this selection"));
   const failed = results.filter(row => !row.ok);
   console.log(JSON.stringify({ chrome:(await devtools.send('Browser.getVersion')).product, minimized, passed:results.length - failed.length, failed:failed.length, tools:[...used].sort() }));
   process.exitCode = failed.length ? 1 : 0;
