@@ -71,6 +71,8 @@ For missing tools, call `tab_capabilities` if available. Check `extensionVersion
 
 Maintenance history for people working on this repository. It is not guidance for browser tasks. Full entries are in [CHANGELOG.md](CHANGELOG.md).
 
+- **2 January 2027 (Australia/Sydney) · Live 0.15.4 check.** A fresh server and the running Chrome extension both reported 0.15.4. The status check ended in idle without selecting a page. See the [verification record](evidence/runtime/README.md#client-installation-and-skill-packaging).
+
 - **2 January 2027 (Australia/Sydney) · [0.15.4](https://github.com/Raoof128/Codex-Chrome/pull/1) merged at `858b942`.** Added exact settings for verified automatic tabs, independent grouped preflights, guarded skips and delayed text notifications. Updated the client guides and added `make skill-zip` for Claude account uploads. Check each client’s tool schema and the running extension independently. See [results](evidence/runtime/settings-latency-0.15.4.md) and [Claude Desktop setup](README.md#set-up-claude-desktop-on-macos).
 
 - **2 January 2027 (Australia/Sydney) · 0.15.3 local build.** Added a bounded wait for the next usable control, reduced rendering delays and introduced `make control-latency`. See the [Skydive research and local benchmark](evidence/runtime/control-latency-0.15.3.md).

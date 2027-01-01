@@ -6,6 +6,10 @@ Notable changes to Codex Chrome Companion. Test records for each release are in 
 
 [Pull request #1](https://github.com/Raoof128/Codex-Chrome/pull/1) merged the four builds since 0.15.0 into `main` at [858b942](https://github.com/Raoof128/Codex-Chrome/commit/858b942c12ac62dcc565e9cf42f01b62ea480b94) on 2 January 2027. Source verification covered 561 Node tests, 261 Python tests, all 17 strict reader scenarios and a background settings smoke test. See the [installation and verification record](evidence/runtime/README.md#client-installation-and-skill-packaging).
 
+### 2 January 2027 · Live extension verification
+
+- Confirmed that a fresh MCP server and the running Chrome extension both reported 0.15.4. An older client session retained its previous server version with the same number of tools. Check both version fields during upgrades.
+
 ### 2 January 2027 · Client installation
 
 - Updated the skill and references for Codex, Claude Code and Claude Desktop. Reuse fresh refs and distinguish missing client tools from an offline Chrome profile.
