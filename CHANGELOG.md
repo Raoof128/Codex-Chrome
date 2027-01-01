@@ -4,6 +4,8 @@ Notable changes to Codex Chrome Companion. Test records for each release are in 
 
 ## 0.15.4 · Unreleased
 
+[Pull request #1](https://github.com/Raoof128/Codex-Chrome/pull/1) brings the four builds since 0.15.0 together. Source verification covered 561 Node tests, 261 Python tests, all 17 strict reader scenarios and a background settings smoke test. See the [installation and verification record](evidence/runtime/README.md#client-installation-and-skill-packaging).
+
 ### 2 January 2027 · Client installation
 
 - Updated the skill and references for Codex, Claude Code and Claude Desktop. Reuse fresh refs and distinguish missing client tools from an offline Chrome profile.

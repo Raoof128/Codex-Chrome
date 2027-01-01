@@ -2,6 +2,15 @@
 
 For installation and activation, see the [current setup guide](../../README.md#upgrade-an-existing-installation). Each dated entry records its own tested version. Earlier tool counts, permissions and connection experiments describe those builds.
 
+## Client installation and skill packaging
+
+**2 January 2027 · v0.15.4 · [PR #1](https://github.com/Raoof128/Codex-Chrome/pull/1)**
+
+- All 561 Node tests in the serial headless run passed. The three suites that take over foreground Chrome were excluded. Python passed 126 contract, 20 fixture and 115 runtime tests, including two account skill package tests. The strict reader audit passed 17 of 17 scenarios.
+- The checked Codex and Claude Code skill folders matched the source. Fresh stdio clients used each of the three client configurations to start both servers. Each configuration returned the expected 0.15.4 schemas with nine browser tools and 51 shared tools. This checks the configured commands independently of the desktop interfaces.
+- The native installer audit matched all 34 expected files. The isolated settings smoke test retained foreground selection. It refused disabled and duplicate labels before sending input. The regular Chrome worker version and the Claude account upload require separate verification.
+- Run `make skill-zip` for the [Claude account archive](../../README.md#set-up-claude-desktop-on-macos), `make package` for the source archive, and `make settings-latency` for the comparison fixture. Use the [connection checks](../../skills/codex-chrome-companion/references/recovery.md) after installation.
+
 ## Settings and delayed text
 
 **2 January 2027 · v0.15.4 · local verification**
