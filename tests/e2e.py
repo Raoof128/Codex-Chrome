@@ -134,6 +134,15 @@ def main() -> None:
             assert set(data["passed"]) <= set(calls["automatic"])
             continue
         calls[mode] = data["passed"]
+    # Count MCP requests at the client, including failed calls. Do not count
+    # setup, the ambiguity check, the separate baseline, or final cleanup.
+    options = run("options", "node", "tests/shared_tab_smoke.mjs", "--options")
+    grouped = next(
+        item for item in (json.loads(line) for line in options.splitlines() if line.startswith("{"))
+        if item.get("groupedOptions")
+    )
+    assert grouped["separateLookupCalls"] == 3 and grouped["lookupAndFormCalls"] == 2
+    assert grouped["ambiguousSkipped"] and grouped["delayedRead"]
     # Playwright reports every tab as visible. This run starts Chrome directly.
     parity = {}
     for mode, flags in [("hidden", []), ("minimized", ["--minimized"])]:
@@ -151,6 +160,7 @@ def main() -> None:
         "node": node,
         "shared": shared,
         "byMode": calls,
+        "groupedOptions": grouped,
         "background": background,
         "parity": parity,
         "browser": public,

@@ -79,7 +79,7 @@ test("a precise click leaves a static, click-through cue at the dispatched point
   assert.deepEqual(await page.evaluate(() => window.cues),[]);
   const crop = () => page.screenshot({clip:{x:100,y:80,width:50,height:50}});
   const before = await crop();
-  assert.deepEqual(await run("apply",command),{ok:true,data:{status:"dispatched",action:"computer"}});
+  assert.deepEqual(await run("apply",command),{ok:true,data:{status:"dispatched",action:"computer",dispatch:"pointer"}});
   assert.deepEqual(await page.evaluate(() => window.events),[
     ["mousedown","target",120,100],["mouseup","target",120,100],["click","target",120,100],
   ]);
@@ -112,7 +112,7 @@ test("a drag animates from the source to the actual drop point without extra mou
       return animation;
     };
   });
-  assert.deepEqual(await run("apply",command),{ok:true,data:{status:"dispatched",action:"computer"}});
+  assert.deepEqual(await run("apply",command),{ok:true,data:{status:"dispatched",action:"computer",dispatch:"pointer"}});
   assert.deepEqual(await page.evaluate(() => window.events),[
     ["dragstart","from",150,230],["dragover","to",650,230],["drop","to",650,230],["dragend","from",150,230],
   ]);

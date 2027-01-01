@@ -28,9 +28,19 @@ test("reviewed synonyms find the same control and say the match was not exact", 
 test("exact and prefix beat synonyms, and synonyms beat a single typo", () => {
   const found = rank(make("Remobe","Bin","Removal options","Remove"),"remove");
   assert.deepEqual(found.map(item => [item.label,item.match]),[["Remove","exact"],["Bin","close"],["Remobe","related"]]);
-  assert.equal(top(make("Subscriptions"),"subscr").match,"exact");
+  assert.equal(top(make("Subscriptions"),"subscr").match,"close");
   assert.equal(top(make("Subscribe"),"subscrbie").match,"related");
   assert.deepEqual(rank(make("Save"),"sive"),[],"short words are not guessed");
+});
+
+test("only a matching whole label and role earn exact confidence", () => {
+  const controls = make("Sender","Send",{label:"Send",kind:"link"},"Send a message","Submit");
+  const found = rank(controls,"send button");
+  assert.equal(found[0].ref,"r1");
+  assert.deepEqual(found.filter(item => item.match === "exact").map(item => item.ref),["r1"]);
+  assert.equal(top(make("Sender"),"send").match,"close");
+  assert.equal(top(make({label:"Save",context:"Project"}),"save project").match,"close");
+  assert.deepEqual(labels(rank(make("Submit","Sender","Send"),"send")),["Send","Sender","Submit"]);
 });
 
 test("context and options pick between look-alikes without changing the control object", () => {
@@ -52,6 +62,18 @@ test("role words and ordinals act as hints", () => {
   assert.deepEqual(labels(rank(controls,"the second checkbox")),["Offers"]);
   assert.equal(top(controls,"first name field").label,"First name");
   assert.deepEqual(rank(controls,"ninth delete"),[]);
+});
+
+test("unrelated ordinal labels leave selection in the requested group", () => {
+  const controls = make({label:"Last name",kind:"field"},"Delete",{label:"First name",kind:"field"},
+    "Delete",{label:"Second address",kind:"field"},{label:"First delete",kind:"link"});
+  for (const [query,ref] of [["first delete button","r1"],["second delete button","r3"],
+    ["last delete","r3"],["first field","r0"],["first name field","r2"],["last name","r0"]]) {
+    assert.equal(top(controls,query)?.ref,ref,query);
+  }
+  assert.deepEqual(rank(make("First name","Delete","Delete"),"first delete").map(item => item.ref),["r1"]);
+  assert.equal(top(make("Last name","Legal first name"),"first name").ref,"r1");
+  assert.deepEqual(rank(controls,"second delete button").map(item => item.ref),["r3"]);
 });
 
 test("Persian labels match across letter variants, digits and half spaces", () => {

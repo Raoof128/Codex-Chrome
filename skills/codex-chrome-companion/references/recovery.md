@@ -2,7 +2,7 @@
 
 ## Check each layer
 
-1. **Codex chat.** Discover `codex_browser` and `shared_chrome_tab` in the current host. For v0.15.0 expect nine browser tools and 51 shared tools. A previously opened chat can retain an older catalog. An empty MCP resource list is normal. Search tools by server and exact action. The names may include a host prefix.
+1. **Codex chat.** Discover `codex_browser` and `shared_chrome_tab` in the current host. For v0.15.4 expect nine browser tools and 51 shared tools. Check for `tab_form.settings`, `tab_form.expectOrigin`, `tab_click.waitFor`, `tab_list.ifSingle`, `tab_read.timeoutMs` and `tab_fill.after` even when the count matches. A previously opened chat can retain an older catalog. An empty MCP resource list is normal. Search tools by server and exact action. The names may include a host prefix.
 2. **Server.** Call `tab_capabilities({})` before pairing. Check `serverVersion`, `tools`, `maxFillUtf16` and `automaticForeground` (the steps that need the task tab in front). To compare, pass the shared tool names actually exposed to this chat as `clientTools`, omitting any MCP prefix. An omitted list returns `missingFromClient: null`. An empty result array after comparison means every advertised tool was present. If the call itself is missing, check the registration below.
 3. **Extension.** In an automatic session, check `extensionVersion` with `tab_status`. To check without selecting a tab, use `tab_browsers`, select the intended profile with `tab_select_browser`, check status and finish with `tab_stop`. After pairing, `tab_diagnose({})` also reports the running version and page diagnostics. It returns no page text. Installing new files and loading them into Chrome are separate steps. Chrome can start an older saved copy even after a restart, and the version on `chrome://extensions` then shows the new files. Versions before 0.15.0 also report that number as `extensionVersion`. If a tool fails in a way that these guides rule out, ask the user to choose **Reload** on the extension card after shares end.
 4. **Page.** After diagnosis request fresh `tab_regions` or `tab_read` results. Check the selected pane and page state before assuming the page is empty.
@@ -33,6 +33,10 @@ If `tab_browsers` returns an empty list, check **Enable automatic access** in Ch
 Check `tab_status` for `reviewMode: "yolo"`. Check the user’s requested mode first. If the default was intended and the first connection call left out `userIntent`, finish or stop that task and pass `chrome_yolo` on the next ordinary task. When the user asks to review, follow the [review instructions](shared-tab.md#yolo-mode). If the tool does not list the argument, open a fresh chat with the updated server. A task cannot switch an already bound channel into YOLO. A manual share, a profile set to **Review each interaction**, or an older extension can still require review. Check the user-selected profile and running version. A direct Codex CLI invocation does not pass the Companion wrapper’s settings. If access is offline, the Chrome YOLO launcher avoids creating a pairing offer. Never change a user’s permissions or review mode to resolve a failure.
 
 ## Registration and updates
+
+**Claude Desktop on macOS.** A personal skill can appear in Plugins or Customize while its servers are unavailable. Check the local connectors and the two entries in `~/Library/Application Support/Claude/claude_desktop_config.json`. Each command should point to the verified checkout’s absolute `companion` path. The respective argument arrays are `["browser-mcp"]` and `["shared-tab-mcp"]`. Preserve existing configuration. Restart Desktop after changes only when that will not interrupt other work. A Claude Code registration does not install the Chat skill.
+
+**Locate the mismatch.** If the schema lacks `settings`, reconnect the client or open a new conversation. If `tab_capabilities` is current but `tab_status` reports an old worker, reload Codex Shared Tab after shares finish. If no automatic profile is available, report that separately. A client may still use fresh refs on an older worker. Keep browser grants and changes to automatic access with the user.
 
 Run these checks from the intended workspace. To check user-wide registration, repeat them outside that project.
 
@@ -73,7 +77,7 @@ Reloading **Codex Shared Tab** ends an active share. Leave an active share runni
 | `nextOffset` and `snapshot` | Request the next chunk with the same options. If the snapshot changed, discard the earlier partial result and begin again. |
 | `text_limit`, `fragment_limit`, `partial_row` or `byte_limit` | The view may have omitted text. Try a distinctive literal word in the relevant pane. Inspect adjacent visible rows as needed. |
 | `structure_limit` | `tab_page` left out some of the page outline. Raise `limit` up to 300 or `depth` up to 12. |
-| `control_limit` | Use a short literal filter with `tab_read` and match the fresh controls. |
+| `control_limit` or `control_timeout` | Only part of the controls were scanned or returned. Use a short literal filter with the same reader, including `tab_frames` for a frame, and match the fresh controls. |
 | `unavailable` rows or `unavailable_limit` | The page has fields that cannot be used. [Report each reason](shared-tab.md#when-a-field-is-missing). |
 | `filtered`, `embedded_document` or `canvas` | The reader excluded content. For an embedded page try `tab_frames`. For a canvas use a screenshot. Preserve field protections and describe the coverage limit. |
 

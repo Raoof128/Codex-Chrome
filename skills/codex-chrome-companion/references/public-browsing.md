@@ -1,6 +1,6 @@
-# Browser tools in v0.15.0
+# Browser tools in v0.15.4
 
-Use the `codex_browser` server. The first `browser_open` starts a visible disposable profile. Keep the same connection for follow-ups. Use `browser_open_main` only to launch or show regular Chrome on explicit request. For any task in that profile, start directly with the [background tab tools](shared-tab.md).
+Use the local `codex_browser` server in Codex, Claude Code or Claude Desktop. If a chat only exposes a cloud browser, follow [registration checks](recovery.md#registration-and-updates) before attempting work on a particular Mac. The first `browser_open` starts a visible disposable profile. Keep the same connection for follow-ups. Use `browser_open_main` only to launch or show regular Chrome on explicit request. For any task in that profile, start directly with the [background tab tools](shared-tab.md).
 
 For a public page, keep extraction and navigation in this disposable session. If the user asks for an existing signed-in session, switch to the [shared-tab workflow](shared-tab.md) and verify its destination. Opening regular Chrome alone provides no page access.
 

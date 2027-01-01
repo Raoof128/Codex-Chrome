@@ -165,12 +165,27 @@ export class AutomaticBrowser {
   #browser; #page; #proxy; #navigation; #current; #cursor;
   #history = []; #viewport = false; #refs = new Map(); #epoch = 0; #retiring = Promise.resolve(); #busy = false;
 
-  async #action(fn) {
+  async #action(fn, signal) {
     if (this.#busy) refuse('Another browser action is in progress.');
+    if (signal?.aborted) refuse('The browser action was cancelled.');
+    // Closing our disposable browser interrupts pending Playwright operations.
+    // Keep ownership through both the operation and cleanup, even on a late launch.
+    const cancel = () => { void this.#retire(); };
+    signal?.addEventListener('abort', cancel, { once: true });
     this.#busy = true;
-    try { return await fn(); }
-    catch (error) { if (error instanceof ReaderError) throw error; throw new ReaderError(DEFAULT_ERROR); }
-    finally { this.#busy = false; }
+    try {
+      const result = await fn();
+      signal?.throwIfAborted();
+      return result;
+    } catch (error) {
+      if (signal?.aborted) refuse('The browser action was cancelled.');
+      if (error instanceof ReaderError) throw error;
+      throw new ReaderError(DEFAULT_ERROR);
+    } finally {
+      signal?.removeEventListener('abort', cancel);
+      if (signal?.aborted) await this.#retire();
+      this.#busy = false;
+    }
   }
   #require() {
     if (!this.#browser?.isConnected() || !this.#page || this.#page.isClosed()) refuse('The browser is closed. Use browser_open to start a new window.');
@@ -179,7 +194,9 @@ export class AutomaticBrowser {
     const browser = this.#browser, proxy = this.#proxy;
     this.#browser = this.#page = this.#proxy = this.#navigation = this.#current = this.#cursor = undefined;
     this.#history = []; this.#refs.clear(); this.#epoch++;
-    this.#retiring = Promise.allSettled([this.#retiring, browser?.close(), proxy?.close()]);
+    // Keep only completion, so repeated cancellations cannot retain a chain of cleanup results.
+    const close = async resource => resource?.close();
+    this.#retiring = Promise.allSettled([this.#retiring, close(browser), close(proxy)]).then(() => {});
     return this.#retiring;
   }
   async #route(route) {
@@ -237,13 +254,16 @@ export class AutomaticBrowser {
     });
     await cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*', requestStage: 'Response' }] });
   }
-  async #start() {
+  async #start(signal) {
     await this.#retiring;
     try {
+      signal?.throwIfAborted();
       const proxy = this.#proxy = await startPublicProxy();
+      signal?.throwIfAborted();
       const browser = this.#browser = await chromium.launch({ channel: 'chrome', headless: false, chromiumSandbox: true,
         proxy: { server: proxy.server, username: proxy.username, password: proxy.password, bypass: '<-loopback>' }, timeout: 15000,
         args: ['--disable-extensions', '--disable-quic', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp', '--disable-background-networking', '--disable-sync', '--disable-component-update'] });
+      signal?.throwIfAborted();
       const retireIfOwned = () => { if (this.#browser === browser) void this.#retire(); };
       browser.once('disconnected', retireIfOwned);
       const context = await browser.newContext({ javaScriptEnabled: false, acceptDownloads: false, serviceWorkers: 'block',
@@ -251,7 +271,9 @@ export class AutomaticBrowser {
       context.setDefaultTimeout(4000);
       await context.routeWebSocket('**/*', socket => socket.close());
       await context.route('**/*', route => this.#route(route));
+      signal?.throwIfAborted();
       const page = this.#page = await context.newPage();
+      signal?.throwIfAborted();
       context.on('page', extra => { if (extra !== page) void extra.close().catch(() => {}); });
       page.once('close', retireIfOwned);
       page.once('crash', retireIfOwned);
@@ -352,17 +374,17 @@ export class AutomaticBrowser {
     return handle.asElement();
   }
 
-  async open({ url = HOME } = {}) {
+  async open({ url = HOME } = {}, signal) {
     return this.#action(async () => {
       const target = address(url);
       if (!this.#browser?.isConnected() || this.#page?.isClosed()) {
         await this.#retire();
-        await this.#start();
+        await this.#start(signal);
       }
       return this.#navigate(target.href);
-    });
+    }, signal);
   }
-  async read({ extract, offset = 0, limit, query, snapshot } = {}) {
+  async read({ extract, offset = 0, limit, query, snapshot } = {}, signal) {
     return this.#action(async () => {
       if (!extract) return this.#view(offset);
       this.#require();
@@ -375,9 +397,9 @@ export class AutomaticBrowser {
         refuse('The page changed. Read it again.');
       if (!result.ok) refuse(result.error);
       return {url, ...result.data};
-    });
+    }, signal);
   }
-  async scroll(args) {
+  async scroll(args, signal) {
     return this.#action(async () => {
       this.#require();
       if (!scrollInput.safeParse(args).success) refuse('Invalid scroll request.');
@@ -391,9 +413,9 @@ export class AutomaticBrowser {
         await this.#cursor?.(direction);
       }
       return this.#view(0, result.data);
-    });
+    }, signal);
   }
-  async follow({ ref } = {}) {
+  async follow({ ref } = {}, signal) {
     return this.#action(async () => {
       const item = await this.#target(ref, 'link');
       const link = await this.#element(ref, item);
@@ -402,9 +424,9 @@ export class AutomaticBrowser {
         if (!item.sameWindow || navigationURL(item.url) === navigationURL(this.#current)) return await this.#navigate(item.url);
         return await this.#navigate(item.url, undefined, () => link.click({ timeout: 3500 }));
       } finally { await link.dispose().catch(() => {}); }
-    });
+    }, signal);
   }
-  async click({ ref } = {}) {
+  async click({ ref } = {}, signal) {
     return this.#action(async () => {
       const item = await this.#target(ref, 'control');
       const summary = await this.#element(ref, item);
@@ -412,12 +434,13 @@ export class AutomaticBrowser {
       // the fixed DOM click on the actual summary prevents a nested hit target.
       try {
         await this.#cursor?.('click', summary);
+        signal?.throwIfAborted();
         await summary.evaluate(el => el.click());
       } finally { await summary.dispose().catch(() => {}); }
       return this.#view(0);
-    });
+    }, signal);
   }
-  async search({ ref, query } = {}) {
+  async search({ ref, query } = {}, signal) {
     return this.#action(async () => {
       if (typeof query !== 'string' || !query.trim() || query.length > 200 || /[\x00-\x1f\x7f]/.test(query)) refuse('Enter a search query of 1 to 200 printable characters.');
       const item = await this.#target(ref, 'search');
@@ -427,21 +450,23 @@ export class AutomaticBrowser {
       const input = await this.#element(ref, item);
       try {
         await this.#cursor?.('fill', input);
+        signal?.throwIfAborted();
         await input.fill(query.trim(), { timeout: 3500 });
         // A native GET with no submitter includes only the reviewed search field.
         // Named submit buttons cannot add data or override the method/destination.
         return await this.#navigate(target.href, undefined, () => input.evaluate(el => HTMLFormElement.prototype.requestSubmit.call(el.form)));
       } finally { await input.dispose().catch(() => {}); }
-    });
+    }, signal);
   }
-  async back() {
+  async back(_args, signal) {
     return this.#action(async () => {
       this.#require();
       if (!this.#history.length) refuse('There is no earlier page in this window.');
       return this.#navigate(this.#history.at(-1), 'back');
-    });
+    }, signal);
   }
   async close() {
+    // Cleanup must finish even if the request or host has already gone away.
     return this.#action(async () => {
       await this.#retire();
       return { closed: true };

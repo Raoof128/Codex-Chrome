@@ -19,8 +19,8 @@ from packages.shared_tab import EXTENSION_ID, HOST_NAME
 from packages.shared_tab.wire import EXTENSION_ORIGIN, HEADER
 
 
-# Shipped first in 0.15. Older installations never contain them.
-V0150_FILES = (
+# Keep readiness last to exercise a mixed inventory during the 0.14.0 test.
+POST_0140_FILES = (
     "cdp.mjs",
     "commands.mjs",
     "dialogs.mjs",
@@ -30,6 +30,7 @@ V0150_FILES = (
     "pixel.mjs",
     "rank.mjs",
     "script.mjs",
+    "readiness.mjs",
 )
 
 
@@ -200,6 +201,43 @@ class ChromeHostSetupTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             self.configure(remove=True)
 
+    def test_upgrade_verified_0152_installs_readiness_and_preserves_profile_key(self):
+        self.configure()
+        record = self.extension.parent / "installation.json"
+        old = json.loads(record.read_bytes())
+        module = self.extension / "readiness.mjs"
+        expected = (self.root / "extension/shared-tab/readiness.mjs").read_bytes()
+        self.assertEqual(module.read_bytes(), expected)
+        module.unlink()
+        # The files now look like 0.15.2 but the current receipt still lists the module.
+        for remove in (True, False):
+            with self.assertRaisesRegex(ValueError, "Another checkout"):
+                self.configure(remove=remove)
+        del old["sha256"]["extension/readiness.mjs"]
+        manifest = self.extension / "manifest.json"
+        previous = json.loads(manifest.read_bytes())
+        previous["version"] = "0.15.2"
+        manifest.write_text(json.dumps(previous))
+        old["sha256"]["extension/manifest.json"] = hashlib.sha256(
+            manifest.read_bytes()
+        ).hexdigest()
+        record.write_text(json.dumps(old))
+        with self.assertRaisesRegex(ValueError, "Another checkout"):
+            configure(self.tmp / "elsewhere", self.directory)
+        self.configure()
+        updated = json.loads(record.read_bytes())
+        self.assertEqual(updated["autoKey"], old["autoKey"])
+        self.assertEqual(module.read_bytes(), expected)
+        self.assertEqual(
+            updated["sha256"]["extension/readiness.mjs"],
+            hashlib.sha256(expected).hexdigest(),
+        )
+        module.write_bytes(b"local edit")
+        for remove in (True, False):
+            with self.assertRaisesRegex(ValueError, "modified"):
+                self.configure(remove=remove)
+            self.assertEqual(module.read_bytes(), b"local edit")
+
     def test_upgrade_verified_0131_installs_effects_and_preserves_profile_key(self):
         self.configure()
         record = self.extension.parent / "installation.json"
@@ -210,7 +248,7 @@ class ChromeHostSetupTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.configure()
         del old["sha256"]["extension/effects.js"]
-        for name in V0150_FILES:
+        for name in POST_0140_FILES:
             del old["sha256"]["extension/" + name]
             (self.extension / name).unlink()
         manifest = self.extension / "manifest.json"
@@ -239,19 +277,19 @@ class ChromeHostSetupTests(unittest.TestCase):
         self.configure()
         record = self.extension.parent / "installation.json"
         old = json.loads(record.read_bytes())
-        for name in V0150_FILES:
-            # A partly removed set is damage, not an older version.
+        for name in POST_0140_FILES:
+            # A partial set must be refused even when its recorded hashes match.
             with self.subTest(missing=name):
                 del old["sha256"]["extension/" + name]
                 (self.extension / name).unlink()
-                if name != V0150_FILES[-1]:
-                    with self.assertRaises(ValueError):
+                record.write_text(json.dumps(old))
+                if name != POST_0140_FILES[-1]:
+                    with self.assertRaisesRegex(ValueError, "Unexpected files"):
                         self.configure()
-        record.write_text(json.dumps(old))
         self.configure()
         updated = json.loads(record.read_bytes())
         self.assertEqual(updated["autoKey"], old["autoKey"])
-        for name in (*V0150_FILES, "effects.js", "worker.mjs"):
+        for name in (*POST_0140_FILES, "effects.js", "worker.mjs"):
             self.assertEqual(
                 (self.extension / name).read_bytes(),
                 (self.root / "extension/shared-tab" / name).read_bytes(),
@@ -261,7 +299,7 @@ class ChromeHostSetupTests(unittest.TestCase):
         self.configure()
         record = self.extension.parent / "installation.json"
         old = json.loads(record.read_bytes())
-        assets = (*V0150_FILES, "effects.js", "ui.mjs", "ui.css", "flight.svg")
+        assets = (*POST_0140_FILES, "effects.js", "ui.mjs", "ui.css", "flight.svg")
         for name in assets:
             del old["sha256"]["extension/" + name]
             (self.extension / name).unlink()
@@ -275,11 +313,17 @@ class ChromeHostSetupTests(unittest.TestCase):
             )
 
     def test_upgrade_verified_pre_scroll_installation(self):
+        self._check_legacy_upgrade(has_scroll=False)
+
+    def test_upgrade_verified_legacy_installation_with_scroll(self):
+        self._check_legacy_upgrade(has_scroll=True)
+
+    def _check_legacy_upgrade(self, *, has_scroll: bool):
         self.configure()
         record = self.extension.parent / "installation.json"
         previous = json.loads(record.read_bytes())
         for name in (
-            *V0150_FILES,
+            *POST_0140_FILES,
             "effects.js",
             "flight.svg",
             "ui.mjs",
@@ -296,11 +340,13 @@ class ChromeHostSetupTests(unittest.TestCase):
             del previous["sha256"]["extension/" + name]
             (self.extension / name).unlink()
         previous.pop("autoKey")
-        del previous["sha256"]["extension/scroll.mjs"]
+        if not has_scroll:
+            del previous["sha256"]["extension/scroll.mjs"]
+            (self.extension / "scroll.mjs").unlink()
         record.write_text(json.dumps(previous))
-        (self.extension / "scroll.mjs").unlink()
         self.configure()
-        self.assertEqual(
-            (self.extension / "scroll.mjs").read_bytes(),
-            (self.root / "extension/shared-tab/scroll.mjs").read_bytes(),
-        )
+        for name in ("scroll.mjs", "readiness.mjs"):
+            self.assertEqual(
+                (self.extension / name).read_bytes(),
+                (self.root / "extension/shared-tab" / name).read_bytes(),
+            )

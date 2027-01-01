@@ -243,6 +243,30 @@ export async function checkUploadLimit({ selected, success, call, cdp, connectPo
     for (const type of ["input", "change"])
       input.addEventListener(type, () => input.events.push(type));
   });
+  // Exercise the MCP boundary using a custom chooser, then restore the
+  // reviewed fixture input before the real toolbar transfer.
+  await target.evaluate(input => {
+    input.hidden = true;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "Select From Computer";
+    input.after(button);
+  });
+  try {
+    const found = await success("tab_locate", {query:"upload"});
+    assert.ok(found.controls.some(c => c.kind === "button" && c.uploadHint === "picker_button"));
+    assert.ok(!found.controls.some(c => c.kind === "upload"));
+    assert.ok(found.unavailable.some(row => row.reason === "picker_button"));
+    const counts = await success("tab_diagnose");
+    assert.equal(counts.fileInputsWithoutTarget, 1);
+    assert.equal(counts.extensionVersion,"0.15.4");
+    console.log("Chooser hint, missing target and running extension version verified");
+  } finally {
+    await target.evaluate(input => {
+      input.nextElementSibling.remove();
+      input.hidden = false;
+    });
+  }
   const ref = (await success("tab_read")).controls.find((c) => c.label === "Attach sketch").ref;
   const request = call("tab_upload", { ref });
   request.catch(() => {});
@@ -277,7 +301,7 @@ export async function checkYoloFiles(ctx) {
   const { worker, selected, origin, success, call, cdp, connectPopup } = ctx;
   await selected.goto(origin + "/controls");
   assert.equal((await success("tab_share")).reviewMode, "yolo");
-  assert.equal((await success("tab_status")).extensionVersion, "0.15.0");
+  assert.equal((await success("tab_status")).extensionVersion, "0.15.4");
   const ref = async label => (await success("tab_read")).controls.find(c => c.label === label).ref;
   await worker.evaluate(() => { self.expectYolo = true; });
   try {

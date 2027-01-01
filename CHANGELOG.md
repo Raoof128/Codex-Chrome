@@ -2,13 +2,58 @@
 
 Notable changes to Codex Chrome Companion. Test records for each release are in the [release history](evidence/runtime/README.md).
 
+## 0.15.4 · Unreleased
+
+### 2 January 2027 · Client installation
+
+- Updated the skill and references for Codex, Claude Code and Claude Desktop. Reuse fresh refs and distinguish missing client tools from an offline Chrome profile.
+- Added `make skill-zip` for the account upload. The deterministic archive includes four Markdown files. Local tool grants, credentials and client configuration are excluded.
+- Documented the [Desktop connectors and account setup](README.md#set-up-claude-desktop-on-macos).
+
+### 2 January 2027 · Known settings and delayed text
+
+- Added `tab_form` with `expectOrigin` and exact `settings` on the verified automatic tab. One fresh view supplies every reference. Existing tool reviews, individual receipts and stop behavior still apply.
+- Combined preflight checks separately before and after review. Already correct numeric segments and dropdowns can skip input events. Dependent choices keep the events needed to load them. Read-only and mixed-state controls are refused.
+- Added short-lived, document-bound waits for delayed literal text. Older and manual connections retain the existing polling route.
+- Added the [access review and repeatable timing test](evidence/runtime/settings-latency-0.15.4.md).
+
+## 0.15.3 · Unreleased
+
+### 2 January 2027 · Observe the next control
+
+- Added `waitFor` to clicks, ordinary fills, grouped settings, select changes and pointer actions. A short-lived observer prompts fresh protected reads. The label is never a command.
+- Bound the wait to one document. A reload, denied access, Stop or a changed document invalidates pending observations. A completed action keeps its receipt.
+- Removed unnecessary waits before a final image. Screenshot masking and recording still use the full paint checks. Input can hide the on-page controls without waiting for a throttled animation frame.
+- Added `make control-latency` to measure both the separate and combined paths in an isolated profile. See [research and measurements](evidence/runtime/control-latency-0.15.3.md).
+
+## 0.15.2 · Unreleased
+
+### 2 January 2027 · Fewer browser calls
+
+- Added optional verified views to `tab_list`, `tab_select` and `tab_open`. A unique eligible match can return controls in one MCP call. Ambiguous listings stay unselected. Existing active targets retain their diagnostics.
+- Added a bounded wait for a literal `tab_read` query and follow-up reads or screenshots for ordinary fills. Oversized forms fail before execution. Reviewed forms count the combined draft length.
+- Reduced launcher imports, duplicate profile handshakes, redundant field checks, debugger setup and side panel refreshes.
+- Preserved paragraph breaks, numeric signs and small controls after oversized fields. Flagged incomplete frame results and tightened protected-page checks. Improved ranking of prefix and ordinal matches.
+- Honoured explicit review requests, checked foreground access on manual shares, revalidated pending panel sends and scheduled tasks, and handled cancellation in disposable browsing.
+- Added `make options-smoke` and integrated the three-setting call budget into the release test. See the [audit and remaining limits](evidence/runtime/companion-audit-0.15.2.md).
+
+## 0.15.1 · Unreleased
+
+### 2 January 2027 · Grouped settings and control discovery
+
+- Use `tab_form` with `spin` for keyboard-driven numeric time fields. One call can set both segments and a sharing switch. It verifies each field and stops on a lost target, ignored key or unexpected step.
+- `tab_form`, `tab_click` and `tab_select_option` accept `after` to return fresh controls, a screenshot or both. The follow-up reuses the batch runner. An incomplete form blocks later writes. A failed observation preserves the action receipt.
+- Targeted link reads report reachability. Action receipts distinguish URL navigation from pointer events. Expired controls explain how to obtain a fresh reference.
+- A search for upload can find a custom chooser button. Diagnostics count file inputs without exposing their contents. Only an eligible file input can accept the user’s toolbar selection.
+- Updated server descriptions, both skill guides and [test records](evidence/runtime/README.md#grouped-settings-and-control-discovery). The tool count and extension permissions are unchanged.
+
 ## 0.15.0 · On main, unreleased
 
 ### Raouf: 31 December 2026 (Australia/Sydney) · Skill audit merge and installation
 
 **Scope:** Repository state, and the installation on Raouf's Mac for Claude Code and Codex.
 
-**Summary:** Fast-forwarded `main` to `docs/skill-audit-0.15.0` and ran the installer again. The native host, extension and registrations were already current, so only the skill copies differ from the 30 December installation.
+**Summary:** Fast-forwarded `main` to `docs/skill-audit-0.15.0` and ran the installer again. The native host, extension and registrations were already current, so only the skill copies differ from the 30 December installation. Deleted `docs/skill-audit-0.15.0` and `feat/companion-0.15.0` after the merge, which leaves `main` as the only branch.
 
 **Files:** `AGENTS.md`, `CHANGELOG.md`, test record.
 

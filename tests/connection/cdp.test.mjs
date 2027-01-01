@@ -44,9 +44,41 @@ test("two callers at once share one attachment", async () => {
   const [a, b] = await Promise.all([openLink(s, "input", yes), openLink(s, "inspector", yes)]);
   assert.equal(a, b);
   assert.equal(fake.calls.filter(c => c === "attach").length, 1);
+  assert.equal(fake.calls.filter(c => c === "Page.enable").length, 1);
   assert.deepEqual([...a.uses].sort(), ["input", "inspector"]);
   unlink(s);
   assert.equal(fake.attached.has(s.tabId), false);
+});
+
+test("a request invalidated while waiting never asks Chrome for focus", async () => {
+  const s = session(), gate = Promise.withResolvers();
+  fake.attachGate = gate.promise;
+  const inspector = openLink(s, "inspector", yes);
+  let valid = true;
+  const input = openLink(s, "input", () => valid);
+  valid = false;
+  gate.resolve();
+  await assert.rejects(input, /changed/);
+  assert.deepEqual([...(await inspector).uses], ["inspector"]);
+  assert.deepEqual(fake.calls, ["attach", "Page.enable"]);
+  unlink(s);
+});
+
+test("losing the document during setup unwinds only the new use", async () => {
+  const focus = "Emulation.setFocusEmulationEnabled";
+  for (const step of [focus, "Page.enable"]) {
+    const s = session();
+    await assert.rejects(openLink(s, "input", () => !fake.calls.includes(step)), /changed/);
+    assert.equal(s.link, null);
+    assert.equal(fake.attached.has(s.tabId), false);
+    if (step === focus) assert.ok(!fake.calls.includes("Page.enable"));
+  }
+  const s = session(), inspector = await openLink(s, "inspector", yes);
+  await assert.rejects(openLink(s, "input", () => !fake.calls.includes(focus)), /changed/);
+  assert.equal(s.link, inspector);
+  assert.deepEqual([...inspector.uses], ["inspector"]);
+  assert.equal(fake.calls.at(-1), focus + " off");
+  unlink(s);
 });
 
 test("every use watches for dialogs, only input asks for focus, and releasing input ends it", async () => {

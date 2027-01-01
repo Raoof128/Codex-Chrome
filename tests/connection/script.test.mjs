@@ -50,6 +50,33 @@ test('review shows the whole script and a protected page stops both phases', asy
   assert.deepEqual(ctx.calls, []);
 });
 
+test('late document and protection changes withhold evaluation and serialization exceptions', async () => {
+  for (const phase of ['Runtime.evaluate', 'Runtime.callFunctionOn']) {
+    for (const change of ['navigation', 'protection']) {
+      let executed = false;
+      const link = { async send(method) {
+        if (method === phase) {
+          executed = true;
+          return { exceptionDetails: { text: 'local detail' } };
+        }
+        if (method === 'Runtime.evaluate') return { result: { objectId: 'test' } };
+        return {};
+      } };
+      const ctx = unit({
+        s: { inspector: { contexts: new Set([1]) } },
+        async link() { return link; },
+        async verify() { if (executed && change === 'navigation') throw Error('moved'); },
+        async page() { return { ok: !(executed && change === 'protection') }; },
+      });
+      const result = await run(ctx, { code: '1' });
+      assert.equal(executed, true);
+      assert.equal(result.ok, false);
+      assert.match(result.error, /script ran, but/);
+      assert.doesNotMatch(result.error, /local detail/);
+    }
+  }
+});
+
 test('secret-looking values are replaced and counted', () => {
   const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl';
   const input = [jwt, 'Authorization: Bearer abc123def456ghi789', 'sid=abc123; theme=dark', 'password=hunter2',

@@ -1,8 +1,8 @@
 # Codex Chrome Companion
 
-**v0.15.0 for macOS** · [New in 0.15.0](#new-in-0150) · [Background work](#background-work) · [Install](#install) · [YOLO mode](#yolo-mode) · [Sign-in](#sign-in-in-yolo) · [Uploads](#upload-a-file) · [Upgrade](#upgrade-an-existing-installation) · [Read without scrolling](#read-without-scrolling) · [Read a conversation](#read-a-conversation) · [Troubleshoot](#troubleshooting) · [Verification](#verification)
+**v0.15.4 for macOS** · [New in 0.15.4](#new-in-0154) · [Background work](#background-work) · [Install](#install) · [YOLO mode](#yolo-mode) · [Sign-in](#sign-in-in-yolo) · [Uploads](#upload-a-file) · [Upgrade](#upgrade-an-existing-installation) · [Read without scrolling](#read-without-scrolling) · [Read a conversation](#read-a-conversation) · [Troubleshoot](#troubleshooting) · [Verification](#verification)
 
-Work in Chrome from Codex, Claude Code or the extension’s side panel. Turn on automatic access once to connect to existing and new signed-in HTTPS tabs on request. Manual single-tab sharing is still available. The [release history](evidence/runtime/README.md) covers earlier releases. See [what was checked for 0.15.0](#verification) and what was not.
+Work in Chrome from Codex, Claude Code, Claude Desktop or the extension’s side panel. Turn on automatic access once to connect to existing and new signed-in HTTPS tabs on request. Manual single-tab sharing is still available. The [release history](evidence/runtime/README.md) covers earlier releases. See [what was checked for 0.15.4](#verification) and what was not.
 
 | What you want | What to ask Codex | How it works |
 | --- | --- | --- |
@@ -22,6 +22,39 @@ Work in Chrome from Codex, Claude Code or the extension’s side panel. Turn on 
 | Rehearse an approved record update | [Operate a fixture](#operate-a-fixture) | A separate broker and operator console control synthetic data. |
 
 The [browser guide](skills/codex-chrome-companion/references/public-browsing.md) covers nine tools in `codex_browser`. The [signed-in guide](skills/codex-chrome-companion/references/shared-tab.md) covers all 51 tools in `shared_chrome_tab`. The nine [fixture tools](#fixture-mcp-tools) belong to `chrome_companion`.
+
+## New in 0.15.4
+
+For a known settings panel already open on a verified automatic tab, Companion can check all the labels and apply the requested values in one tool call.
+
+```json
+{"expectOrigin":"https://example.org","settings":[{"label":"Hours","spin":14},{"label":"Minutes","spin":0},{"label":"Also share","checked":false}]}
+```
+
+Pass this object to `tab_form` after checking the site. Inspect `status`, `done` and each field. Submission stays separate. When you already have fresh refs, use `fields` directly. A site origin alone cannot identify a specific draft or account.
+
+Delayed text reads up to five seconds now use local page changes to trigger a fresh read. Matching clock segments and dropdowns can avoid redundant input events. See [what OpenAI publishes about Skydive and how we tested the changes](evidence/runtime/settings-latency-0.15.4.md).
+
+## New in 0.15.3
+
+A menu that loads a moment later can now return the next usable control in the same call. For example, use `tab_click({"ref":"<menu ref>","waitFor":"Schedule"})`. The action runs once. Companion watches for changes in the selected document, rereads through the usual privacy checks and returns a fresh match. It leaves the Schedule button alone.
+
+Inspect the action receipt, `controlState` and the target. The timeout defaults to two seconds. `after:"both"` includes a screenshot. See [wait outcomes](skills/codex-chrome-companion/references/shared-tab.md#wait-for-the-next-control) and the [Skydive research and speed tests](evidence/runtime/control-latency-0.15.3.md).
+
+## New in 0.15.2
+
+For a settings change on one known site, ask Companion to find the tab, change the requested values and show the result before submitting. The [worked example](skills/codex-chrome-companion/references/shared-tab.md#fewer-tool-calls) uses two MCP requests plus cleanup.
+
+1. Use `tab_list` with the exact HTTPS origin and `ifSingle:"read"` to return a verified view. Choose `"regions"` for a conversation. For a specific document or several matches, check the title first. Use `tab_select` with `expectOrigin` and `after` to select and read together.
+2. Use the fresh references in `tab_form` with `after:"read"` or `"both"`. Check each result. Ordinary `tab_fill` can return a follow-up view too. Finish with `tab_stop`.
+
+A new page can return a same-origin view with `tab_open` and `after`. For a delayed label, use `tab_read` with a literal `query` and `timeoutMs:2500`. Check `timedOut`, `viewError` and the target. Never repeat a write or an open just because verification failed.
+
+## New in 0.15.1
+
+Read the form once. Use one `tab_form` call for known settings and add `after:"both"` when you need fresh controls and a screenshot. A form can set each keyboard-driven time segment with `spin` (an integer target from 0 to 59). Set only controls the user requested. Check the receipt and visible result before submitting separately. See [form examples](skills/codex-chrome-companion/references/shared-tab.md#fill-several-fields).
+
+For a button that opens a panel, `tab_click` accepts `after:"read"`. Links report URL navigation separately from pointer events. Targeted link reads also check reachability. If a custom file chooser appears without a usable upload field, `tab_locate` can report `picker_button` and `tab_diagnose` gives counts without revealing field contents. File choice stays with the user.
 
 ## New in 0.15.0
 
@@ -107,6 +140,32 @@ mkdir "$HOME/.claude/skills/codex-chrome-companion" && cp -R skills/codex-chrome
 
 Check both entries with `claude mcp get`, then start a new session. The Chrome extension, its access settings and its review modes are shared with Codex. While the skill is active, its [`allowed-tools` setting](https://code.claude.com/docs/en/skills) approves both servers, so Claude Code runs these tools without its own prompt. Remove that line from your copy of `SKILL.md` to keep the prompts. The fixture server and the extension side panel remain Codex only. To remove access, run `claude mcp remove --scope user` with each server name and delete the skill folder.
 
+## Set up Claude Desktop on macOS
+
+Claude Desktop needs its own local connectors. The account skill explains how to use them. Installing a skill in Claude Code leaves the Desktop configuration unchanged.
+
+1. In Claude Desktop’s developer settings, open the [local server configuration](https://modelcontextprotocol.io/docs/2026-07-28/develop/connect-local-servers). On macOS this is `~/Library/Application Support/Claude/claude_desktop_config.json`. Back it up. Merge the following entries into the existing `mcpServers` object, preserving other servers and settings. Replace both placeholder paths with the absolute path to the installed checkout’s executable wrapper.
+2. After active work ends, restart Claude Desktop. Check for `codex_browser` and `shared_chrome_tab` in the local tools. A cloud session without the Mac connection cannot drive its Chrome tabs.
+3. From the checkout run `make skill-zip`. In [Claude Plugins](https://claude.ai/plugins), choose **Add → Upload plugin** and select `dist/codex-chrome-companion-skill.zip`. Older clients use **Customize → Skills → + → Create skill → Upload a skill**. Check that the skill is enabled. For updates, check the existing installation before uploading another copy. See [Claude’s skill guide](https://support.claude.com/en/articles/12512180-use-skills-in-claude).
+4. Ask for the result of `tab_capabilities` without opening a tab. Check the server version, tool count and the arguments on `tab_form`. Verify the running Chrome extension separately after setup.
+
+```json
+{
+  "mcpServers": {
+    "codex_browser": {
+      "command": "/absolute/path/to/Codex-Chrome/companion",
+      "args": ["browser-mcp"]
+    },
+    "shared_chrome_tab": {
+      "command": "/absolute/path/to/Codex-Chrome/companion",
+      "args": ["shared-tab-mcp"]
+    }
+  }
+}
+```
+
+The upload contains a single skill folder with four Markdown files. It excludes the source bundle, local MCP configuration and Claude Code’s tool preapproval line. Keep client approvals and Chrome grants separate. To uninstall, remove only the matching entries and skill, then restart Desktop when idle.
+
 ## Use your signed-in tab
 
 For a first install, register the native messaging host and open Chrome’s extension manager and the installed extension folder.
@@ -173,7 +232,7 @@ The full extension declares Chrome debugger access at install time. Screenshots,
 
 Automatic access can expose signed-in content to a local MCP client and its model. Only use trusted local software and workspaces. The local socket uses a private installation key. Processes with unrestricted access to your macOS account can also read that key. This is not a security boundary against such processes. Site lists restrict Companion operations, not every page request or another connector. Page content and logs may contain private data. Screenshots and GIFs can include anything visible. Check the viewport before approving. Use Chrome autofill for passwords. Leave CAPTCHA, payments and irreversible decisions to the user. Keep private data out of issue reports.
 
-Know these limits before you rely on 0.15.0.
+Know these limits before you rely on 0.15.4.
 
 - **Masking and protection are detection.** Automatic screenshots cover recognised identity, card and username fields and autofilled fields, and refuse the whole page while a password, one-time code or payment field is visible. Protected fields are refused for input. Ordinary text you typed stays visible, and private data shown as page text, an image or a canvas is not covered. Manual shares refuse any page with a frame or a filled field.
 - **A coordinate click is a real click.** It can submit, delete or send. In YOLO nothing asks first.
@@ -202,7 +261,7 @@ codex mcp get shared_chrome_tab
    If the differences are just the update, run `test -d "$installed" && cp -R skills/codex-chrome-companion/. "$installed/"`. Repeat for each client you use. Keep a single copy for Codex.
 
 2. **Reload disconnects an active share.** You can leave the files staged until the share ends. Then choose **Reload** on the Codex Shared Tab card at `chrome://extensions`. Do this even if Chrome was closed during the upgrade, because Chrome can start an older saved copy of the extension. The version on the card comes from the new files and does not prove that the new code is running. `extensionVersion` in step 3 does from 0.15.0 onwards. Check whether automatic access is still on. If Chrome requests permissions, review them before enabling access.
-3. Start a new Codex chat in the registered project. Ask Codex to check `tab_capabilities` for server version `0.15.0`, 51 shared tools and `maxFillUtf16` of 32,000. In an automatic session, `tab_status` reports `extensionVersion`. After pairing you can also use `tab_diagnose` without returning page text. Discover panes after diagnostics.
+3. Start a new Codex chat in the registered project. Ask Codex to check `tab_capabilities` for server version `0.15.4`, 51 shared tools and `maxFillUtf16` of 32,000. Check that `tab_form` has both `settings` and `expectOrigin` even when the count matches. In an automatic session, `tab_status` reports `extensionVersion`. After pairing you can also use `tab_diagnose` without returning page text. Discover panes after diagnostics.
 
 A call to `tab_capabilities` without arguments lists server support. To compare the tools in a particular chat, pass its actual shared tool names in `clientTools`, including the `tab_` prefix and omitting any server prefix. If the running extension is older than the server, `tab_status` and `tab_diagnose` include an `extensionVersionWarning`. The warning compares the running code's own version and leaves sharing intact. See [how to interpret the comparison](skills/codex-chrome-companion/references/recovery.md#check-each-layer).
 
@@ -401,6 +460,10 @@ Each client has space for 32 pending handoff notices. In the operator console, u
 
 ## Verification
 
+Run `make settings-latency` to measure four settings on a hidden local HTTPS page and delayed preview text. The test checks final values, clicks, key events and dropdown changes. It uses no model or signed-in profile.
+
+Run `make control-latency` for the [0.15.3 control benchmark](evidence/runtime/control-latency-0.15.3.md). It uses an isolated synthetic page and requires no API calls. See the [0.15.2 audit](evidence/runtime/companion-audit-0.15.2.md). Run `make options-smoke` to check the three-call baseline, a one-call lookup, a grouped form with readback and a screenshot, ambiguity handling and delayed labels in an isolated background tab.
+
 The [0.15.0 test record](evidence/runtime/README.md#30-december-2026--v0150-act-on-the-page) covers the merged build. `tests/parity_smoke.mjs` drives a real Chrome for Testing window through the MCP server, native host and extension. Its 20 checks passed with the task tab hidden behind another tab and again with its window minimised. They used local fixture pages and a disposable profile, before the final colour change. The full end-to-end run was not finished. A personal Chrome profile, live websites, a live model, other Spaces and full-screen apps were not tested. The entries below belong to earlier versions.
 
 The [0.14.0 agent audit](evidence/runtime/agent-audit-0.14.0.md) covers the cursor, side panel, Claude Code integration, tool search, JavaScript inspection and access controls. The [local test record](evidence/runtime/README.md#30-december-2026--v0140-agent-cursor) lists the checks and remaining desktop verification.
@@ -416,7 +479,7 @@ The [runtime history](evidence/runtime/README.md) links earlier tests, including
 | `make e2e` | Run the full local suite on macOS, including the UI audit, both Codex hosts, Swift controller, manual and two-profile Chrome exercises. Fails on any unexercised MCP tool. The local result is `.local/e2e/coverage.json`. Set `AXE` to the absolute path of `axe.min.js` from axe-core 4.11.4 to reproduce the accessibility checks. Temporary test windows can take focus during launcher verification. |
 | `make check` | Checks the original pack, protocol fixtures, runtime, browser and SDK tests, then runs the 17 chat scenarios in strict mode. |
 | `node tests/shared_tab_smoke.mjs --cursor` | Exercise the extension, native host and MCP in a temporary headless Chrome for Testing profile. Check click counts, tab isolation and cleanup on switching or stopping. |
-| `make ui-audit` | Check 33 synthetic screens and generate screenshots in `dist/companion-ui-0.15.0/`. Set `AXE` to the absolute path of a local `axe.min.js` to include accessibility checks. |
+| `make ui-audit` | Check 33 synthetic screens and generate screenshots in `dist/companion-ui-0.15.4/`. Set `AXE` to the absolute path of a local `axe.min.js` to include accessibility checks. |
 | `node tests/chat_reader_audit.mjs --strict` | Run only the chat scenarios against intercepted, synthetic HTML in a fresh Chrome profile. A gap fails the run. |
 | `make mcp-smoke` | The nine-tool workflow through the shipped launcher, with two enrolled clients, real Chrome and an independent database grader. |
 | `make host-smoke` | Checks the tool catalogs, pairing lifecycle, disposable browsing and fixture workflow through the CLI and desktop-bundled host. It does not drive the desktop GUI. |
@@ -436,4 +499,5 @@ The [runtime history](evidence/runtime/README.md) links earlier tests, including
 | `make smoke` | The original 24 deterministic Chrome replays across three fixture families. |
 | `make fixture-probes` | Document identity, retirement of fixture sessions and handshakes with the fixture host. |
 | `make panel` | Build the local native control panel. |
-| `make package` | Build `dist/codex-chrome-companion-0.15.0.zip` from the source allowlist, skill, documentation and synthetic evidence. |
+| `make skill-zip` | Build the four-file skill upload for [Claude Desktop](#set-up-claude-desktop-on-macos). |
+| `make package` | Build `dist/codex-chrome-companion-0.15.4.zip` from the source allowlist, skill, documentation and synthetic evidence. |

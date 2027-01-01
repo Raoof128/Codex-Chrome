@@ -19,6 +19,12 @@ Automatic Chrome tasks run in the background by default, including screenshots a
 
 The display around the page and the [agent cursor](skills/codex-chrome-companion/references/shared-tab.md#agent-cursor) are feedback only. Verify the website's response before reporting success. Never switch tabs or repeat a change to make an animation visible.
 
+## Group routine steps
+
+Reuse fresh refs in `tab_form.fields` when they are already available. On a verified automatic tab with a known settings panel and no fresh refs, use one `tab_form` with `expectOrigin` and `settings` for exact labels and explicit spin, option or checked targets. For a specific draft, account, item or text, inspect the item and use fresh refs. Check each field and keep submission separate.
+
+For a known next button or field, pass `waitFor` with its exact label on the action that reveals it. Inspect `controlState` and fresh references before proceeding. For the sole eligible tab at a known origin, use `tab_list` with `ifSingle:"read"` or `"regions"` and reuse the verified `view`. For title-specific tasks inspect the listing first. Use `tab_select` with `expectOrigin` and `after` for a combined selection and read. Use grouped changes with `after` for verification and `tab_read` with `query` and `timeoutMs` for a delayed label. Never repeat an uncertain write or open.
+
 ## Act on the page
 
 Use `ref` tools such as `tab_click`, `tab_fill` and `tab_form` for listed controls. For a canvas, map or custom widget use the [screenshot loop](skills/codex-chrome-companion/references/shared-tab.md#screenshot-loop) with `tab_screenshot` and `tab_computer`. CSS x equals origin x plus image x divided by scale, and the same for y. Use `tab_batch` for up to 12 steps that do not need a decision between them. `finalScreenshot:true` on a batch, or `screenshot:true` on `tab_computer`, returns the page afterwards. If a result lists `openedTabs`, stay on the task tab unless the request needs the new one. Read embedded pages with `tab_frames`. Answer a page dialog with `tab_dialog` only as the user asked. `tab_script` stays off until the user enables page scripts in **Access**. Do not ask for that without need.
@@ -35,11 +41,13 @@ For explicitly requested sign-in in YOLO, verify the exact HTTPS origin and use 
 
 ## Uploads
 
+A `picker_button` is a possible chooser. Search for `kind:"upload"` and use `tab_diagnose` to check file input counts. Never infer a file target from a neighbouring button. For a menu link check `activation` and its current state before using a pointer action. A dispatch receipt alone cannot prove the page changed.
+
 For a requested [website upload](skills/codex-chrome-companion/references/shared-tab.md#attach-one-file), verify the origin and use a fresh upload field reference. The user chooses one file in the toolbar with the task tab in front. Chrome 148+ with Companion 0.13.1+ supports up to 10 GiB, including MP4, MOV and WebM. A result of `status:"attached"` confirms field selection only. Verify the site’s response before reporting success or retrying.
 
 ## Stay on the right target
 
-Check the origin in the result. For ref actions, pass only `ref` to `tab_click` and only `ref` and `text` to an ordinary `tab_fill`. Omit `origin`, `tab` and `region` on those actions. Read again between clicking and filling.
+Check the origin in the result. Use `tab_click` with `ref` and `after:"read"` to reveal controls. Group settings in one `tab_form` with `after:"both"` when a visual check is needed. Use `spin` for keyboard-controlled time segments. Reuse the returned fresh refs without another read. Submit separately. Omit `origin`, `tab` and `region` on ordinary clicks and fills.
 
 Call shared tools sequentially. Keep `browser` from `tab_browsers`, `tab` from `tab_list`, `region` from `tab_regions` and control `ref` from the latest `tab_read` or `tab_locate` separate. If selection fails, list the same origin again. Do not fall back to the active tab. For a disconnected profile, rediscover it before listing tabs. A panel task stays with its own profile.
 
@@ -63,7 +71,15 @@ For missing tools, call `tab_capabilities` if available. Check `extensionVersion
 
 Maintenance history for people working on this repository. It is not guidance for browser tasks. Full entries are in [CHANGELOG.md](CHANGELOG.md).
 
-- **Raouf: 31 December 2026 (Australia/Sydney), skill audit merge and installation.** Scope: repository state and this Mac. Summary: fast-forwarded `main` to `docs/skill-audit-0.15.0` and ran the installer again for Claude Code and Codex. Files: `AGENTS.md`, CHANGELOG, test record. Verification: the installed extension and both skill copies match the source, see the [record](evidence/runtime/README.md#31-december-2026--v0150-skill-audit-merge-and-installation). Follow-ups: start a new chat in each client, and try a live page and a signed-in site before tagging a release.
+- **2 January 2027 (Australia/Sydney) · 0.15.4.** Added exact settings for verified automatic tabs, independent grouped preflights, guarded skips and delayed text notifications. Updated the client guides and added `make skill-zip` for Claude account uploads. Check each client’s tool schema and the running extension independently. See [results](evidence/runtime/settings-latency-0.15.4.md) and [Claude Desktop setup](README.md#set-up-claude-desktop-on-macos).
+
+- **2 January 2027 (Australia/Sydney) · 0.15.3 local build.** Added a bounded wait for the next usable control, reduced rendering delays and introduced `make control-latency`. See the [Skydive research and local benchmark](evidence/runtime/control-latency-0.15.3.md).
+
+- **2 January 2027 (Australia/Sydney) · 0.15.2 local audit.** Added a combined tab lookup, bounded label waits and ordinary fill readback. Reduced launch time, panel refreshes and form checks. See the [source audit and measured results](evidence/runtime/companion-audit-0.15.2.md).
+
+- **2 January 2027 (Australia/Sydney) · 0.15.1 local patch.** Group known fields in one call and verify the result. The patch also covers menu links, file picker discovery, stale references and focus on time fields. See [checks and activation](evidence/runtime/README.md#grouped-settings-and-control-discovery).
+
+- **Raouf: 31 December 2026 (Australia/Sydney), skill audit merge and installation.** Scope: repository state and this Mac. Summary: fast-forwarded `main` to `docs/skill-audit-0.15.0` and ran the installer again for Claude Code and Codex. Both merged branches were then deleted, so `main` is the only branch. Files: `AGENTS.md`, CHANGELOG, test record. Verification: the installed extension and both skill copies match the source, see the [record](evidence/runtime/README.md#31-december-2026--v0150-skill-audit-merge-and-installation). Follow-ups: start a new chat in each client, and try a live page and a signed-in site before tagging a release.
 - **Raouf: 31 December 2026 (Australia/Sydney), skill audit.** Scope: the skill and its guides, compared with the 0.15.0 code. Summary: corrected radio buttons in `tab_form` and key repeats, moved the batching advice, and added frame statuses and controls, refused shortcuts, script limits and `structure_limit`. Files: `skills/codex-chrome-companion/`, `skill_catalog.test.mjs`, `AGENTS.md`, CHANGELOG. Verification: a new test ties the guides to the reasons, statuses and limits in the extension, and five of its six checks failed before the edits. A fresh agent then planned 13 tasks correctly from the skill, see the [test record](evidence/runtime/README.md#31-december-2026--v0150-skill-audit). Follow-ups: try a live page in regular Chrome and start a new chat to load the skill.
 - **Raouf: 30 December 2026 (Australia/Sydney), 0.15.0 merge to main.** Scope: repository state only. Summary: fast-forwarded `main` to the only feature branch, `feat/companion-0.15.0`. Files: `AGENTS.md`, CHANGELOG, test record. Verification: the reloaded extension runs the merged code, see the [merge record](evidence/runtime/README.md#30-december-2026--v0150-merge-to-main). Follow-ups: try a signed-in site and a live Codex conversation before tagging a release.
 - **Raouf: 30 December 2026 (Australia/Sydney), 0.15.0 installation.** Scope: this Mac, replacing 0.13.1. Summary: installed the native host, extension and both skill copies, and added the four new tools to the Codex registrations. Files: `AGENTS.md`, CHANGELOG, test record. Verification: Chrome ran an older cached worker until **Reload**, then a live task on Wikipedia passed, see the [installation checks](evidence/runtime/README.md#30-december-2026--v0150-installation). Follow-ups: start a new chat.

@@ -4,7 +4,7 @@ import { dialogOpened, releaseLink } from "./cdp.mjs";
 
 // Compiled in, because Chrome can run an older cached worker next to a newer
 // manifest. Keep it equal to the version in manifest.json.
-export const extensionVersion = "0.15.0";
+export const extensionVersion = "0.15.4";
 export const access = { permissions: ["tabGroups"], origins: ["https://*/*"] };
 
 export function originOf(url) {
@@ -229,6 +229,7 @@ export function createAutomatic({ hostName, manual, notify, badge, receive, stop
     return {
       state: s.tabId ? "paired" : "connected",
       mode: "automatic",
+      extensionVersion,
       ...(workflows.yolo(s) ? { reviewMode: "yolo" } : {}),
       ...(s.tabId ? { origin: s.origin, created: s.created.has(s.tabId) } : {}),
     };
@@ -385,6 +386,8 @@ export function createAutomatic({ hostName, manual, notify, badge, receive, stop
     const stale = failure("That tab changed or is unavailable. Use tab_list again.");
     if (!entry || Date.now() >= entry.expires) return stale;
     const tab = await chrome.tabs.get(entry.id);
+    // A same-URL reload can retire the reference while Chrome is replying.
+    if (s.tabs.get(ref) !== entry || Date.now() >= entry.expires) return stale;
     if (
       !live(s) ||
       !usable(tab) ||
@@ -478,7 +481,7 @@ export function createAutomatic({ hostName, manual, notify, badge, receive, stop
     }
     if (!live(s) || !enabled || !(await chrome.permissions.contains(access)) || !live(s))
       return failure("Automatic access is off.");
-    if (op === "status") return success({ ...state(s), extensionVersion });
+    if (op === "status") return success(state(s));
     if (op === "list") return list(s, origin);
     if (op === "start" && s.tabId) return success(state(s));
     if (op === "select") {

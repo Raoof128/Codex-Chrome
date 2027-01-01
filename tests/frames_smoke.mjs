@@ -87,14 +87,28 @@ try {
   await page.mouse.click(control.x,control.y);
   assert.equal(await inner.evaluate(() => window.clicked),"Widget button");
 
-  page.goto(top + "/slow",{waitUntil:"commit"}).catch(() => {});
-  await page.waitForTimeout(800);
+  const childPending = page.waitForRequest(other + "/never",{timeout:5000});
+  await page.goto(top + "/slow",{waitUntil:"commit"});
+  await childPending;
+  assert.equal(page.url(),top + "/slow");
+  assert.equal(await page.locator("iframe").getAttribute("src"),other + "/never");
   for (const immediate of [true,false]) {
     await setup(immediate);
     const started = Date.now();
     const answer = await call("prepare",{});
     console.log("loading frame, injectImmediately " + immediate + ":",Date.now() - started,"ms",JSON.stringify(answer).slice(0,240));
     assert.ok(Date.now() - started < 6500);
+    // The extension uses immediate injection. The control case disables it
+    // while the child is intentionally stalled, so it must fail closed.
+    if (immediate) {
+      assert.equal(answer.ok,true,answer.error);
+      assert.equal(answer.data.frames.length,1);
+      assert.equal(answer.data.frames[0].status,"empty");
+    } else {
+      assert.equal(answer.ok,false);
+      assert.match(answer.error,/frame is still loading or busy/i);
+      assert.equal(answer.data,undefined);
+    }
   }
   console.log("frames smoke passed");
 } finally {

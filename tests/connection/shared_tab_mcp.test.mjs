@@ -40,6 +40,11 @@ test('stdio client can discover the 51 tools without sharing any tab', async t =
   assert.equal(focus.tab_click,undefined);
   const upload = catalog.find(t=>t.name==='tab_upload');
   assert.equal(focus.tab_upload,'always');
+  assert.match(upload.description,/kind:"upload".*picker_button/);
+  const help = name => catalog.find(tool => tool.name === name).description;
+  assert.match(help('tab_click'),/navigate without running page handlers.*left_click/);
+  assert.match(help('tab_diagnose'),/fileInputsWithoutTarget/);
+  assert.match(help('tab_form'),/spinbutton/);
   assert.match(upload.description,/task tab in front/);
   assert.match(upload.description,/10 GiB.*148.*10 MiB/);
   assert.deepEqual(Object.keys(upload.inputSchema.properties).sort(), ['imagesOnly','ref']);
@@ -82,8 +87,9 @@ function reply(child, request, data) {
 
 test('SDK validates inputs before dispatch and opaque references round-trip through the bridge', async t => {
   let count = 0;
+  let sequence = 0;
   const bridge = fakeBridge((request, child) => reply(child, request,
-    request.op === 'read' ? { title: 'Café', controls: [{ ref: 'fresh-1', label: 'Find' }] } : { ok: true }));
+    request.op === 'read' ? { title: 'Café', controls: [{ ref: 'fresh-' + ++sequence, label: 'Find' }] } : { ok: true }));
   const server = createSharedTabServer(new SharedTabSession(() => { count++; return bridge; }));
   const client = new Client(clientInfo);
   const [a, b] = InMemoryTransport.createLinkedPair();
@@ -125,14 +131,15 @@ test('SDK validates inputs before dispatch and opaque references round-trip thro
   const page = (await call(client, 'tab_read', { query: 'Find' })).structuredContent;
   assert.equal(page.title, 'Café');
   await call(client, 'tab_fill', { ref: page.controls[0].ref, text: 'blue pens' });
-  await call(client, 'tab_click', { ref: page.controls[0].ref });
+  const updated = (await call(client, 'tab_read', { query: 'Find' })).structuredContent;
+  await call(client, 'tab_click', { ref: updated.controls[0].ref });
   await call(client, 'tab_scroll', { direction: 'down', pixels: 120, target: 'page' });
   await call(client, 'tab_scroll', { direction: 'top' });
   await call(client, 'tab_stop');
   assert.equal(count, 1);
   assert.deepEqual(bridge.sent.map(({ id, ...args }) => args), [
     { op: 'start' }, { op: 'read', query: 'Find' }, { op: 'fill', ref: 'fresh-1', text: 'blue pens' },
-    { op: 'click', ref: 'fresh-1' }, { op:'scroll', direction:'down', pixels:120, target:'page' },
+    { op: 'read', query: 'Find' }, { op: 'click', ref: 'fresh-2' }, { op:'scroll', direction:'down', pixels:120, target:'page' },
     { op:'scroll', direction:'top' }, { op: 'stop' },
   ]);
   assert.equal(new Set(bridge.sent.map(x => x.id)).size, bridge.sent.length);

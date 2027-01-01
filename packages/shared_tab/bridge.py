@@ -311,26 +311,34 @@ class Session:
                 raise WireError(
                     "Start a new panel task in the intended Chrome profile."
                 )
-            browsers = (
-                []
-                if pinned == "manual"
-                else await self.auto.connect(
-                    rendezvous_dir(), discover=True, choice=pinned
+            if op == "select_browser":
+                # connect filters by ID before opening a socket. A fresh handshake
+                # with that profile suffices, even when a list was never requested.
+                choice = request["browser"]
+            else:
+                browsers = (
+                    []
+                    if pinned == "manual"
+                    else await self.auto.connect(
+                        rendezvous_dir(), discover=True, choice=pinned
+                    )
                 )
-            )
-            current = self.auto.browser if self.auto.connected else None
-            if op == "browsers":
-                return {"ok": True, "data": {"browsers": browsers, "current": current}}
-            choice = request.get("browser")
-            if op == "switch_browser":
+                current = self.auto.browser if self.auto.connected else None
+                if op == "browsers":
+                    return {
+                        "ok": True,
+                        "data": {"browsers": browsers, "current": current},
+                    }
                 other = [b for b in browsers if b != current]
                 if len(other) != 1:
                     raise WireError(
                         "Choose a browser with tab_browsers and tab_select_browser."
                     )
                 choice = other[0]
-            if choice not in browsers or not await self.auto.connect(
-                rendezvous_dir(), choice=choice
+            if not await self.auto.connect(
+                rendezvous_dir(),
+                choice=choice,
+                explicit_selection=op == "select_browser",
             ):
                 raise WireError("Choose a connected browser from tab_browsers.")
             return {"ok": True, "data": {"browser": choice, "state": "connected"}}
@@ -369,16 +377,21 @@ class Session:
                 region,
             ):
                 raise WireError("Choose a pane from tab_regions.")
-        if op == "wait" and "timeoutMs" in request:
-            keys.add("timeoutMs")
-            timeout = request["timeoutMs"]
-            if type(timeout) is not int or not 250 <= timeout <= 5000:
-                raise WireError("Use a deadline from 250 to 5000 milliseconds.")
-        if op == "find" or (op == "read" and "query" in request):
+        read_query = op == "read" and "query" in request
+        if op == "find" or read_query:
             keys.add("query")
             query = request.get("query")
             if not valid_text(query, 80) or not query.strip():
                 raise WireError("Use 1 to 80 printable characters for a tab search.")
+        if (op == "wait" or read_query) and "timeoutMs" in request:
+            keys.add("timeoutMs")
+            timeout = request["timeoutMs"]
+            if type(timeout) is not int or not 250 <= timeout <= 5000:
+                raise WireError("Use a deadline from 250 to 5000 milliseconds.")
+            # The literal predicate is specific to a bounded page query. A
+            # missing flag retains the exact-control wait used after actions.
+            if read_query and request.get("literalWait") is True:
+                keys.add("literalWait")
         if op in ("scroll", "scroll_region"):
             keys.add("direction")
             if "target" in request:

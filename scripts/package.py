@@ -8,7 +8,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PACK = ROOT / "codex-chrome-agent-pack-v3"
-ARTIFACT = ROOT / "dist" / "codex-chrome-companion-0.15.0.zip"
+ARTIFACT = ROOT / "dist" / "codex-chrome-companion-0.15.4.zip"
 
 
 def sources():

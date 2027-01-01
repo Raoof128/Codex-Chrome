@@ -2,6 +2,8 @@
 
 import secrets
 
+FAMILIES = ("dashboard_lookup", "structured_record_update", "semantic_ui_regression")
+
 
 def ident(prefix: str) -> str:
     return prefix + "-" + secrets.token_hex(12)

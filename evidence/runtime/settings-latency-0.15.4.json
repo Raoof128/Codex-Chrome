@@ -1,0 +1,1551 @@
+{
+  "measurement": "Local inactive HTTPS fixture, warmed MCP client round trips. Each build ran twice in the order below. No model or external site.",
+  "runs": [
+    {
+      "serverVersion": "0.15.4",
+      "browser": "Chrome/159.0.8154.6",
+      "route": "settings",
+      "all": {
+        "n": 7,
+        "calls": 7,
+        "medianMs": 607.2,
+        "medianTextBytes": 247,
+        "samples": [
+          {
+            "ms": 587.6,
+            "calls": 1,
+            "textBytes": 247,
+            "events": {
+              "keys": [
+                14,
+                12
+              ],
+              "changes": 1,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 627,
+            "calls": 1,
+            "textBytes": 247,
+            "events": {
+              "keys": [
+                14,
+                12
+              ],
+              "changes": 1,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 647.6,
+            "calls": 1,
+            "textBytes": 247,
+            "events": {
+              "keys": [
+                14,
+                12
+              ],
+              "changes": 1,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 585.1,
+            "calls": 1,
+            "textBytes": 247,
+            "events": {
+              "keys": [
+                14,
+                12
+              ],
+              "changes": 1,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 651.7,
+            "calls": 1,
+            "textBytes": 247,
+            "events": {
+              "keys": [
+                14,
+                12
+              ],
+              "changes": 1,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 607.2,
+            "calls": 1,
+            "textBytes": 247,
+            "events": {
+              "keys": [
+                14,
+                12
+              ],
+              "changes": 1,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 586.2,
+            "calls": 1,
+            "textBytes": 247,
+            "events": {
+              "keys": [
+                14,
+                12
+              ],
+              "changes": 1,
+              "clicks": 1
+            }
+          }
+        ]
+      },
+      "partial": {
+        "n": 7,
+        "calls": 7,
+        "medianMs": 302.1,
+        "medianTextBytes": 262,
+        "samples": [
+          {
+            "ms": 302.1,
+            "calls": 1,
+            "textBytes": 262,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 0,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 319.1,
+            "calls": 1,
+            "textBytes": 262,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 0,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 299.5,
+            "calls": 1,
+            "textBytes": 262,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 0,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 320.2,
+            "calls": 1,
+            "textBytes": 262,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 0,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 319.9,
+            "calls": 1,
+            "textBytes": 262,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 0,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 293.1,
+            "calls": 1,
+            "textBytes": 262,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 0,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 299.6,
+            "calls": 1,
+            "textBytes": 262,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 0,
+              "clicks": 1
+            }
+          }
+        ]
+      },
+      "repeat": {
+        "n": 7,
+        "calls": 7,
+        "medianMs": 208.9,
+        "medianTextBytes": 267,
+        "samples": [
+          {
+            "ms": 196.7,
+            "calls": 1,
+            "textBytes": 267,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 0,
+              "clicks": 0
+            }
+          },
+          {
+            "ms": 209,
+            "calls": 1,
+            "textBytes": 267,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 0,
+              "clicks": 0
+            }
+          },
+          {
+            "ms": 221,
+            "calls": 1,
+            "textBytes": 267,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 0,
+              "clicks": 0
+            }
+          },
+          {
+            "ms": 208.9,
+            "calls": 1,
+            "textBytes": 267,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 0,
+              "clicks": 0
+            }
+          },
+          {
+            "ms": 217.7,
+            "calls": 1,
+            "textBytes": 267,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 0,
+              "clicks": 0
+            }
+          },
+          {
+            "ms": 206.8,
+            "calls": 1,
+            "textBytes": 267,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 0,
+              "clicks": 0
+            }
+          },
+          {
+            "ms": 203.5,
+            "calls": 1,
+            "textBytes": 267,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 0,
+              "clicks": 0
+            }
+          }
+        ]
+      },
+      "delayedText": {
+        "n": 9,
+        "calls": 9,
+        "medianMs": 167.8,
+        "medianTextBytes": 150,
+        "samples": [
+          {
+            "ms": 56.4,
+            "calls": 1,
+            "textBytes": 150,
+            "delayMs": 50,
+            "actualMs": 53
+          },
+          {
+            "ms": 165.8,
+            "calls": 1,
+            "textBytes": 150,
+            "delayMs": 160,
+            "actualMs": 163.4
+          },
+          {
+            "ms": 405.8,
+            "calls": 1,
+            "textBytes": 150,
+            "delayMs": 395,
+            "actualMs": 399.3
+          },
+          {
+            "ms": 67.4,
+            "calls": 1,
+            "textBytes": 150,
+            "delayMs": 50,
+            "actualMs": 55.5
+          },
+          {
+            "ms": 167.8,
+            "calls": 1,
+            "textBytes": 150,
+            "delayMs": 160,
+            "actualMs": 163.3
+          },
+          {
+            "ms": 402.6,
+            "calls": 1,
+            "textBytes": 150,
+            "delayMs": 395,
+            "actualMs": 398.6
+          },
+          {
+            "ms": 73,
+            "calls": 1,
+            "textBytes": 150,
+            "delayMs": 50,
+            "actualMs": 61.6
+          },
+          {
+            "ms": 174,
+            "calls": 1,
+            "textBytes": 150,
+            "delayMs": 160,
+            "actualMs": 164.3
+          },
+          {
+            "ms": 400.8,
+            "calls": 1,
+            "textBytes": 150,
+            "delayMs": 395,
+            "actualMs": 398.1
+          }
+        ]
+      },
+      "refusals": {
+        "duplicate": {
+          "refused": true,
+          "events": {
+            "keys": [
+              0,
+              0
+            ],
+            "changes": 0,
+            "clicks": 0
+          }
+        },
+        "disabled": {
+          "refused": true,
+          "events": {
+            "keys": [
+              0,
+              0
+            ],
+            "changes": 0,
+            "clicks": 0
+          }
+        }
+      },
+      "foregroundPreserved": true
+    },
+    {
+      "serverVersion": "0.15.3",
+      "browser": "Chrome/159.0.8154.6",
+      "route": "read-and-form",
+      "all": {
+        "n": 7,
+        "calls": 14,
+        "medianMs": 614.9,
+        "medianTextBytes": 833,
+        "samples": [
+          {
+            "ms": 617.6,
+            "calls": 2,
+            "textBytes": 833,
+            "events": {
+              "keys": [
+                14,
+                12
+              ],
+              "changes": 1,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 614.6,
+            "calls": 2,
+            "textBytes": 833,
+            "events": {
+              "keys": [
+                14,
+                12
+              ],
+              "changes": 1,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 627.9,
+            "calls": 2,
+            "textBytes": 833,
+            "events": {
+              "keys": [
+                14,
+                12
+              ],
+              "changes": 1,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 606.4,
+            "calls": 2,
+            "textBytes": 833,
+            "events": {
+              "keys": [
+                14,
+                12
+              ],
+              "changes": 1,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 614.9,
+            "calls": 2,
+            "textBytes": 833,
+            "events": {
+              "keys": [
+                14,
+                12
+              ],
+              "changes": 1,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 636.3,
+            "calls": 2,
+            "textBytes": 833,
+            "events": {
+              "keys": [
+                14,
+                12
+              ],
+              "changes": 1,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 614.9,
+            "calls": 2,
+            "textBytes": 833,
+            "events": {
+              "keys": [
+                14,
+                12
+              ],
+              "changes": 1,
+              "clicks": 1
+            }
+          }
+        ]
+      },
+      "partial": {
+        "n": 7,
+        "calls": 14,
+        "medianMs": 624.3,
+        "medianTextBytes": 833,
+        "samples": [
+          {
+            "ms": 661.7,
+            "calls": 2,
+            "textBytes": 833,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 1,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 656.1,
+            "calls": 2,
+            "textBytes": 833,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 1,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 598.1,
+            "calls": 2,
+            "textBytes": 833,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 1,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 596.6,
+            "calls": 2,
+            "textBytes": 833,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 1,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 624.3,
+            "calls": 2,
+            "textBytes": 833,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 1,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 631.3,
+            "calls": 2,
+            "textBytes": 833,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 1,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 618.6,
+            "calls": 2,
+            "textBytes": 833,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 1,
+              "clicks": 1
+            }
+          }
+        ]
+      },
+      "repeat": {
+        "n": 7,
+        "calls": 14,
+        "medianMs": 526.4,
+        "medianTextBytes": 839,
+        "samples": [
+          {
+            "ms": 526.4,
+            "calls": 2,
+            "textBytes": 839,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 1,
+              "clicks": 0
+            }
+          },
+          {
+            "ms": 639.4,
+            "calls": 2,
+            "textBytes": 839,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 1,
+              "clicks": 0
+            }
+          },
+          {
+            "ms": 487.2,
+            "calls": 2,
+            "textBytes": 839,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 1,
+              "clicks": 0
+            }
+          },
+          {
+            "ms": 507.1,
+            "calls": 2,
+            "textBytes": 839,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 1,
+              "clicks": 0
+            }
+          },
+          {
+            "ms": 506.8,
+            "calls": 2,
+            "textBytes": 839,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 1,
+              "clicks": 0
+            }
+          },
+          {
+            "ms": 545.6,
+            "calls": 2,
+            "textBytes": 839,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 1,
+              "clicks": 0
+            }
+          },
+          {
+            "ms": 527.7,
+            "calls": 2,
+            "textBytes": 839,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 1,
+              "clicks": 0
+            }
+          }
+        ]
+      },
+      "delayedText": {
+        "n": 9,
+        "calls": 9,
+        "medianMs": 390,
+        "medianTextBytes": 150,
+        "samples": [
+          {
+            "ms": 134.2,
+            "calls": 1,
+            "textBytes": 150,
+            "delayMs": 50,
+            "actualMs": 57
+          },
+          {
+            "ms": 381.3,
+            "calls": 1,
+            "textBytes": 150,
+            "delayMs": 160,
+            "actualMs": 162.8
+          },
+          {
+            "ms": 889.3,
+            "calls": 1,
+            "textBytes": 150,
+            "delayMs": 395,
+            "actualMs": 398.1
+          },
+          {
+            "ms": 141.5,
+            "calls": 1,
+            "textBytes": 150,
+            "delayMs": 50,
+            "actualMs": 53.1
+          },
+          {
+            "ms": 395,
+            "calls": 1,
+            "textBytes": 150,
+            "delayMs": 160,
+            "actualMs": 163.3
+          },
+          {
+            "ms": 879.9,
+            "calls": 1,
+            "textBytes": 150,
+            "delayMs": 395,
+            "actualMs": 398
+          },
+          {
+            "ms": 134.2,
+            "calls": 1,
+            "textBytes": 150,
+            "delayMs": 50,
+            "actualMs": 52.7
+          },
+          {
+            "ms": 390,
+            "calls": 1,
+            "textBytes": 150,
+            "delayMs": 160,
+            "actualMs": 163.5
+          },
+          {
+            "ms": 884.9,
+            "calls": 1,
+            "textBytes": 150,
+            "delayMs": 395,
+            "actualMs": 397.6
+          }
+        ]
+      },
+      "refusals": {},
+      "foregroundPreserved": true
+    },
+    {
+      "serverVersion": "0.15.3",
+      "browser": "Chrome/159.0.8154.6",
+      "route": "read-and-form",
+      "all": {
+        "n": 7,
+        "calls": 14,
+        "medianMs": 605.3,
+        "medianTextBytes": 833,
+        "samples": [
+          {
+            "ms": 590.5,
+            "calls": 2,
+            "textBytes": 833,
+            "events": {
+              "keys": [
+                14,
+                12
+              ],
+              "changes": 1,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 623.2,
+            "calls": 2,
+            "textBytes": 833,
+            "events": {
+              "keys": [
+                14,
+                12
+              ],
+              "changes": 1,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 636.6,
+            "calls": 2,
+            "textBytes": 833,
+            "events": {
+              "keys": [
+                14,
+                12
+              ],
+              "changes": 1,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 602.7,
+            "calls": 2,
+            "textBytes": 833,
+            "events": {
+              "keys": [
+                14,
+                12
+              ],
+              "changes": 1,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 605.3,
+            "calls": 2,
+            "textBytes": 833,
+            "events": {
+              "keys": [
+                14,
+                12
+              ],
+              "changes": 1,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 601.3,
+            "calls": 2,
+            "textBytes": 833,
+            "events": {
+              "keys": [
+                14,
+                12
+              ],
+              "changes": 1,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 630.9,
+            "calls": 2,
+            "textBytes": 833,
+            "events": {
+              "keys": [
+                14,
+                12
+              ],
+              "changes": 1,
+              "clicks": 1
+            }
+          }
+        ]
+      },
+      "partial": {
+        "n": 7,
+        "calls": 14,
+        "medianMs": 611.3,
+        "medianTextBytes": 833,
+        "samples": [
+          {
+            "ms": 595.9,
+            "calls": 2,
+            "textBytes": 833,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 1,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 618.7,
+            "calls": 2,
+            "textBytes": 833,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 1,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 611.3,
+            "calls": 2,
+            "textBytes": 833,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 1,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 618,
+            "calls": 2,
+            "textBytes": 833,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 1,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 594.1,
+            "calls": 2,
+            "textBytes": 833,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 1,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 599.3,
+            "calls": 2,
+            "textBytes": 833,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 1,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 673.7,
+            "calls": 2,
+            "textBytes": 833,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 1,
+              "clicks": 1
+            }
+          }
+        ]
+      },
+      "repeat": {
+        "n": 7,
+        "calls": 14,
+        "medianMs": 511.6,
+        "medianTextBytes": 839,
+        "samples": [
+          {
+            "ms": 510.4,
+            "calls": 2,
+            "textBytes": 839,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 1,
+              "clicks": 0
+            }
+          },
+          {
+            "ms": 519.2,
+            "calls": 2,
+            "textBytes": 839,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 1,
+              "clicks": 0
+            }
+          },
+          {
+            "ms": 551.2,
+            "calls": 2,
+            "textBytes": 839,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 1,
+              "clicks": 0
+            }
+          },
+          {
+            "ms": 511.6,
+            "calls": 2,
+            "textBytes": 839,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 1,
+              "clicks": 0
+            }
+          },
+          {
+            "ms": 503.2,
+            "calls": 2,
+            "textBytes": 839,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 1,
+              "clicks": 0
+            }
+          },
+          {
+            "ms": 511.3,
+            "calls": 2,
+            "textBytes": 839,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 1,
+              "clicks": 0
+            }
+          },
+          {
+            "ms": 559.6,
+            "calls": 2,
+            "textBytes": 839,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 1,
+              "clicks": 0
+            }
+          }
+        ]
+      },
+      "delayedText": {
+        "n": 9,
+        "calls": 9,
+        "medianMs": 402.8,
+        "medianTextBytes": 150,
+        "samples": [
+          {
+            "ms": 144.9,
+            "calls": 1,
+            "textBytes": 150,
+            "delayMs": 50,
+            "actualMs": 53
+          },
+          {
+            "ms": 405.3,
+            "calls": 1,
+            "textBytes": 150,
+            "delayMs": 160,
+            "actualMs": 163.1
+          },
+          {
+            "ms": 898.6,
+            "calls": 1,
+            "textBytes": 150,
+            "delayMs": 395,
+            "actualMs": 401.8
+          },
+          {
+            "ms": 146.5,
+            "calls": 1,
+            "textBytes": 150,
+            "delayMs": 50,
+            "actualMs": 53.3
+          },
+          {
+            "ms": 402.8,
+            "calls": 1,
+            "textBytes": 150,
+            "delayMs": 160,
+            "actualMs": 163.9
+          },
+          {
+            "ms": 887.1,
+            "calls": 1,
+            "textBytes": 150,
+            "delayMs": 395,
+            "actualMs": 396.2
+          },
+          {
+            "ms": 148.1,
+            "calls": 1,
+            "textBytes": 150,
+            "delayMs": 50,
+            "actualMs": 53
+          },
+          {
+            "ms": 400.5,
+            "calls": 1,
+            "textBytes": 150,
+            "delayMs": 160,
+            "actualMs": 161.9
+          },
+          {
+            "ms": 897.6,
+            "calls": 1,
+            "textBytes": 150,
+            "delayMs": 395,
+            "actualMs": 398
+          }
+        ]
+      },
+      "refusals": {},
+      "foregroundPreserved": true
+    },
+    {
+      "serverVersion": "0.15.4",
+      "browser": "Chrome/159.0.8154.6",
+      "route": "settings",
+      "all": {
+        "n": 7,
+        "calls": 7,
+        "medianMs": 568.4,
+        "medianTextBytes": 247,
+        "samples": [
+          {
+            "ms": 585.7,
+            "calls": 1,
+            "textBytes": 247,
+            "events": {
+              "keys": [
+                14,
+                12
+              ],
+              "changes": 1,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 554.4,
+            "calls": 1,
+            "textBytes": 247,
+            "events": {
+              "keys": [
+                14,
+                12
+              ],
+              "changes": 1,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 563.1,
+            "calls": 1,
+            "textBytes": 247,
+            "events": {
+              "keys": [
+                14,
+                12
+              ],
+              "changes": 1,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 572.7,
+            "calls": 1,
+            "textBytes": 247,
+            "events": {
+              "keys": [
+                14,
+                12
+              ],
+              "changes": 1,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 568.4,
+            "calls": 1,
+            "textBytes": 247,
+            "events": {
+              "keys": [
+                14,
+                12
+              ],
+              "changes": 1,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 581.5,
+            "calls": 1,
+            "textBytes": 247,
+            "events": {
+              "keys": [
+                14,
+                12
+              ],
+              "changes": 1,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 564.5,
+            "calls": 1,
+            "textBytes": 247,
+            "events": {
+              "keys": [
+                14,
+                12
+              ],
+              "changes": 1,
+              "clicks": 1
+            }
+          }
+        ]
+      },
+      "partial": {
+        "n": 7,
+        "calls": 7,
+        "medianMs": 294.1,
+        "medianTextBytes": 262,
+        "samples": [
+          {
+            "ms": 286.8,
+            "calls": 1,
+            "textBytes": 262,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 0,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 286.3,
+            "calls": 1,
+            "textBytes": 262,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 0,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 284.5,
+            "calls": 1,
+            "textBytes": 262,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 0,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 294.1,
+            "calls": 1,
+            "textBytes": 262,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 0,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 295.8,
+            "calls": 1,
+            "textBytes": 262,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 0,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 297.1,
+            "calls": 1,
+            "textBytes": 262,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 0,
+              "clicks": 1
+            }
+          },
+          {
+            "ms": 295.6,
+            "calls": 1,
+            "textBytes": 262,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 0,
+              "clicks": 1
+            }
+          }
+        ]
+      },
+      "repeat": {
+        "n": 7,
+        "calls": 7,
+        "medianMs": 200.5,
+        "medianTextBytes": 267,
+        "samples": [
+          {
+            "ms": 203.8,
+            "calls": 1,
+            "textBytes": 267,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 0,
+              "clicks": 0
+            }
+          },
+          {
+            "ms": 194.5,
+            "calls": 1,
+            "textBytes": 267,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 0,
+              "clicks": 0
+            }
+          },
+          {
+            "ms": 197.5,
+            "calls": 1,
+            "textBytes": 267,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 0,
+              "clicks": 0
+            }
+          },
+          {
+            "ms": 195.4,
+            "calls": 1,
+            "textBytes": 267,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 0,
+              "clicks": 0
+            }
+          },
+          {
+            "ms": 200.5,
+            "calls": 1,
+            "textBytes": 267,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 0,
+              "clicks": 0
+            }
+          },
+          {
+            "ms": 200.8,
+            "calls": 1,
+            "textBytes": 267,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 0,
+              "clicks": 0
+            }
+          },
+          {
+            "ms": 201.3,
+            "calls": 1,
+            "textBytes": 267,
+            "events": {
+              "keys": [
+                0,
+                0
+              ],
+              "changes": 0,
+              "clicks": 0
+            }
+          }
+        ]
+      },
+      "delayedText": {
+        "n": 9,
+        "calls": 9,
+        "medianMs": 165.8,
+        "medianTextBytes": 150,
+        "samples": [
+          {
+            "ms": 53.4,
+            "calls": 1,
+            "textBytes": 150,
+            "delayMs": 50,
+            "actualMs": 51
+          },
+          {
+            "ms": 166.7,
+            "calls": 1,
+            "textBytes": 150,
+            "delayMs": 160,
+            "actualMs": 164.1
+          },
+          {
+            "ms": 399.6,
+            "calls": 1,
+            "textBytes": 150,
+            "delayMs": 395,
+            "actualMs": 396.6
+          },
+          {
+            "ms": 55.4,
+            "calls": 1,
+            "textBytes": 150,
+            "delayMs": 50,
+            "actualMs": 52.8
+          },
+          {
+            "ms": 165.8,
+            "calls": 1,
+            "textBytes": 150,
+            "delayMs": 160,
+            "actualMs": 162.9
+          },
+          {
+            "ms": 400.8,
+            "calls": 1,
+            "textBytes": 150,
+            "delayMs": 395,
+            "actualMs": 398
+          },
+          {
+            "ms": 56.3,
+            "calls": 1,
+            "textBytes": 150,
+            "delayMs": 50,
+            "actualMs": 52.7
+          },
+          {
+            "ms": 164.1,
+            "calls": 1,
+            "textBytes": 150,
+            "delayMs": 160,
+            "actualMs": 161.3
+          },
+          {
+            "ms": 400.7,
+            "calls": 1,
+            "textBytes": 150,
+            "delayMs": 395,
+            "actualMs": 398.1
+          }
+        ]
+      },
+      "refusals": {
+        "duplicate": {
+          "refused": true,
+          "events": {
+            "keys": [
+              0,
+              0
+            ],
+            "changes": 0,
+            "clicks": 0
+          }
+        },
+        "disabled": {
+          "refused": true,
+          "events": {
+            "keys": [
+              0,
+              0
+            ],
+            "changes": 0,
+            "clicks": 0
+          }
+        }
+      },
+      "foregroundPreserved": true
+    }
+  ]
+}

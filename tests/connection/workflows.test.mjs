@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate as turn } from "node:timers/promises";
 import { chromium } from "../../spikes/connection/node_modules/playwright-core/index.mjs";
-import { allowed, createWorkflows, nextRun } from "../../extension/shared-tab/workflows.mjs";
+import { allowed, createPanelRefresh, createWorkflows, nextRun } from "../../extension/shared-tab/workflows.mjs";
 import { base64, encodeGif } from "../../extension/shared-tab/gif.mjs";
 import { record } from "../../extension/shared-tab/inspector.mjs";
 
@@ -22,14 +22,14 @@ async function simulatedPolicy(t) {
     if (previous) globalThis.chrome = previous;
     else delete globalThis.chrome;
   });
-  let changed;
+  let changed, onAlarm;
   const event = { addListener() {} };
   const local = {
     policy: { mode: "auto", paused: false },
     get: async (key) => ({ [key]: structuredClone(local[key]) }),
-    async set({ policy }) {
-      local.policy = structuredClone(policy);
-      changed({ policy: { newValue: local.policy } }, "local");
+    async set(values) {
+      Object.assign(local, structuredClone(values));
+      changed(Object.fromEntries(Object.keys(values).map((key) => [key, { newValue: local[key] }])), "local");
     },
   };
   globalThis.chrome = {
@@ -38,18 +38,127 @@ async function simulatedPolicy(t) {
       managed: { get: async () => ({}) },
       onChanged: { addListener: (listener) => (changed = listener) },
     },
-    alarms: { onAlarm: event },
+    alarms: { onAlarm: { addListener: (listener) => (onAlarm = listener) }, create: async () => {}, clear: async () => {} },
     runtime: { onStartup: event },
   };
   const stopAll = t.mock.fn();
-  const workflows = createWorkflows({ notify() {}, stopAll });
+  const workflows = createWorkflows({ notify() {}, stopAll, browserId: () => "test" });
   await workflows.ready;
-  return { workflows, local, stopAll };
+  return { workflows, local, stopAll, onAlarm };
 }
 
 const settings = { mode: "manual", allow: [], block: ["https://blocked.test"], trusted: [] };
 const apply = { action: "policy", ...settings, paused: false };
 const pause = { action: "pause", paused: true };
+
+test("panel reads history and shortcuts together while the active tab is still pending", async (t) => {
+  const { workflows, local } = await simulatedPolicy(t);
+  const tab = Promise.withResolvers();
+  chrome.tabs = { query: () => tab.promise };
+  const saved = { history: [{ id: "draft" }], shortcuts: [{ id: "summary" }] };
+  local.get = t.mock.fn(async () => structuredClone(saved));
+  const pending = workflows.panel({ action: "status" });
+  await turn();
+  assert.deepEqual(local.get.mock.calls.map(({ arguments: args }) => args), [[["history", "shortcuts"]]]);
+  tab.resolve([{ url: "https://example.org/private" }]);
+  const result = await pending;
+  assert.equal(result.origin, "https://example.org");
+  assert.deepEqual(result.history, saved.history);
+  assert.deepEqual(result.shortcuts, saved.shortcuts);
+  delete saved.history;
+  delete saved.shortcuts;
+  const fresh = await workflows.panel({ action: "status" });
+  assert.deepEqual(fresh.history, []);
+  assert.deepEqual(fresh.shortcuts, []);
+});
+
+test("panel send rechecks the tab and origin after history, even for two tabs on one site", async (t) => {
+  const { workflows, local } = await simulatedPolicy(t);
+  const original = { id: 17, url: "https://example.org/private" };
+  let active = original;
+  chrome.tabs = { query: async () => [active] };
+  chrome.runtime.connectNative = t.mock.fn();
+  const { tabId, origin } = await workflows.panel({ action: "status" });
+  assert.equal(tabId, original.id);
+  const send = { action: "send", target: { tabId, origin }, prompt: "Review this page" };
+  const waiting = Promise.withResolvers();
+  local.get = async () => waiting.promise;
+  const job = workflows.panel({ ...send, id: "saved" });
+  await turn();
+  active = { ...original, id: 18 };
+  waiting.resolve({ history: [{ id: "saved", thread: "test" }] });
+  await assert.rejects(job, /selected tab changed/);
+  for (const tab of [
+    { ...original, url: "https://another.example/" },
+    { ...original, incognito: true },
+    { ...original, pendingUrl: "https://another.example/" },
+    undefined,
+  ]) {
+    active = tab;
+    await assert.rejects(workflows.panel(send), /selected tab changed/);
+  }
+  assert.equal(chrome.runtime.connectNative.mock.callCount(), 0);
+});
+
+test("panel tab checks keep target details out of native messages and history", async (t) => {
+  const { workflows, local } = await simulatedPolicy(t);
+  const postMessage = t.mock.fn();
+  let complete;
+  chrome.tabs = { query: async () => [{ id: 17, url: "https://example.org/private" }] };
+  chrome.runtime.connectNative = () => ({
+    onDisconnect: { addListener() {} },
+    onMessage: { addListener: (listener) => (complete = listener) },
+    postMessage,
+    disconnect() {},
+  });
+  const send = { action: "send", prompt: "Review this page" };
+  await workflows.panel({ ...send, target: { tabId: 17, origin: "https://example.org" } });
+  const [message] = postMessage.mock.calls[0].arguments;
+  assert.equal(message.direct, true);
+  await complete({ type: "answer", text: "Done" });
+  assert.doesNotMatch(JSON.stringify([message, local.history]), /tabId|target|example\.org/);
+  delete chrome.tabs;
+  await workflows.panel(send);
+  assert.equal(postMessage.mock.callCount(), 2);
+});
+
+test("a burst during a status read needs just one more read and shows the latest review", async (t) => {
+  const pending = Promise.withResolvers();
+  const read = t.mock.fn(async () => ({ reviewing: true }));
+  read.mock.mockImplementationOnce(() => pending.promise);
+  const rendered = [];
+  const { update } = createPanelRefresh(read, (value) => rendered.push(value));
+  const first = update();
+  await turn();
+  for (let i = 0; i < 25; i++) update();
+  assert.equal(read.mock.callCount(), 1);
+  pending.resolve({ reviewing: false });
+  await first;
+  assert.equal(read.mock.callCount(), 2);
+  assert.deepEqual(rendered, [{ reviewing: true }]);
+  await Promise.all(Array.from({ length: 25 }, () => update()));
+  assert.equal(read.mock.callCount(), 3);
+});
+
+test("explicit refresh bypasses a stalled update, discards its error and recovers after failure", async (t) => {
+  const pending = Promise.withResolvers();
+  const read = t.mock.fn(async () => ({ paused: true }));
+  read.mock.mockImplementationOnce(() => pending.promise);
+  const rendered = [];
+  const { refresh, update } = createPanelRefresh(read, (value) => rendered.push(value));
+  const old = update();
+  await turn();
+  update();
+  await refresh();
+  pending.reject(Error("obsolete"));
+  await old;
+  assert.equal(read.mock.callCount(), 2);
+  assert.deepEqual(rendered, [{ paused: true }]);
+  read.mock.mockImplementationOnce(async () => { throw Error("unavailable"); });
+  await assert.rejects(update(), /unavailable/);
+  await update();
+  assert.equal(rendered.length, 2);
+});
 
 for (const [first, second] of [[pause, apply], [apply, pause]]) {
   test(`concurrent ${first.action} then ${second.action} preserves both settings and pause`, async (t) => {
@@ -98,6 +207,85 @@ test("failed pause keeps access closed and later policy writes can recover", asy
   assert.equal(local.policy.paused, true);
   await workflows.panel({ action: "pause", paused: false });
   assert.equal(workflows.check("https://example.org"), true);
+});
+
+const shortcut = {
+  id: "one", name: "Morning", prompt: "Review my schedule.",
+  schedule: { repeat: "daily", start: "2031-02-03T09:00" },
+};
+for (const [change, edit] of [
+  ["deleted", { action: "delete" }],
+  ["unscheduled", { action: "save", schedule: null }],
+  ["rescheduled", { action: "save", schedule: { ...shortcut.schedule, repeat: "weekly" } }],
+  ["rewritten", { action: "save", prompt: "Different instructions." }],
+]) {
+  test(`${change} shortcuts cannot run from an in-flight or delayed old alarm`, async (t) => {
+    const { workflows, local, onAlarm } = await simulatedPolicy(t);
+    local.shortcuts = [structuredClone(shortcut)];
+    chrome.runtime.connectNative = t.mock.fn();
+    const delay = Promise.withResolvers();
+    const create = t.mock.fn(async () => {});
+    create.mock.mockImplementationOnce(() => delay.promise);
+    chrome.alarms.create = create;
+    const old = { name: "codex-task-one", scheduledTime: Date.now() - 1000 };
+    const firing = onAlarm(old);
+    await turn();
+    assert.equal(create.mock.callCount(), 1);
+    await workflows.panel({ ...shortcut, ...edit });
+    delay.resolve();
+    await firing;
+    await onAlarm(old);
+    assert.equal(chrome.runtime.connectNative.mock.callCount(), 0);
+  });
+}
+
+test("the old alarm stays inactive while an edit is being written", async (t) => {
+  const { workflows, local, onAlarm } = await simulatedPolicy(t);
+  local.shortcuts = [structuredClone(shortcut)];
+  chrome.runtime.connectNative = t.mock.fn();
+  const writing = Promise.withResolvers();
+  const set = local.set;
+  local.set = async (values) => {
+    await writing.promise;
+    await set(values);
+  };
+  const saving = workflows.panel({ ...shortcut, action: "save", schedule: null });
+  await turn();
+  await onAlarm({ name: "codex-task-one", scheduledTime: Date.now() });
+  writing.resolve();
+  await saving;
+  assert.equal(chrome.runtime.connectNative.mock.callCount(), 0);
+});
+
+test("a current scheduled shortcut runs once without a direct user grant and rearms", async (t) => {
+  const { workflows, local, onAlarm } = await simulatedPolicy(t);
+  const event = { addListener() {} };
+  const postMessage = t.mock.fn();
+  chrome.runtime.connectNative = () => ({ onDisconnect: event, onMessage: event, postMessage });
+  chrome.alarms.create = t.mock.fn(async () => {});
+  await workflows.panel({ ...shortcut, action: "save" });
+  const [item] = local.shortcuts;
+  const alarm = { name: "codex-task-" + item.id, scheduledTime: item.scheduledSince + 1000 };
+  await Promise.all([onAlarm(alarm), onAlarm(alarm)]);
+  assert.equal(chrome.alarms.create.mock.callCount(), 2);
+  assert.equal(postMessage.mock.callCount(), 1);
+  const [sent] = postMessage.mock.calls[0].arguments;
+  assert.equal(sent.prompt, shortcut.prompt);
+  assert.equal(sent.scheduled, true);
+  assert.equal(sent.direct, undefined);
+});
+
+test("a skipped Sydney clock hour affects just the transition day", (t) => {
+  const zone = process.env.TZ;
+  t.after(() => {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  });
+  process.env.TZ = "Australia/Sydney";
+  const schedule = { repeat: "daily", start: "2026-10-03T02:30" };
+  const skipped = nextRun(schedule, Date.parse("2026-10-03T12:00"));
+  assert.equal(skipped, Date.parse("2026-10-04T03:30"));
+  assert.equal(nextRun(schedule, skipped), Date.parse("2026-10-05T02:30"));
 });
 
 test("schedules preserve local time, weekday and calendar day through a short month", () => {

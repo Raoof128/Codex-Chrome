@@ -196,6 +196,8 @@ def _form(args: dict) -> bool:
         seen.add(field["ref"])
         if "text" in field:
             ok = valid_plain(field["text"], 8000)
+        elif "spin" in field:
+            ok = type(field["spin"]) is int and 0 <= field["spin"] <= 59
         elif "option" in field:
             ok = valid_text(field["option"], 140)
         else:

@@ -1,7 +1,7 @@
 PYTHON ?= .venv/bin/python
 PACK = codex-chrome-agent-pack-v3
 
-.PHONY: check e2e ui-audit smoke fixture-probes mcp-smoke host-smoke browser-smoke browser-model-smoke main-chrome-smoke shared-tab-smoke automatic-tab-smoke shared-tab-model-smoke extractor-model-smoke workflow-model-smoke package panel
+.PHONY: check e2e ui-audit smoke fixture-probes mcp-smoke host-smoke browser-smoke browser-model-smoke main-chrome-smoke shared-tab-smoke automatic-tab-smoke options-smoke control-latency settings-latency shared-tab-model-smoke extractor-model-smoke workflow-model-smoke package skill-zip panel
 
 check:
 	$(PYTHON) -B $(PACK)/validate_pack.py --check-integrity
@@ -63,6 +63,15 @@ shared-tab-smoke:
 automatic-tab-smoke:
 	node tests/shared_tab_smoke.mjs --automatic
 
+options-smoke:
+	node tests/shared_tab_smoke.mjs --options
+
+control-latency:
+	node tests/shared_tab_smoke.mjs --options --latency
+
+settings-latency:
+	node tests/shared_tab_smoke.mjs --options --settings-latency
+
 shared-tab-model-smoke:
 	$(PYTHON) -B tests/automatic_browser_codex.py --share
 
@@ -71,6 +80,9 @@ extractor-model-smoke:
 
 workflow-model-smoke:
 	node tests/shared_tab_smoke.mjs --automatic --workflow-model
+
+skill-zip:
+	$(PYTHON) -B scripts/package_skill.py
 
 package:
 	$(PYTHON) -B scripts/package.py

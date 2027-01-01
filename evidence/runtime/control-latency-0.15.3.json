@@ -1,0 +1,520 @@
+{
+  "test": "control-latency",
+  "environment": "isolated-loopback",
+  "model": null,
+  "measurement": "MCP client round trip in ms including the synthetic page delay. Warm-ups excluded.",
+  "baseline": [
+    {
+      "serverVersion": "0.15.2",
+      "browser": "Chrome/159.0.8154.6",
+      "separate": {
+        "n": 9,
+        "calls": 18,
+        "medianMs": 414.2,
+        "minMs": 150.6,
+        "maxMs": 918.6,
+        "samples": [
+          {
+            "delayMs": 50,
+            "actualMs": 53.5,
+            "ms": 150.6,
+            "calls": 2
+          },
+          {
+            "delayMs": 160,
+            "actualMs": 164.1,
+            "ms": 406.2,
+            "calls": 2
+          },
+          {
+            "delayMs": 395,
+            "actualMs": 400.4,
+            "ms": 917,
+            "calls": 2
+          },
+          {
+            "delayMs": 50,
+            "actualMs": 52.8,
+            "ms": 157.9,
+            "calls": 2
+          },
+          {
+            "delayMs": 160,
+            "actualMs": 163.9,
+            "ms": 414.2,
+            "calls": 2
+          },
+          {
+            "delayMs": 395,
+            "actualMs": 400.6,
+            "ms": 917.1,
+            "calls": 2
+          },
+          {
+            "delayMs": 50,
+            "actualMs": 52.5,
+            "ms": 154.8,
+            "calls": 2
+          },
+          {
+            "delayMs": 160,
+            "actualMs": 164.2,
+            "ms": 418,
+            "calls": 2
+          },
+          {
+            "delayMs": 395,
+            "actualMs": 402.7,
+            "ms": 918.6,
+            "calls": 2
+          }
+        ]
+      },
+      "form": {
+        "n": 5,
+        "calls": 5,
+        "medianMs": 840.1,
+        "minMs": 836.1,
+        "maxMs": 840.8,
+        "samples": [
+          {
+            "ms": 839,
+            "calls": 1
+          },
+          {
+            "ms": 836.1,
+            "calls": 1
+          },
+          {
+            "ms": 840.1,
+            "calls": 1
+          },
+          {
+            "ms": 840.8,
+            "calls": 1
+          },
+          {
+            "ms": 840.1,
+            "calls": 1
+          }
+        ]
+      }
+    },
+    {
+      "serverVersion": "0.15.2",
+      "browser": "Chrome/159.0.8154.6",
+      "separate": {
+        "n": 9,
+        "calls": 18,
+        "medianMs": 417.5,
+        "minMs": 152.3,
+        "maxMs": 931.4,
+        "samples": [
+          {
+            "delayMs": 50,
+            "actualMs": 53.5,
+            "ms": 152.3,
+            "calls": 2
+          },
+          {
+            "delayMs": 160,
+            "actualMs": 163.5,
+            "ms": 411.1,
+            "calls": 2
+          },
+          {
+            "delayMs": 395,
+            "actualMs": 397.6,
+            "ms": 909.7,
+            "calls": 2
+          },
+          {
+            "delayMs": 50,
+            "actualMs": 52.5,
+            "ms": 159.3,
+            "calls": 2
+          },
+          {
+            "delayMs": 160,
+            "actualMs": 163.8,
+            "ms": 417.5,
+            "calls": 2
+          },
+          {
+            "delayMs": 395,
+            "actualMs": 400.2,
+            "ms": 931.4,
+            "calls": 2
+          },
+          {
+            "delayMs": 50,
+            "actualMs": 53.1,
+            "ms": 156.3,
+            "calls": 2
+          },
+          {
+            "delayMs": 160,
+            "actualMs": 164,
+            "ms": 419,
+            "calls": 2
+          },
+          {
+            "delayMs": 395,
+            "actualMs": 402.2,
+            "ms": 914.4,
+            "calls": 2
+          }
+        ]
+      },
+      "form": {
+        "n": 5,
+        "calls": 5,
+        "medianMs": 839.5,
+        "minMs": 838.3,
+        "maxMs": 840.4,
+        "samples": [
+          {
+            "ms": 838.3,
+            "calls": 1
+          },
+          {
+            "ms": 839.8,
+            "calls": 1
+          },
+          {
+            "ms": 839.5,
+            "calls": 1
+          },
+          {
+            "ms": 838.3,
+            "calls": 1
+          },
+          {
+            "ms": 840.4,
+            "calls": 1
+          }
+        ]
+      }
+    }
+  ],
+  "candidate": [
+    {
+      "serverVersion": "0.15.3",
+      "browser": "Chrome/159.0.8154.6",
+      "separate": {
+        "n": 9,
+        "calls": 18,
+        "medianMs": 420.3,
+        "minMs": 146.1,
+        "maxMs": 918.5,
+        "samples": [
+          {
+            "delayMs": 50,
+            "actualMs": 51.7,
+            "ms": 146.1,
+            "calls": 2
+          },
+          {
+            "delayMs": 160,
+            "actualMs": 163.5,
+            "ms": 420.8,
+            "calls": 2
+          },
+          {
+            "delayMs": 395,
+            "actualMs": 401.2,
+            "ms": 916.5,
+            "calls": 2
+          },
+          {
+            "delayMs": 50,
+            "actualMs": 53.2,
+            "ms": 155.5,
+            "calls": 2
+          },
+          {
+            "delayMs": 160,
+            "actualMs": 163.5,
+            "ms": 408.6,
+            "calls": 2
+          },
+          {
+            "delayMs": 395,
+            "actualMs": 401.7,
+            "ms": 918.5,
+            "calls": 2
+          },
+          {
+            "delayMs": 50,
+            "actualMs": 52.4,
+            "ms": 160.9,
+            "calls": 2
+          },
+          {
+            "delayMs": 160,
+            "actualMs": 163,
+            "ms": 420.3,
+            "calls": 2
+          },
+          {
+            "delayMs": 395,
+            "actualMs": 400.5,
+            "ms": 915.5,
+            "calls": 2
+          }
+        ]
+      },
+      "combined": {
+        "n": 9,
+        "calls": 9,
+        "medianMs": 183.1,
+        "minMs": 63.4,
+        "maxMs": 426,
+        "samples": [
+          {
+            "delayMs": 50,
+            "actualMs": 51.4,
+            "ms": 63.4,
+            "calls": 1
+          },
+          {
+            "delayMs": 160,
+            "actualMs": 164.6,
+            "ms": 183.4,
+            "calls": 1
+          },
+          {
+            "delayMs": 395,
+            "actualMs": 400.1,
+            "ms": 425.1,
+            "calls": 1
+          },
+          {
+            "delayMs": 50,
+            "actualMs": 53.3,
+            "ms": 72.8,
+            "calls": 1
+          },
+          {
+            "delayMs": 160,
+            "actualMs": 164,
+            "ms": 182.5,
+            "calls": 1
+          },
+          {
+            "delayMs": 395,
+            "actualMs": 398.9,
+            "ms": 420.2,
+            "calls": 1
+          },
+          {
+            "delayMs": 50,
+            "actualMs": 53,
+            "ms": 70.8,
+            "calls": 1
+          },
+          {
+            "delayMs": 160,
+            "actualMs": 164.4,
+            "ms": 183.1,
+            "calls": 1
+          },
+          {
+            "delayMs": 395,
+            "actualMs": 400.2,
+            "ms": 426,
+            "calls": 1
+          }
+        ]
+      },
+      "form": {
+        "n": 5,
+        "calls": 5,
+        "medianMs": 505,
+        "minMs": 489.2,
+        "maxMs": 508.8,
+        "samples": [
+          {
+            "ms": 489.2,
+            "calls": 1
+          },
+          {
+            "ms": 507.2,
+            "calls": 1
+          },
+          {
+            "ms": 508.8,
+            "calls": 1
+          },
+          {
+            "ms": 505,
+            "calls": 1
+          },
+          {
+            "ms": 504.3,
+            "calls": 1
+          }
+        ]
+      }
+    },
+    {
+      "serverVersion": "0.15.3",
+      "browser": "Chrome/159.0.8154.6",
+      "separate": {
+        "n": 9,
+        "calls": 18,
+        "medianMs": 418.8,
+        "minMs": 153.6,
+        "maxMs": 920.8,
+        "samples": [
+          {
+            "delayMs": 50,
+            "actualMs": 53.3,
+            "ms": 153.6,
+            "calls": 2
+          },
+          {
+            "delayMs": 160,
+            "actualMs": 163.2,
+            "ms": 418.8,
+            "calls": 2
+          },
+          {
+            "delayMs": 395,
+            "actualMs": 401.1,
+            "ms": 915.8,
+            "calls": 2
+          },
+          {
+            "delayMs": 50,
+            "actualMs": 53.2,
+            "ms": 155.8,
+            "calls": 2
+          },
+          {
+            "delayMs": 160,
+            "actualMs": 163.6,
+            "ms": 418.6,
+            "calls": 2
+          },
+          {
+            "delayMs": 395,
+            "actualMs": 402.9,
+            "ms": 920.8,
+            "calls": 2
+          },
+          {
+            "delayMs": 50,
+            "actualMs": 53.5,
+            "ms": 163.1,
+            "calls": 2
+          },
+          {
+            "delayMs": 160,
+            "actualMs": 164.1,
+            "ms": 423.6,
+            "calls": 2
+          },
+          {
+            "delayMs": 395,
+            "actualMs": 402.5,
+            "ms": 917.8,
+            "calls": 2
+          }
+        ]
+      },
+      "combined": {
+        "n": 9,
+        "calls": 9,
+        "medianMs": 184,
+        "minMs": 70,
+        "maxMs": 425.6,
+        "samples": [
+          {
+            "delayMs": 50,
+            "actualMs": 53.1,
+            "ms": 70,
+            "calls": 1
+          },
+          {
+            "delayMs": 160,
+            "actualMs": 164.9,
+            "ms": 184,
+            "calls": 1
+          },
+          {
+            "delayMs": 395,
+            "actualMs": 400.4,
+            "ms": 425.6,
+            "calls": 1
+          },
+          {
+            "delayMs": 50,
+            "actualMs": 52.4,
+            "ms": 71.7,
+            "calls": 1
+          },
+          {
+            "delayMs": 160,
+            "actualMs": 164.6,
+            "ms": 189,
+            "calls": 1
+          },
+          {
+            "delayMs": 395,
+            "actualMs": 398.7,
+            "ms": 425.2,
+            "calls": 1
+          },
+          {
+            "delayMs": 50,
+            "actualMs": 52.9,
+            "ms": 70.9,
+            "calls": 1
+          },
+          {
+            "delayMs": 160,
+            "actualMs": 162.7,
+            "ms": 182.5,
+            "calls": 1
+          },
+          {
+            "delayMs": 395,
+            "actualMs": 400.1,
+            "ms": 425.4,
+            "calls": 1
+          }
+        ]
+      },
+      "form": {
+        "n": 5,
+        "calls": 5,
+        "medianMs": 500.6,
+        "minMs": 491.1,
+        "maxMs": 510.8,
+        "samples": [
+          {
+            "ms": 502.2,
+            "calls": 1
+          },
+          {
+            "ms": 492.5,
+            "calls": 1
+          },
+          {
+            "ms": 500.6,
+            "calls": 1
+          },
+          {
+            "ms": 491.1,
+            "calls": 1
+          },
+          {
+            "ms": 510.8,
+            "calls": 1
+          }
+        ]
+      }
+    }
+  ]
+}

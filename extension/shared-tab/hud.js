@@ -318,6 +318,11 @@
     clearTimeout(release);
     // A worker that died mid-action must not leave the display hidden.
     release = setTimeout(() => { conceals.length = 0; apply(); }, 20000);
+    // Flush the dock's visibility for hit testing before the worker probes
+    // the target again. Hidden tabs can suspend animation frames indefinitely.
+    // Screenshots and recordings still need the full paint barrier below.
+    if (input === true && ui && getComputedStyle(ui.pill.parentElement).visibility === "hidden")
+      return Promise.resolve();
     return painted();
   }
 

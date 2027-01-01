@@ -111,13 +111,13 @@ test("controlled inputs keep what was typed, and a value they put back is report
         if (value === tracked) return;
         tracked = value;
         if (input.id === "good") { window.state.good = value; return; }
-        const wait = {soon:0,late:30,later:120}[input.id];
+        const wait = {soon:0,late:30,delayed:60,later:120}[input.id];
         setTimeout(() => { input.value = ""; },wait);
       });
     }
   };
-  const html = '<label>Good <input id="good"></label><label>Soon <input id="soon"></label><label>Late <input id="late"></label><label>Later <input id="later"></label><label>After <input id="after"></label>';
-  for (const label of ["Soon","Late"]) {
+  const html = '<label>Good <input id="good"></label><label>Soon <input id="soon"></label><label>Late <input id="late"></label><label>Delayed <input id="delayed"></label><label>Later <input id="later"></label><label>After <input id="after"></label>';
+  for (const label of ["Soon","Late","Delayed"]) {
     const {page,fill,values} = await fixture(t,html,controlled);
     const result = await fill([["Good",{text:"yes"}],[label,{text:"PRIVATE"}],["After",{text:"never"}]]);
     assert.equal(result.data.status,"incomplete");
@@ -167,6 +167,18 @@ test("a first dropdown without the option refuses the form", async t => {
   assert.equal(result.ok,false);
   assert.match(result.error,/Field 1 \(City\).*Nothing was changed/);
   assert.equal((await values()).street,"");
+});
+
+test("a matching parent still fires change when a later dropdown needs its options", async t => {
+  const {fill,values} = await fixture(t,dependent,() => {
+    document.querySelector("#country").value = "Iran";
+    document.querySelector("#country").onchange = () => {
+      document.querySelector("#city").innerHTML = "<option>Shiraz</option>";
+    };
+  });
+  const result = await fill([["Country",{option:"Iran"}],["City",{option:"Shiraz"}],["Street",{text:"Hafez"}]]);
+  assert.deepEqual(statuses(result),["done","unchanged","done"]);
+  assert.deepEqual(await values(),{country:"Iran",city:"Shiraz",street:"Hafez"});
 });
 
 test("a protected, stale, submitting or unsupported field refuses the whole form before any change", async t => {
@@ -378,4 +390,226 @@ test("tab_locate keeps literal matches and ranks the safe list for descriptions"
   assert.equal(pending.label,"Settings");
   await ui({ui:"decision",token:pending.token,allow:false});
   assert.equal((await answer(id)).ok,false);
+});
+
+test("one form sets two keyboard-only clock segments and verifies both", async t => {
+  const {fields,ctx,fill,values,state} = await fixture(t,`
+    <input id=h aria-label="Hours" role="spinbutton" value="00" aria-valuemax="23">
+    <input id=m aria-label="Minutes" role="spinbutton" value="12" aria-valuemax="59">`, () => {
+    for (const el of document.querySelectorAll("input")) el.onkeydown = event => {
+      const delta = event.key === "ArrowUp" ? 1 : -1;
+      el.value = String(Number(el.value) + delta).padStart(2,"0");
+    };
+  });
+  const command = {fields:await fields([["Hours",{spin:14}],["Minutes",{spin:0}]])};
+  const review = await form.prepare(ctx,command);
+  assert.deepEqual(review.data.fields.map(field=>field.value),["14","0"]);
+  assert.deepEqual(await values(),{h:"00",m:"12"});
+  const result = await fill(null,command);
+  assert.equal(result.data.status,"filled");
+  assert.equal(state.sent.length,2);
+  assert.deepEqual(await values(),{h:"14",m:"00"});
+  assert.ok(!JSON.stringify(result).includes('"14"'));
+});
+
+test("spin refuses the entire form on invalid range and stops on ignored keys or focus loss", async t => {
+  const {fields,ctx,fill,values,page} = await fixture(t,`
+    <input id=h aria-label="Hours" role="spinbutton" value="02" aria-valuemax="23">
+    <input id=m aria-label="Minutes" role="spinbutton" value="12">
+    <input id=plain aria-label="Plain" value="00">`);
+  for (const [label,n] of [["Hours",24],["Plain",1],["Minutes",-1],["Hours",true]]) {
+    const command = {fields:await fields([["Minutes",{spin:10}],[label,{spin:n}]])};
+    assert.equal((await form.prepare(ctx,command)).ok,false);
+  }
+  await page.evaluate(()=>{window.calls=0;document.querySelector("#h").onkeydown=()=>window.calls++});
+  for (const move of [false,true]) {
+    if (move) await page.evaluate(()=>{document.querySelector("#h").onkeydown=()=>{
+      window.calls++;document.querySelector("#m").focus();
+    }});
+    const result = await fill([["Hours",{spin:14}],["Minutes",{spin:0}]]);
+    assert.equal(result.data.status,"incomplete");
+    assert.equal(result.data.fields[1].status,"not_attempted");
+    assert.equal(await page.evaluate(()=>window.calls),move?2:1);
+    assert.deepEqual(await values(),{h:"02",m:"12",plain:"00"});
+  }
+});
+
+test("one reviewed three-field form reuses fresh rows without losing verification", async t => {
+  const {ctx,fields,values} = await fixture(t,`
+    <label>Title <input id="title"></label>
+    <label>Size <select id="size"><option>Small</option><option>Large</option></select></label>
+    <label><input id="extra" type="checkbox" checked> Extra</label>`);
+  const command = {fields:await fields([
+    ["Title",{text:"Draft"}],["Size",{option:"Large"}],["Extra",{checked:false}]
+  ])};
+  const phases = [];
+  const page = ctx.page;
+  ctx.page = async (phase,request) => {
+    phases.push(phase === "probe" ? request.end ? "end" : request.expect ? "verify" : request.preflight ? "preflight" : "look" : phase);
+    return page(phase,request);
+  };
+  const start = performance.now();
+  assert.ok((await form.prepare(ctx,command)).ok);
+  assert.deepEqual(statuses(await form.run(ctx,command)),["done","done","done"]);
+  t.diagnostic(`${phases.length} page calls in ${Math.round(performance.now()-start)} ms including verification`);
+  assert.deepEqual(await values(),{title:"Draft",size:"Large",extra:false});
+  assert.deepEqual(phases,["preflight","preflight","apply","verify","apply","verify","apply","verify","verify","end"]);
+});
+
+test("a changed checkbox is rechecked before skipping and stops subsequent changes", async t => {
+  const {ctx,fields,values,page} = await fixture(t,`
+    <label><input type="checkbox" id="keep" checked> Keep</label>
+    <label>Title <input id="title"></label>`);
+  const command = {fields:await fields([["Keep",{checked:true}],["Title",{text:"Do not write"}]])};
+  const original = ctx.page;
+  ctx.page = async (phase,request) => {
+    const reply = await original(phase,request);
+    if (phase === "probe" && request.preflight)
+      await page.locator("#keep").evaluate(el => { el.checked = false; });
+    return reply;
+  };
+  assert.deepEqual(statuses(await form.run(ctx,command)),["failed","not_attempted"]);
+  assert.deepEqual(await values(),{keep:false,title:""});
+});
+
+test("a field limit changed during review blocks all writes on the second page pass", async t => {
+  const {ctx,fields,values,page,state} = await fixture(t,`
+    <label>Title <input id="title"></label><label>Note <input id="note"></label>`);
+  const command = {fields:await fields([["Title",{text:"Draft"}],["Note",{text:"PRIVATE"}]])};
+  assert.ok((await form.prepare(ctx,command)).ok);
+  await page.locator("#note").evaluate(el => { el.maxLength = 2; });
+  const result = await form.run(ctx,command);
+  assert.equal(result.ok,false);
+  assert.match(result.error,/Field 2 \(Note\).*limits.*Nothing was changed/);
+  assert.doesNotMatch(result.error,/PRIVATE/);
+  assert.equal(state.sent.length,0);
+  assert.deepEqual(await values(),{title:"",note:""});
+});
+
+test("preflight checks ambiguous matching options and typed fields before any write", async t => {
+  const {fill,state,values} = await fixture(t,`
+    <label>Title <input id="title"></label>
+    <label>Size <select><option>Large</option><option>Large</option></select></label>
+    <label>Start <input type="date" min="2026-01-01"></label>`);
+  for (const [field,reason] of [
+    [["Size",{option:"Large"}],/unambiguous/],
+    [["Start",{text:"2025-12-31"}],/accepts values/],
+    [["Start",{text:"invalid"}],/YYYY-MM-DD/]
+  ]) {
+    const result = await fill([["Title",{text:"Draft"}],field]);
+    assert.equal(result.ok,false);
+    assert.match(result.error,reason);
+  }
+  assert.equal(state.sent.length,0);
+  assert.equal((await values()).title,"");
+});
+
+test("matching clock and dropdown skip events while ordinary text always dispatches", async t => {
+  const {page,fill,values} = await fixture(t,`
+    <label>Title <input id="title" value="Draft"></label>
+    <input id="time" role="spinbutton" aria-label="Hours" value="02">
+    <label>Size <select id="size"><option>Small</option><option>Large</option></select></label>
+    <label>Note <input id="note"></label>`,() => {
+    window.events = [];
+    for (const type of ["focus","input","change","keydown"])
+      document.addEventListener(type,event => window.events.push([type,event.target.id]),true);
+  });
+  const result = await fill([["Title",{text:"Draft"}],["Hours",{spin:2}],["Size",{option:"Small"}],["Note",{text:"ok"}]]);
+  assert.deepEqual(statuses(result),["done","unchanged","unchanged","done"]);
+  assert.equal(result.data.done,4);
+  assert.deepEqual(await values(),{title:"Draft",time:"02",size:"Small",note:"ok"});
+  assert.deepEqual(await page.evaluate(() => window.events),[
+    ["input","title"],["change","title"],["input","note"],["change","note"]
+  ]);
+});
+
+test("a matching clock or dropdown must still be valid at dispatch", async t => {
+  for (const field of [["Hours",{spin:2}],["Size",{option:"Small"}]]) {
+    const {page,fill,state,values} = await fixture(t,`
+      <input id="time" role="spinbutton" aria-label="Hours" value="02">
+      <label>Size <select id="size"><option>Small</option><option>Large</option></select></label>
+      <label>Note <input id="note"></label>`);
+    state.before = () => page.evaluate(() => {
+      document.querySelector("#time").setAttribute("aria-valuemax","1");
+      document.querySelector("#size").selectedIndex = 1;
+    });
+    const result = await fill([field,["Note",{text:"Never"}]]);
+    assert.deepEqual(statuses(result),["failed","not_attempted"]);
+    assert.equal((await values()).note,"");
+  }
+});
+
+test("a skipped option is included in the final check for later changes", async t => {
+  const {fill} = await fixture(t,`
+    <label>Size <select id="size"><option>Small</option><option>Large</option></select></label>
+    <label>Note <input id="note"></label>`,() => {
+    document.querySelector("#note").onchange = () => { document.querySelector("#size").selectedIndex = 1; };
+  });
+  const result = await fill([["Size",{option:"Small"}],["Note",{text:"ok"}]]);
+  assert.deepEqual(statuses(result),["failed","done"]);
+  assert.match(result.data.fields[0].reason,/did not keep/);
+});
+
+test("verification requests only the rows needed until the next write", async t => {
+  const {ctx,fill} = await fixture(t,`
+    <label>Title <input></label>
+    <label><input type=checkbox checked> Keep</label>
+    <label>Summary <input></label>
+    <label>Notes <input></label>
+    <label>Other <input></label>`);
+  const page = ctx.page;
+  const pending = [];
+  ctx.page = async (phase,request) => {
+    if (phase === "probe" && request.expect) pending.push(request.refs.length);
+    return page(phase,request);
+  };
+  const result = await fill([["Title",{text:"A"}],["Keep",{checked:true}],["Summary",{text:"B"}],
+    ["Notes",{text:"C"}],["Other",{text:"D"}]]);
+  assert.deepEqual(statuses(result),["done","unchanged","done","done","done"]);
+  assert.deepEqual(pending,[2,1,1,0,0]);
+});
+
+test("an unverifiable skipped toggle cannot yield a successful form", async t => {
+  const {ctx,fill,state} = await fixture(t,'<label><input type=checkbox checked> Keep</label>');
+  const page = ctx.page;
+  ctx.page = async (phase,request) => {
+    if (phase === "probe" && request.expect) throw Error("page gone");
+    return page(phase,request);
+  };
+  const result = await fill([["Keep",{checked:true}]]);
+  assert.equal(result.data.status,"incomplete");
+  assert.deepEqual(statuses(result),["unknown"]);
+  assert.equal(state.sent.length,0);
+});
+
+test("read-only and mixed settings cannot be changed even if state changes during review",async t=>{
+  const {page,run,ctx,fields,state}=await fixture(t,`
+    <input type="checkbox" aria-label="All">
+    <button role="switch" aria-label="Sync" aria-checked="false"></button>
+    <select aria-label="Colour"><option>Red</option><option>Green</option></select>
+    <input type="checkbox" aria-label="Flag">
+    <input type="checkbox" aria-label="Partial">`);
+  const command={fields:await fields([["All",{checked:true}],["Sync",{checked:true}],
+    ["Colour",{option:"Green"}],["Flag",{checked:true}],["Partial",{checked:true}]])};
+  assert.equal((await form.prepare(ctx,command)).ok,true);
+  await page.evaluate(()=>{
+    document.querySelector("input").indeterminate=true;
+    for(const label of ["Sync","Colour","Flag"])
+      document.querySelector('[aria-label="'+label+'"]').setAttribute("aria-readonly","true");
+    document.querySelector('[aria-label="Partial"]').setAttribute("aria-checked","mixed");
+  });
+  assert.equal((await form.run(ctx,command)).ok,false);
+  assert.equal(state.sent.length,0);
+  const result=(await run("read",{op:"read"})).data;
+  assert.deepEqual(result.controls,[]);
+  assert.deepEqual(Object.fromEntries(result.unavailable.map(row=>[row.label,row.reason])),
+    {All:"unsupported",Sync:"readonly",Colour:"readonly",Flag:"readonly",Partial:"unsupported"});
+});
+
+test("an indeterminate toggle fails the final value check",async t=>{
+  const {fill}=await fixture(t,'<input type="checkbox" aria-label="Everything">',()=>{
+    const box=document.querySelector('input');
+    box.onchange=()=>{box.indeterminate=true;};
+  });
+  assert.deepEqual(statuses(await fill([["Everything",{checked:true}]])),["failed"]);
 });

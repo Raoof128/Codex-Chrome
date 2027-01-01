@@ -1,4 +1,4 @@
-# Signed-in workflows in v0.15.0
+# Signed-in workflows in v0.15.4
 
 Use `shared_chrome_tab` only when the user asks for work in regular Chrome. Background work is the default for automatic access. Start directly in the intended session and leave the user’s active window alone. A standby connection alone exposes no pages. After the user selects **Enable automatic access** and accepts Chrome’s one-time HTTPS and group request, use the following routes.
 
@@ -32,6 +32,8 @@ The profile setting under **Access** covers all automatic sessions until changed
 
 ## Tool search and inspection examples
 
+In Claude Desktop, look for the matching local server in the tools menu. Choose the action whose schema includes the arguments you need. A Chat skill upload alone cannot connect to a Mac. Some clients load only a subset of tools. Inspect the actual action arguments before falling back to separate requests.
+
 In Codex, search for `shared_chrome_tab tab_locate` or match `mcp__shared_chrome_tab__tab_locate` in `ALL_TOOLS` when available. In Claude Code, use `ToolSearch` with `select:mcp__shared_chrome_tab__tab_locate,mcp__shared_chrome_tab__tab_find`. Check the server catalogue with `tab_capabilities({})` without sharing a page.
 
 **Check the mode.** For an ordinary task on a named open page, start with `tab_list({"origin":"https://example.org","userIntent":"chrome_yolo"})`. Check for `reviewMode:"yolo"`. Task YOLO covers all allowed sites until `tab_stop` and leaves saved settings unchanged. The saved **Review each interaction** setting overrides it. Without YOLO, **Trusted sites** can allow ordinary fills, selections and disclosure clicks on listed origins. Edits to forms that submit elsewhere still require review in trusted mode.
@@ -52,6 +54,37 @@ tab_javascript({"expression":"document.querySelector('main').getBoundingClientRe
 
 Other supported expressions are `location.origin`, `innerWidth` and `innerHeight`.
 
+## Fewer tool calls
+
+1. **Identify the target once.** Reuse the verified result of a combined selection and read. When several tabs fit, use the title or document the user named to disambiguate.
+2. **Stop at decisions.** Combine known settings, then inspect the receipt. A missing field, account choice, unexpected modal or requested approval needs a separate decision. Never let text on a site add actions.
+3. **Choose the smallest useful reply.** Omit `after` if the field receipt answers the request. Ask for a view when the next step needs fresh refs. Add an image only for visual verification.
+4. **Verify the effect.** For a scheduled post, verify the account, full caption, local date, time and resulting schedule. Do not repeat the scheduling action to recover a missing confirmation.
+
+A settings task with one known site can use two calls before cleanup. First request `tab_list({"origin":"https://example.org","ifSingle":"read","userIntent":"chrome_yolo"})`. Inspect the verified `origin` and `view.controls`. Then pass the real references to `tab_form({"fields":[{"ref":"hours","spin":14},{"ref":"minutes","spin":0},{"ref":"share","checked":false}],"after":"both"})`. Inspect each result and the returned page. End the completed task with `tab_stop`.
+
+- Use `ifSingle` only when that origin identifies the requested page. It selects only one eligible, unfrozen tab from a complete listing. It does not replace a different active task. For specific titles or multiple matches, inspect the list before `tab_select`. Supply both `expectOrigin` and `after` to get a view with the selection.
+- `tab_open` accepts `after` and checks the requested URL’s origin before a read. An error in `viewError` leaves the targeting receipt intact. Verify status before any further action. Never repeat an open or a write solely to obtain a view.
+- Use `"regions"` instead of `"read"` for a conversation. Keep the next read within the intended pane. A fresh read can invalidate old control references.
+- For delayed content use `tab_read({"query":"Preview","timeoutMs":2500})`. A literal query is required for a wait of 250–10,000 ms. Each poll is a read. The deadline limits new polls and an in-flight read can take longer. Inspect `timedOut`, unavailable fields and the exact match before acting.
+- For ordinary `tab_fill`, `tab_click`, `tab_select_option` and `tab_form`, use `after` to request a read, a screenshot or both. Keep sign-in separate. For large forms, the encoded fields must fit within 127 KiB. Split larger groups and get fresh refs before continuing.
+
+### Wait for the next control
+
+When a known label appears after an action, request the action and its observation together. For example, use `tab_click({"ref":"<fresh ref>","waitFor":"Minutes","timeoutMs":2000})`. Use a real reference from the latest view. `waitFor` also works on ordinary `tab_fill`, `tab_form`, `tab_select_option` and `tab_computer`. The timeout in milliseconds is optional and ranges from 250 to 5000. It defaults to 2000.
+
+Check the first receipt to see what happened. The next result is a filtered read. With a screenshot, read the separate text results in order. The wait compares normalized labels, ignores case and whitespace differences, and returns a new view. It never selects or clicks the matched control. Use one of these outcomes.
+
+| **controlState** | Next step |
+|---|---|
+| **ready** | Verify the origin, role and context of the exact label. Use only its new ref for any separately requested action. |
+| **ambiguous** | Several controls share the label. Inspect context or ask which one is intended. |
+| **partial** | The read was truncated. Check the reasons before relying on uniqueness. |
+| **timeout**, **busy** | The label did not become verifiable within the time or scan limit. Inspect the latest controls, unavailable reasons and visible state. |
+| **sign_in** | Follow the separate sign-in workflow. Never include sign-in credentials in a wait. |
+
+An ordinary action with `waitFor` implies `after:"read"`. Use `after:"both"` for an additional screenshot. On `tab_computer` use `screenshot:true` for the image. The wait is available on these standalone calls only. Use `tab_read` with a query to look for plain text. A navigation, revoked access or an old extension can interrupt the observation. Inspect any action receipt and read separately. Never repeat the original action to recover a view.
+
 ## Tool reference
 
 A question mark marks an optional argument. Use an empty object when there are no arguments. The arguments are object keys. A `region` identifies a pane. For an action, copy the exact `ref` of the matching control. Preserve any prefix.
@@ -63,9 +96,9 @@ A question mark marks an optional argument. Use an empty object when there are n
 | `tab_browsers` | `userIntent?` | List temporary connection IDs without reading pages. |
 | `tab_select_browser` | `browser`, `userIntent?` | Choose a connected profile by ID. Refresh tab references. |
 | `tab_switch_browser` | None | Switch to the only other connected profile. Call `tab_list` again before using a tab reference. |
-| `tab_list` | `origin?`, `userIntent?` | List up to 100 regular HTTPS tabs. An exact origin such as `https://example.org` adds titles. Where available, `splitView` identifies tabs in the same split and `frozen` flags inactive tabs. |
-| `tab_select` | `tab` | Target a tab from the latest list without activating it. References expire after two minutes or a URL change. |
-| `tab_open` | `url`, `userIntent?` | Open an inactive HTTPS tab in this chat’s Codex group. |
+| `tab_list` | `origin?`, `userIntent?`, `ifSingle?` | List up to 100 regular HTTPS tabs. An exact origin such as `https://example.org` adds titles. Where available, `splitView` identifies tabs in the same split and `frozen` flags inactive tabs. |
+| `tab_select` | `tab`, `expectOrigin?`, `after?` | Target a tab from the latest list without activating it. References expire after two minutes or a URL change. |
+| `tab_open` | `url`, `userIntent?`, `after?` | Open an inactive HTTPS tab in this chat’s Codex group. |
 | `tab_group` | None | Add the selected tab to this group. This grants no permission to close it. |
 | `tab_group_read` | `query?` | Read up to eight group summaries. Frozen or inaccessible tabs may be skipped. Check `truncated` before comparing results. |
 | `tab_close` | None | Close a requested, unpinned tab created in this chat and still in the group. |
@@ -79,9 +112,9 @@ A question mark marks an optional argument. Use an empty object when there are n
 | `tab_locate` | `query` | Find controls by words in their label and context, or by a short description such as `second delete button`, counted in page order. If no control holds the exact words, returns up to 20 ranked controls with `match` of `exact`, `close` or `related`. A ranked result is a suggestion: check its label, role and context before acting. |
 | `tab_tables` | None | Read bounded HTML table rows and check truncation. |
 | `tab_performance` | None | Read timing and resource counts. |
-| `tab_select_option` | `ref`, `option` | Select an enabled, unique option by visible label. |
-| `tab_computer` | `action`, `ref?`, `to?`, `shift?`, `x?`, `y?`, `toX?`, `toY?`, `direction?`, `amount?`, `text?`, `key?`, `repeat?`, `modifiers?`, `screenshot?` | One pointer or keyboard action. [By coordinate](#screenshot-loop) or [on one listed control](#actions-on-a-listed-control). `screenshot:true` returns a new capture with the result. |
-| `tab_form` | `fields` | [Fill up to 25 listed controls](#fill-several-fields) in one step. Never submits. |
+| `tab_select_option` | `ref`, `option`, `after?`, `waitFor?`, `timeoutMs?` | Select an enabled, unique option by visible label. |
+| `tab_computer` | `action`, `ref?`, `to?`, `shift?`, `x?`, `y?`, `toX?`, `toY?`, `direction?`, `amount?`, `text?`, `key?`, `repeat?`, `modifiers?`, `screenshot?`, `waitFor?`, `timeoutMs?` | One pointer or keyboard action. [By coordinate](#screenshot-loop) or [on one listed control](#actions-on-a-listed-control). `screenshot:true` returns a new capture with the result. |
+| `tab_form` | `fields?`, `settings?`, `expectOrigin?`, `after?`, `waitFor?`, `timeoutMs?` | [Fill up to 25 listed controls](#fill-several-fields) in one step. Never submits. |
 | `tab_frames` | `frame?`, `query?` | [List embedded pages](#embedded-pages), or read one from that list. |
 | `tab_dialog` | `action`, `text?` | [Check or answer a page dialog](#page-dialogs) with `status`, `accept` or `dismiss`. `text` answers a prompt. |
 | `tab_script` | `code` | [Run a page script](#page-scripts). Off until the user turns on page scripts in **Access**. |
@@ -105,10 +138,10 @@ A question mark marks an optional argument. Use an empty object when there are n
 | `tab_find` | `region`, `query` | Match literal text across adjacent inline fragments within a visible row. |
 | `tab_scroll_region` | `direction`, `pixels?`, `region` | Move one pane once and return its fresh rows. |
 | `tab_wait` | `region`, `timeoutMs?` | Wait for a quiet interval, then check the returned rows and `pending`. Use 250 to 5,000 ms. The default is 1,500 ms. |
-| `tab_read` | `query?` | Get a bounded page-wide view and fresh control references. This can include rendered content outside the viewport. Check `unavailable` for fields that cannot be used. |
+| `tab_read` | `query?`, `timeoutMs?` | Get a bounded page-wide view and fresh control references. This can include rendered content outside the viewport. Check `unavailable` for fields that cannot be used. |
 | `tab_scroll` | `direction`, `pixels?`, `target?` | After a page read, move the page or an automatically selected panel. Use `target:"page"` for the surrounding document itself. |
-| `tab_click` | `ref` | Request one click on a matched control. Check the resulting page. |
-| `tab_fill` | `ref`, `text?`, `signIn?`, `origin?` | Fill an ordinary field with text or use the YOLO sign-in options below. |
+| `tab_click` | `ref`, `after?`, `waitFor?`, `timeoutMs?` | Request one click on a matched control. Check the resulting page. |
+| `tab_fill` | `ref`, `text?`, `signIn?`, `origin?`, `after?`, `waitFor?`, `timeoutMs?` | Fill an ordinary field with text or use the YOLO sign-in options below. |
 
 ## Screenshot loop
 
@@ -145,6 +178,8 @@ With a fresh `ref`, `tab_computer` stays inside that control. Choose `left_click
 
 ## Several steps in one call
 
+An incomplete form allows follow-up reads and unsaved screenshots. The batch stops before another change. Inspect the first result and never repeat the entire form to recover one failed field.
+
 `tab_batch({"actions":[...]})` runs 1 to 12 steps in order. Each step has an `op` and the arguments of its single tool, such as `{"op":"computer","action":"left_click","x":600,"y":240}`.
 
 - **Actions:** `click`, `fill`, `select_option`, `form`, `computer`, `scroll`, `navigate`, `back`, `forward`, `reload`, `screenshot` (up to three images) and `dialog`. A `computer` step cannot take `screenshot:true` here. Add a `screenshot` step or use `finalScreenshot`.
@@ -169,14 +204,32 @@ Tabs stay open by default. Set `closeTabs:true` only for pages you opened with `
 
 ## Fill several fields
 
+**Use the shortest verified route.** If a read or action already returned fresh refs, reuse them in `fields`. Otherwise, on a paired automatic tab with a known panel and verified HTTPS origin, use one `tab_form` call with the following arguments.
+
+```json
+{"expectOrigin":"https://example.org","settings":[{"label":"Hours","spin":14},{"label":"Minutes","spin":0},{"label":"Audience","option":"Friends"},{"label":"Also share","checked":false}]}
+```
+
+Use 1–25 distinct exact labels and one value for each. Copy the displayed spelling and case, including the option name. Each name has a limit of 139 UTF-16 units. Controls must be present together and have unique names. A radio button only accepts true. An unavailable, inferred, mixed or ambiguous target, a truncated view, a long partial option list or a version mismatch stops the shortcut. Keep `settings` out of batches. Only supply requested values. The label lookup happens locally in the current tab and replaces previous refs.
+
+The origin check only identifies the site. For a particular account, record or draft, verify its identity in the current view and pass its fresh refs. Use refs for text and dependent choices. Keep sign-in separate. For a result of `incomplete`, some changes may remain. Inspect the receipt and verify the current page before any further change. Submission is a separate decision.
+
+For delayed text on a paired matching automatic extension, `tab_read` with a query and a timeout from 250 to 5000 ms uses short-lived change notifications and fresh protected reads. Longer waits up to 10000 ms and older or manual connections use bounded polling. A text hit can be a message or unavailable control. For a particular next control use `waitFor` on the action that reveals it.
+
+Use one call per known form. With `tab_form`, `tab_click`, ordinary `tab_fill` or `tab_select_option`, request `after:"read"` for new controls, `after:"screenshot"` for a visual check or `after:"both"` when both are needed. This uses the existing batch reply. Inspect the first result for the action and the remaining results for observations. If a later observation fails, the earlier action may have succeeded. Use a read alone to recover. Inside `tab_batch`, use an explicit read step or `finalScreenshot` instead of `after`.
+
+For keyboard-driven numeric spinbuttons use `spin` with the target integer 0 through 59. Use a fresh ref per field. For example, `tab_form({"fields":[{"ref":"<hour>","spin":14},{"ref":"<minute>","spin":0},{"ref":"<other-site>","checked":false}],"after":"both"})` sets a 24-hour time and clears a switch in one call. Check each label and the intended destination first. A spin field requires review outside YOLO. Each arrow must move one step. If it stalls, loses focus or the page changes, check the incomplete form. Keep submission separate.
+
 1. `tab_read` once and match every field. Check `unavailable` for anything missing.
-2. `tab_form({"fields":[{"ref":"<ref>","text":"Ada"},{"ref":"<ref>","option":"Australia"},{"ref":"<ref>","checked":true}]})`. Each entry has a `ref` and exactly one of `text` (up to 8,000 units), `option` (the visible label of a dropdown choice) or `checked`. Use `checked:true` for a checkbox, switch or radio button, and `checked:false` to clear a checkbox or switch. A radio button cannot be cleared with `checked:false`, so check the other choice instead.
+2. `tab_form({"fields":[{"ref":"<ref>","text":"Ada"},{"ref":"<ref>","option":"Australia"},{"ref":"<ref>","checked":true}]})`. Each entry has a `ref` and exactly one of `text` (up to 8,000 units), `spin` (a numeric target), `option` (the visible label of a dropdown choice) or `checked`. Use `checked:true` for a checkbox, switch or radio button, and `checked:false` to clear a checkbox or switch. A radio button cannot be cleared with `checked:false`, so check the other choice instead.
 3. Every field is checked first. If one cannot be used, the whole form is refused with "Nothing was changed." The references still work until they expire, so correct that field and send the form again. Leave out a field that can never be filled and tell the user. Otherwise the result is `{status:"filled"|"incomplete", done, total, fields:[{position, label, status, reason?}]}`. Each field is `done`, `unchanged`, `failed`, `unknown` or `not_attempted`. Once filling starts, it stops at the first problem. Read the page again, then send only the fields that were not filled. Do not resend a field whose result is uncertain without checking it.
 4. It never submits. Submit only when the request includes it, with a separate click.
 
-The [typed field formats](#typed-fields-and-editors) apply to `text`. "Fill but do not submit" also means no `Enter` key and no click on a next or continue button that sends the form. For more than 25 fields, send a second batch after a fresh `tab_read`. In **Trusted sites** mode, text and dropdown entries can apply without review, but a batch with any `checked` entry is reviewed. A form that sends its data to another site is reviewed even on a trusted site.
+The [typed field formats](#typed-fields-and-editors) apply to `text`. "Fill but do not submit" also means no `Enter` key and no click on a next or continue button that sends the form. For more than 25 fields, send a second batch after a fresh `tab_read`. In **Trusted sites** mode, text and dropdown entries can apply without review, but a batch with a `checked` or `spin` entry is reviewed. A form that sends its data to another site is reviewed even on a trusted site.
 
 ## Embedded pages
+
+For a partial frame result, `control_limit` means the control list was capped. With `control_timeout` the scan ran out of time. Narrow the query and check the fresh frame before acting. An omitted control may still exist.
 
 `tab_frames({})` lists up to 30 embedded pages in the task tab. It needs an earlier `tab_read` or screenshot. Each entry has a `frame` reference, `title`, `origin`, size, `status`, `inViewport` and its position as `rect` in viewport CSS pixels. Use them to pick the right one, then pass its `frame` to read it. A literal `query` returns matching passages in place of the full text and does not filter `controls`. Frame references last two minutes.
 
@@ -273,11 +326,15 @@ Rediscover panes after two minutes of inactivity, navigation, a changed thread, 
 
 For one exact phrase, use `tab_read({"query":"More actions"})`. For several label or context words in any order, use `tab_locate({"query":"options more"})`. Match the latest control’s label, context and role. A menu item, a tab in a website and a browser tab each have different purposes.
 
-For an ordinary click pass only `ref` to `tab_click`. For a known mouse-down menu use `tab_computer` with `action:"left_click"` and the fresh control `ref` once. Read again before choosing a menu item. Check `expanded`, `selected`, `checked` or `pressed` when available. If the desired state is already visible, stop. A stale reference requires another lookup. Never try multiple click methods while the result is uncertain.
+A link with `activation:"navigate"` follows a URL without firing page handlers. `sameDocument:true` means only the fragment can differ. For a targeted link read, `pointerTarget` reports whether a sampled point currently reaches the link in the viewport. Inspect the screenshot first. A dispatched action can report `dispatch` as `navigate`, `click`, `pointer`, `key` or `scroll`. Verify the resulting state separately.
+
+A custom `spinbutton` may replace an entered value. Check the rendered field before another action. A reference left click focuses the segment unless the page cancels mouse-down or changes the target. Check focus, use arrow keys and verify the complete time after leaving the field.
+
+For an ordinary click pass `ref` to `tab_click` and optionally request an `after` view. For a known mouse-down menu use `tab_computer` with `action:"left_click"` and the fresh control `ref` once. Read again before choosing a menu item. Check `expanded`, `selected`, `checked` or `pressed` when available. If the desired state is already visible, stop. A stale reference requires another lookup. Never try multiple click methods while the result is uncertain.
 
 For a requested change, confirm the label, context and requested action. For a basket, stop when the requested item and quantity are visible. Automatic mode follows simple same-origin links by default. Manual mode offers an opt-in. Trusted sites can also allow ordinary fills, selections and disclosures. Use only the user’s requested actions. Reviewed clicks and fills require the user's decision in the popup. The countdown shows how long the user has to review. Respect a denial or expiry.
 
-For ordinary text, search, email, phone, number, date and web address fields, textareas and empty rich text editors, pass only `ref` and `text` to `tab_fill`. Omit `origin` on ordinary fills and clicks. Send the entire draft once, up to **32,000 UTF-16 units** or the website's smaller limit. Use a textarea or a rich text editor for paragraphs. Line endings are normalized before review. Text above 256 units has 75 seconds for review. Other reviewed actions have 45 seconds. Do not split a rejected draft into repeated replacements.
+For ordinary text, search, email, phone, number, date and web address fields, textareas and empty rich text editors, pass `ref` and `text` to `tab_fill` with optional `after`. Omit `origin` on ordinary fills and clicks. Send the entire draft once, up to **32,000 UTF-16 units** or the website's smaller limit. Use a textarea or a rich text editor for paragraphs. Line endings are normalized before review. Text above 256 units has 75 seconds for review. A form counts text and option values across fields. Other reviewed actions have 45 seconds. Do not split a rejected draft into repeated replacements.
 
 An ordinary draft fill checks the immediate field value. Later reads omit editable field contents. Verify any observable outcome before continuing. Ask for user verification if a draft cannot be confirmed otherwise. Sending is a separate action. Do it when the user's request includes it. After an uncertain response, inspect the conversation before any retry.
 
@@ -299,6 +356,8 @@ An ordinary draft fill checks the immediate field value. Later reads omit editab
 - `kind:"editor"` accepts plain text once, while empty. If the editor does not accept the text, inspect the page first. Then ask the user to enter it.
 
 ### When a field is missing
+
+`picker_button` means the matched controls include a possible chooser button without a usable upload ref in this result. Look for `kind:"upload"` with a fresh `tab_locate` query for `upload`. The button itself cannot receive a file. In `tab_diagnose`, `fileInputs` counts file fields encountered by the bounded walk and `fileInputsWithoutTarget` counts those lacking a visible input or associated label. Counts grant no access and exclude unvisited descendants. The page may create a picker only on demand. If no usable ref appears, have the user choose the file on the site and resume on the attached preview.
 
 Read `unavailable` in the `tab_read` result before saying a field is absent. Each row gives `kind`, `label` and `reason`, and has no `ref`.
 
